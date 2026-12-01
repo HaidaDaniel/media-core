@@ -89,8 +89,8 @@ historically addressable.
 
 - DB is authoritative for identity and the intended current revision; revision directories are
   immutable and self-describing.
-- If the DB points at a revision whose directory or blobs are missing, the source is marked
-  `needs_reconcile`; reads fail closed until rollback or repair. Chapter reads validate the
+- If the DB points at a revision whose directory or blobs are missing, the source is treated as
+  needs-reconcile and reads fail closed until rollback or repair. Chapter reads validate the
   revision manifest and blob hashes on every access.
 - The read-only reconcile pass checks both directions: every DB source and every historical
   revision, plus orphan source trees, orphan revision directories and unreferenced blobs. It

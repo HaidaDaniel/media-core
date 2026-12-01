@@ -180,7 +180,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 		return result, nil
 	}
 
-	srcDir, err := s.layout.sourceDir(req.Provider, req.SourceID)
+	srcDir, err := s.layout.ensureSourceDir(req.Provider, req.SourceID)
 	if err != nil {
 		return PublishResult{}, err
 	}
@@ -220,7 +220,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 		if err := writeJSON(filepath.Join(stage, "provenance.json"), prov); err != nil {
 			return PublishResult{}, err
 		}
-		if err := os.MkdirAll(revisionsDir, 0o700); err != nil {
+		if err := s.layout.secureMkdirAll(revisionsDir); err != nil {
 			return PublishResult{}, err
 		}
 		if err := os.Rename(stage, revisionDir); err != nil {
@@ -271,7 +271,7 @@ func (s *Store) RollbackRevision(ctx context.Context, provider, externalID, revi
 	} else if !found {
 		return PublishResult{}, ErrRevisionNotFound
 	}
-	srcDir, err := s.layout.sourceDir(provider, externalID)
+	srcDir, err := s.layout.ensureSourceDir(provider, externalID)
 	if err != nil {
 		return PublishResult{}, err
 	}
@@ -375,7 +375,8 @@ func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision 
 	if err != nil {
 		return nil, Chapter{}, err
 	}
-	if err := s.checkRevisionDir(ctx, src.SourceID, filepath.Join(srcDir, "revisions", revision), revision); err != nil {
+	inv, err := readVerifiedInventory(filepath.Join(srcDir, "revisions", revision), revision)
+	if err != nil {
 		return nil, Chapter{}, fmt.Errorf("library: source needs reconcile: %w", err)
 	}
 	var c Chapter
@@ -387,6 +388,9 @@ func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision 
 	}
 	if err != nil {
 		return nil, Chapter{}, err
+	}
+	if !inventoryContains(inv, c.Number, c.SourceSHA256) {
+		return nil, Chapter{}, fmt.Errorf("library: source needs reconcile: chapter %d is not in the revision manifest", number)
 	}
 	path, err := s.layout.blobPath(c.SourceSHA256)
 	if err != nil {
@@ -405,7 +409,7 @@ func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision 
 // putBlob writes content bytes once to the content-addressed store.
 func (s *Store) putBlob(data []byte) error {
 	digest := SHA256(data)
-	path, err := s.layout.blobPath(digest)
+	path, err := s.layout.ensureBlobDir(digest)
 	if err != nil {
 		return err
 	}
@@ -415,9 +419,6 @@ func (s *Store) putBlob(data []byte) error {
 		}
 		return nil
 	} else if !os.IsNotExist(err) {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	return writeFileAtomic(path, data)
@@ -454,7 +455,7 @@ func (s *Store) validateRevisionDir(dir, digest string, chapters []Chapter) erro
 }
 
 func (s *Store) writeSourceManifest(srcDir string, src Source, req PublishRequest) error {
-	if err := os.MkdirAll(srcDir, 0o700); err != nil {
+	if err := s.layout.secureMkdirAll(srcDir); err != nil {
 		return err
 	}
 	manifest := map[string]any{
@@ -492,9 +493,6 @@ func writeJSON(path string, value any) error {
 
 func writeFileAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	tmp, err := os.CreateTemp(dir, ".tmp-")
 	if err != nil {
 		return err

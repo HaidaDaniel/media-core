@@ -131,7 +131,8 @@ func TestUnchangedChaptersAreNotDuplicated(t *testing.T) {
 	_, _ = st.BindSource(ctx, "narou", "n2", "e1", "ja", "t")
 	base := PublishRequest{Provider: "narou", SourceID: "n2", Language: "ja", Title: "t",
 		Chapters: []InputChapter{chapter(1, "a\n"), chapter(2, "b\n"), chapter(3, "c\n")}}
-	if _, err := st.PublishRevision(ctx, base); err != nil {
+	first, err := st.PublishRevision(ctx, base)
+	if err != nil {
 		t.Fatalf("base: %v", err)
 	}
 	if got := countBlobs(t, root); got != 3 {
@@ -148,6 +149,10 @@ func TestUnchangedChaptersAreNotDuplicated(t *testing.T) {
 	}
 	if len(res.ChapterNumbers) != 3 || res.ChapterNumbers[2] != 4 {
 		t.Fatalf("unexpected chapter numbers: %v", res.ChapterNumbers)
+	}
+	deleted, _, err := st.ReadChapter(ctx, "narou", "n2", first.RevisionID, 3)
+	if err != nil || string(deleted) != "c\n" {
+		t.Fatalf("deleted chapter history not retained: %q %v", deleted, err)
 	}
 }
 
@@ -414,5 +419,61 @@ func TestNewRejectsSymlinkedLayoutDir(t *testing.T) {
 	}
 	if _, err := New(db.DB(), root); err == nil {
 		t.Fatal("expected rejection of a symlinked layout directory")
+	}
+}
+
+func TestDBFailureLeavesCurrentPointerUnchanged(t *testing.T) {
+	st, db, root := newTestStore(t)
+	ctx := context.Background()
+	_, _ = st.BindSource(ctx, "narou", "n10", "e1", "ja", "t")
+	first, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n10", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "one\n")}})
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if _, err := db.DB().Exec(`CREATE TRIGGER abort_publish BEFORE UPDATE OF current_revision ON content_sources BEGIN SELECT RAISE(ABORT, 'boom'); END;`); err != nil {
+		t.Fatalf("trigger: %v", err)
+	}
+	if _, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n10", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "two\n")}}); err == nil {
+		t.Fatal("expected publication to fail at the database")
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "sources", "narou", "n10", "current"))
+	if err != nil {
+		t.Fatalf("read pointer: %v", err)
+	}
+	if normalizeCurrent(raw) != first.RevisionID {
+		t.Fatalf("current pointer = %q, want unchanged %q", normalizeCurrent(raw), first.RevisionID)
+	}
+	if _, err := db.DB().Exec(`DROP TRIGGER abort_publish`); err != nil {
+		t.Fatalf("drop trigger: %v", err)
+	}
+	if _, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n10", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "two\n")}}); err != nil {
+		t.Fatalf("retry after DB recovery: %v", err)
+	}
+}
+
+func TestPublishRejectsSymlinkedProviderDir(t *testing.T) {
+	st, _, root := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "n11", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	outside := t.TempDir()
+	provider := filepath.Join(root, "sources", "narou")
+	if err := os.Symlink(outside, provider); err != nil {
+		t.Fatalf("symlink provider: %v", err)
+	}
+	if _, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n11", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "x\n")}}); err == nil {
+		t.Fatal("expected rejection of a symlinked provider directory")
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil {
+		t.Fatalf("read outside: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("publication escaped the library root: %v", entries)
 	}
 }

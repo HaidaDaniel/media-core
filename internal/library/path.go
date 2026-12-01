@@ -114,3 +114,69 @@ func (l rootLayout) blobPath(digest string) (string, error) {
 	}
 	return filepath.Join(l.blobs, digest[:2], digest), nil
 }
+
+// secureMkdirAll creates target and its missing components strictly below
+// root, refusing to traverse an existing symlink or non-directory component.
+func (l rootLayout) secureMkdirAll(target string) error {
+	rel, err := filepath.Rel(l.root, target)
+	if err != nil {
+		return err
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("library: %q escapes the library root", target)
+	}
+	cur := l.root
+	if info, err := os.Lstat(cur); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("library: %q must not be a symlink", cur)
+	}
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		switch {
+		case err == nil:
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("library: %q must not be a symlink", cur)
+			}
+			if !info.IsDir() {
+				return fmt.Errorf("library: %q is not a directory", cur)
+			}
+		case os.IsNotExist(err):
+			if err := os.Mkdir(cur, 0o700); err != nil && !os.IsExist(err) {
+				return fmt.Errorf("library: create %q: %w", cur, err)
+			}
+			if info, err := os.Lstat(cur); err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+				return fmt.Errorf("library: %q changed while creating", cur)
+			}
+		default:
+			return fmt.Errorf("library: stat %q: %w", cur, err)
+		}
+	}
+	return nil
+}
+
+// ensureSourceDir securely creates and returns a source directory.
+func (l rootLayout) ensureSourceDir(provider, sourceID string) (string, error) {
+	dir, err := l.sourceDir(provider, sourceID)
+	if err != nil {
+		return "", err
+	}
+	if err := l.secureMkdirAll(dir); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+// ensureBlobDir securely creates the two-level blob prefix directory.
+func (l rootLayout) ensureBlobDir(digest string) (string, error) {
+	path, err := l.blobPath(digest)
+	if err != nil {
+		return "", err
+	}
+	if err := l.secureMkdirAll(filepath.Dir(path)); err != nil {
+		return "", err
+	}
+	return path, nil
+}

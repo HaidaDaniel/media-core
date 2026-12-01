@@ -198,7 +198,7 @@ func (s *Store) scanBlobs(report *ReconcileReport, referenced map[string]bool) e
 }
 
 func (s *Store) referencedBlobs(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT source_sha256 FROM content_chapters`)
+	rows, err := s.db.QueryContext(ctx, `SELECT source_sha256 FROM content_chapters UNION SELECT blob_sha256 FROM translation_chapters`)
 	if err != nil {
 		return nil, err
 	}
@@ -231,21 +231,40 @@ func (s *Store) chaptersInDir(dir string) []string {
 	return hashes
 }
 
-func (s *Store) checkRevisionDir(ctx context.Context, sourceID, dir, digest string) error {
+// readVerifiedInventory reads and validates a revision manifest without
+// touching chapter blobs. It is the cheap fail-closed gate for reads.
+func readVerifiedInventory(dir, digest string) (Inventory, error) {
+	var inv Inventory
 	raw, err := os.ReadFile(filepath.Join(dir, "inventory.json"))
 	if err != nil {
-		return fmt.Errorf("read inventory: %w", err)
+		return inv, fmt.Errorf("read inventory: %w", err)
 	}
-	var inv Inventory
 	if err := json.Unmarshal(raw, &inv); err != nil {
-		return fmt.Errorf("parse inventory: %w", err)
+		return inv, fmt.Errorf("parse inventory: %w", err)
 	}
 	computed, err := inventoryDigest(inv.Chapters)
 	if err != nil {
-		return err
+		return inv, err
 	}
 	if inv.InventorySHA256 != digest || computed != digest {
-		return fmt.Errorf("inventory hash mismatch")
+		return inv, fmt.Errorf("inventory hash mismatch")
+	}
+	return inv, nil
+}
+
+func inventoryContains(inv Inventory, number int, hash string) bool {
+	for _, c := range inv.Chapters {
+		if c.Number == number {
+			return c.SourceSHA256 == hash
+		}
+	}
+	return false
+}
+
+func (s *Store) checkRevisionDir(ctx context.Context, sourceID, dir, digest string) error {
+	inv, err := readVerifiedInventory(dir, digest)
+	if err != nil {
+		return err
 	}
 	dbRows, err := s.db.QueryContext(ctx, `SELECT number, source_sha256 FROM content_chapters WHERE source_id = ? AND revision_id = ?`, sourceID, digest)
 	if err != nil {

@@ -105,8 +105,8 @@ func Resolve(opts Options) (*Config, error) {
 	if err := cfg.resolveLibraryRoot(opts.LibraryRoot, opts.lookup); err != nil {
 		return nil, err
 	}
-	if cfg.LibraryRoot != "" && cfg.LibraryRoot == cfg.StateDir {
-		return nil, fmt.Errorf("library root must differ from the state directory")
+	if cfg.LibraryRoot != "" && pathsOverlap(cfg.LibraryRoot, cfg.StateDir) {
+		return nil, fmt.Errorf("library root must not overlap the state directory")
 	}
 	if err := cfg.resolveListener(opts.ListenAddr); err != nil {
 		return nil, err
@@ -165,6 +165,15 @@ func (c *Config) resolveStateDir(explicit string, lookup func(string) string) er
 	}
 	c.StateDir = abs
 	return nil
+}
+
+// pathsOverlap reports whether one path is equal to or an ancestor of the
+// other, so the local database can never live under a network content root.
+func pathsOverlap(a, b string) bool {
+	if a == b {
+		return true
+	}
+	return strings.HasPrefix(a, b+string(filepath.Separator)) || strings.HasPrefix(b, a+string(filepath.Separator))
 }
 
 // resolveLibraryRoot applies flag > MEDIA_CORE_LIBRARY_ROOT precedence. An

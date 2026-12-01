@@ -45,6 +45,17 @@ CREATE TABLE content_chapters (
     REFERENCES content_revisions (source_id, revision_id)
 );
 
+-- Source revisions and their chapter rows are immutable: corrections are new
+-- revisions, never in-place edits or deletions.
+CREATE TRIGGER content_revisions_no_update BEFORE UPDATE ON content_revisions
+BEGIN SELECT RAISE(ABORT, 'content revisions are immutable'); END;
+CREATE TRIGGER content_revisions_no_delete BEFORE DELETE ON content_revisions
+BEGIN SELECT RAISE(ABORT, 'content revisions are immutable'); END;
+CREATE TRIGGER content_chapters_no_update BEFORE UPDATE ON content_chapters
+BEGIN SELECT RAISE(ABORT, 'content chapters are immutable'); END;
+CREATE TRIGGER content_chapters_no_delete BEFORE DELETE ON content_chapters
+BEGIN SELECT RAISE(ABORT, 'content chapters are immutable'); END;
+
 CREATE TABLE translation_versions (
   id                TEXT PRIMARY KEY,
   edition_id        TEXT NOT NULL REFERENCES editions(id),
