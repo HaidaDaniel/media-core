@@ -23,9 +23,13 @@ type fakeDownloader struct {
 	badHash  bool
 	status   string
 	manifest CompletionManifest
+	requests [][]int
 }
 
 func (f *fakeDownloader) Download(ctx context.Context, req DownloadRequest, stage string) (CompletionManifest, error) {
+	f.mu.Lock()
+	f.requests = append(f.requests, append([]int(nil), req.ExpectedChapters...))
+	f.mu.Unlock()
 	if f.before != nil {
 		f.before()
 	}
@@ -68,6 +72,16 @@ func (f *fakeDownloader) Download(ctx context.Context, req DownloadRequest, stag
 	}
 	f.manifest = m
 	return m, nil
+}
+
+func (f *fakeDownloader) requested() [][]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([][]int, len(f.requests))
+	for i := range f.requests {
+		out[i] = append([]int(nil), f.requests[i]...)
+	}
+	return out
 }
 
 func itoa(n int) string {

@@ -41,6 +41,39 @@ Media Core import rules for every event:
 
 RSS/Atom events use opaque entry ids; they are scoped to a publication. Media Core must not assume numbering is contiguous or globally unique.
 
+## Modern v1.0 event shape and acquisition reconciliation
+
+The current producer emits both nested and legacy flat fields. Media Core
+accepts both additively: `external_work_ref` or `external_work_reference`,
+`release_id`/`release_number` or `releases[]`, and `detection_time` or
+`detected_at`. Unknown fields remain in the raw payload. A modern event looks
+like:
+
+```json
+{"schema_version":"1.0","event_id":"evt_...","event_type":"release.added",
+ "external_work_reference":"ncode:N2166FE",
+ "publication":{"source_type":"naro","original_url":"https://ncode.syosetu.com/n2166fe/"},
+ "release_ids":["N2166FE/211","N2166FE/212"],
+ "releases":[{"external_id":"N2166FE/211","kind":"chapter","number":"211"}],
+ "current_count":null,"count_delta":null,"detected_at":"..."}
+```
+
+Acquisition maps `ncode:<id>` and producer `naro` to the canonical
+`narou/<lowercase-id>` source; it never uses the producer's internal
+`source_id`, `publication_id` or a title to guess identity. Only an already
+bound `content_sources` row is eligible; otherwise the event is recorded
+`unbound` and can be retried after explicit binding.
+
+`release.added`, `release.updated` and `release.removed` update a persistent
+remote chapter inventory. Reconciliation creates one deduplicated job with
+missing chapters, refreshed chapters (producer update) and removed chapters.
+Count-only events and metadata/status events are recorded but never invent
+numbers. A Release Watcher baseline is silent (there is no baseline event);
+whole-work initial acquisition is the explicit `media-core acquire baseline`
+request over a known Narou count. Events are still deduplicated by `event_id`;
+the remote inventory is ordered by the producer detection time so a replay or
+out-of-order delivery cannot regress a newer observation.
+
 ## Import interface
 
 Implemented local commands:

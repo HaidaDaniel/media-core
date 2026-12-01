@@ -330,3 +330,29 @@ func mustRaw(t *testing.T, s string) json.RawMessage {
 	t.Helper()
 	return json.RawMessage(s)
 }
+
+func TestEventDecodeNestedV1Shape(t *testing.T) {
+	d, err := DecodeBytes(loadFixture(t, "envelope_nested.json"), DefaultEnvelopeBytes, DefaultMaxEvents)
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	ev := d.Events[0]
+	if ev.ExternalWorkRef == nil || *ev.ExternalWorkRef != "ncode:N2166FE" {
+		t.Fatalf("external_work_reference = %v", ev.ExternalWorkRef)
+	}
+	if ev.Publication == nil || ev.Publication.SourceType != "naro" || ev.Publication.OriginalURL != "https://ncode.syosetu.com/n2166fe/" {
+		t.Fatalf("publication = %+v", ev.Publication)
+	}
+	if ev.Work == nil || ev.Work.OriginalTitle != "作品" {
+		t.Fatalf("work = %+v", ev.Work)
+	}
+	if len(ev.Releases) != 3 || ev.Releases[0].Number == nil || *ev.Releases[0].Number != "211" {
+		t.Fatalf("releases = %+v", ev.Releases)
+	}
+	if len(ev.ReleaseIDs) != 3 || ev.ReleaseIDs[2] != "N2166FE/213" {
+		t.Fatalf("release_ids = %v", ev.ReleaseIDs)
+	}
+	if ev.DetectedAt == nil || *ev.DetectedAt != "2026-11-04T12:00:00Z" {
+		t.Fatalf("detected_at = %v", ev.DetectedAt)
+	}
+}

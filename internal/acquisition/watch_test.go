@@ -1,0 +1,209 @@
+package acquisition
+
+import (
+	"context"
+	"testing"
+
+	"github.com/HaidaDaniel/media-core/internal/importer"
+	"github.com/HaidaDaniel/media-core/internal/library"
+)
+
+func watchEvent(id, typ string, numbers ...int) importer.Event {
+	ref := "ncode:NSYNC"
+	ev := importer.Event{
+		SchemaVersion: "1.0", EventID: id, EventType: typ,
+		ExternalWorkRef: &ref,
+		Publication:     &importer.Publication{SourceType: "naro", OriginalURL: "https://ncode.syosetu.com/nsync/"},
+		ReleaseIDs:      []string{},
+		Releases:        []importer.Release{},
+	}
+	for _, n := range numbers {
+		number := itoa(n)
+		rel := importer.Release{ExternalID: "NSYNC/" + number, Kind: "chapter", Number: &number}
+		if typ == "release.removed" {
+			removed := "2026-12-01T00:00:00Z"
+			rel.RemovedAt = &removed
+		}
+		ev.ReleaseIDs = append(ev.ReleaseIDs, rel.ExternalID)
+		ev.Releases = append(ev.Releases, rel)
+	}
+	return ev
+}
+
+func TestSyncBaselineThenIncrementalChapters(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	baseline := make([]int, 10)
+	for i := range baseline {
+		baseline[i] = i + 1
+	}
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-base", "release.added", baseline...)})
+	if err != nil {
+		t.Fatalf("baseline sync: %v", err)
+	}
+	if report.Completed != 1 {
+		t.Fatalf("baseline report = %+v", report)
+	}
+	first, err := lib.Source(context.Background(), "narou", "nsync")
+	if err != nil || first.CurrentRevision == "" {
+		t.Fatalf("baseline source = %+v %v", first, err)
+	}
+	requests := dl.requested()
+	if len(requests) != 1 || len(requests[0]) != 10 {
+		t.Fatalf("baseline requests = %v", requests)
+	}
+
+	report, err = engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-new", "release.added", 11, 12, 13)})
+	if err != nil {
+		t.Fatalf("incremental sync: %v", err)
+	}
+	if report.Completed != 1 {
+		t.Fatalf("incremental report = %+v", report)
+	}
+	requests = dl.requested()
+	if len(requests) != 2 || len(requests[1]) != 3 || requests[1][0] != 11 || requests[1][2] != 13 {
+		t.Fatalf("incremental requests = %v, want only 11-13", requests)
+	}
+	second, _ := lib.Source(context.Background(), "narou", "nsync")
+	if second.CurrentRevision == first.CurrentRevision {
+		t.Fatal("incremental sync did not publish a new revision")
+	}
+	if _, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", first.CurrentRevision, 10); err != nil {
+		t.Fatalf("old revision lost: %v", err)
+	}
+	if data, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", second.CurrentRevision, 13); err != nil || string(data) != "chapter 13\n" {
+		t.Fatalf("new chapter = %q %v", data, err)
+	}
+
+	// A replayed event is a no-op.
+	report, err = engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-new", "release.added", 11, 12, 13)})
+	if err != nil || report.Replayed != 1 {
+		t.Fatalf("replay report = %+v %v", report, err)
+	}
+	if got := dl.requested(); len(got) != 2 {
+		t.Fatalf("replay downloaded again: %v", got)
+	}
+}
+
+func TestSyncManualPolicyLeavesJobQueued(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyManual, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-manual", "release.added", 1, 2)})
+	if err != nil || report.Queued != 1 {
+		t.Fatalf("manual report = %+v %v", report, err)
+	}
+	if len(dl.requested()) != 0 {
+		t.Fatal("manual policy executed the downloader")
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nsync")
+	if src.CurrentRevision != "" {
+		t.Fatal("manual policy published a revision")
+	}
+}
+
+func TestSyncUnboundSourceDoesNotGuessEdition(t *testing.T) {
+	engine, _, _ := newEngineTest(t, &fakeDownloader{})
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-unbound", "release.added", 1)})
+	if err != nil || report.Unbound != 1 {
+		t.Fatalf("unbound report = %+v %v", report, err)
+	}
+}
+
+func TestSyncChangedAndRemovedChapters(t *testing.T) {
+	dl := &fakeDownloader{texts: map[int]string{2: "changed\n"}}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	publishChapters(t, lib, "nsync", map[int]string{1: "a\n", 2: "b\n", 3: "c\n"})
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-update", "release.updated", 2)}); err != nil {
+		t.Fatalf("update sync: %v", err)
+	}
+	afterUpdate, _ := lib.Source(context.Background(), "narou", "nsync")
+	if data, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", afterUpdate.CurrentRevision, 2); err != nil || string(data) != "changed\n" {
+		t.Fatalf("updated chapter = %q %v", data, err)
+	}
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-remove", "release.removed", 3)}); err != nil {
+		t.Fatalf("remove sync: %v", err)
+	}
+	afterRemove, _ := lib.Source(context.Background(), "narou", "nsync")
+	if _, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", afterRemove.CurrentRevision, 3); err == nil {
+		t.Fatal("removed chapter still present in the new revision")
+	}
+	if data, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", afterRemove.CurrentRevision, 1); err != nil || string(data) != "a\n" {
+		t.Fatalf("unchanged chapter = %q %v", data, err)
+	}
+}
+
+func TestSyncDuplicateEventIsReplayed(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, &fakeDownloader{})
+	seedSource(t, lib, "nsync")
+	ev := watchEvent("evt-dup", "release.added", 1)
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{ev, ev}); err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{ev})
+	if err != nil || report.Replayed != 1 {
+		t.Fatalf("duplicate report = %+v %v", report, err)
+	}
+}
+
+func TestSyncOutOfOrderEventsStayConsistent(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-13", "release.added", 13)}); err != nil {
+		t.Fatalf("sync 13: %v", err)
+	}
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-11-12", "release.added", 11, 12)}); err != nil {
+		t.Fatalf("sync 11-12: %v", err)
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nsync")
+	for _, n := range []int{11, 12, 13} {
+		if _, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", src.CurrentRevision, n); err != nil {
+			t.Fatalf("chapter %d missing after out-of-order sync: %v", n, err)
+		}
+	}
+}
+
+func TestSyncCountOnlyEventInventsNoChapters(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	current := 10
+	delta := 1
+	ev := importer.Event{
+		SchemaVersion: "1.0", EventID: "evt-count", EventType: "release.added",
+		ExternalWorkRef: strRef("ncode:NSYNC"),
+		Publication:     &importer.Publication{SourceType: "naro", OriginalURL: "https://ncode.syosetu.com/nsync/"},
+		CurrentCount:    &current, CountDelta: &delta,
+	}
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{ev})
+	if err != nil {
+		t.Fatalf("sync: %v", err)
+	}
+	if report.Completed != 0 || len(dl.requested()) != 0 {
+		t.Fatalf("count-only event downloaded chapters: report=%+v requests=%v", report, dl.requested())
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nsync")
+	if src.CurrentRevision != "" {
+		t.Fatal("count-only event published a revision")
+	}
+}
+
+func strRef(s string) *string { return &s }

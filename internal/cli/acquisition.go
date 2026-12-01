@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 
 	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/config"
+	"github.com/HaidaDaniel/media-core/internal/importer"
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/runtime"
 )
@@ -19,7 +21,7 @@ func init() {
 	runtime.RegisterCommand("acquire", runAcquire)
 }
 
-const acquireUsage = "usage: media-core acquire policy <provider>/<source> --mode manual|automatic [--disabled] | policy-show <provider>/<source> | job <job-id> | run [--job <id>|--source <provider>/<source>] [--limit N] | recover | baseline <provider>/<source> --count N --yes"
+const acquireUsage = "usage: media-core acquire policy <provider>/<source> --mode manual|automatic [--disabled] | policy-show <provider>/<source> | job <job-id> | sync --from <file|-> | run [--job <id>] [--limit N] | recover | baseline <provider>/<source> --count N --yes"
 
 type acquireArgs struct {
 	stateDir    string
@@ -108,6 +110,8 @@ func runAcquire(args []string, out io.Writer) error {
 		return acquireJob(ctx, lib, a.rest[1:], out)
 	case "run":
 		return acquireRun(ctx, engine, a.rest[1:], out)
+	case "sync":
+		return acquireSync(ctx, engine, a.rest[1:], out)
 	case "recover":
 		n, err := engine.Recover(ctx)
 		if err != nil {
@@ -225,6 +229,42 @@ func acquireRun(ctx context.Context, engine *acquisition.Engine, args []string, 
 		return writeEnvelope(out, results, acqTyped(err))
 	}
 	return writeEnvelope(out, map[string]any{"runs": results}, nil)
+}
+
+func acquireSync(ctx context.Context, engine *acquisition.Engine, args []string, out io.Writer) error {
+	from := ""
+	for i := 0; i < len(args); i++ {
+		if args[i] != "--from" {
+			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("unknown argument %q", args[i])}
+		}
+		if i+1 >= len(args) {
+			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("--from requires a value")}
+		}
+		i++
+		from = args[i]
+	}
+	if from == "" {
+		return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("media-core acquire sync requires --from <file|->")}
+	}
+	var raw []byte
+	var err error
+	if from == "-" {
+		raw, err = io.ReadAll(io.LimitReader(os.Stdin, importer.DefaultEnvelopeBytes+1))
+	} else {
+		raw, err = os.ReadFile(from)
+	}
+	if err != nil {
+		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
+	}
+	decoded, err := importer.DecodeBytes(raw, importer.DefaultEnvelopeBytes, importer.DefaultMaxEvents)
+	if err != nil {
+		return writeEnvelope(out, nil, app.NewAppError(app.ErrInvalidArgument, "event decode: "+err.Error()))
+	}
+	report, err := engine.SyncEvents(ctx, decoded.Events)
+	if err != nil {
+		return writeEnvelope(out, report, acqTyped(err))
+	}
+	return writeEnvelope(out, report, nil)
 }
 
 func acquireBaseline(ctx context.Context, lib *library.Store, args []string, out io.Writer) error {

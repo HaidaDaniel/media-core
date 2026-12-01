@@ -1,7 +1,7 @@
 # Task 0088 - Integrate Release Watcher events with acquisition reconciliation
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-unified-20261201
 Mode: mvp
 Lane: implementation
 Scope: integration,content,api,cli,tests,docs
@@ -93,7 +93,7 @@ Connect the existing Release Watcher version 1.0 event contract to the M3 acquis
 ## Counterexample searches
 
 - Import the same multi-chapter event twice and in reverse order; assert one job and stable inventory.
-- Baseline event with count 10 and empty local store; assert a 10-chapter acquisition request.
+- Explicit Narou baseline acquisition for count 10 with an empty local store; assert a 10-chapter request (Release Watcher baseline is silent, so it is not synthesized from a count-only event).
 - Then event with chapters 11-13; assert only 11-13 are requested and the revision keeps 1-10.
 - Remove a chapter and update another; assert the new revision omits/refreshes exactly those numbers.
 - Two concurrent syncs of one event; assert one job and no duplicate run.

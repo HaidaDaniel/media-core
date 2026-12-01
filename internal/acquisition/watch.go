@@ -1,0 +1,322 @@
+package acquisition
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/importer"
+	"github.com/HaidaDaniel/media-core/internal/library"
+)
+
+// SyncResult is one consumed producer event's outcome.
+type SyncResult struct {
+	EventID   string `json:"event_id"`
+	EventType string `json:"event_type"`
+	Status    string `json:"status"`
+	JobID     string `json:"job_id,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+}
+
+// SyncReport is the bounded outcome of one event sync.
+type SyncReport struct {
+	Events    []SyncResult `json:"events"`
+	Applied   int          `json:"applied"`
+	Replayed  int          `json:"replayed"`
+	Queued    int          `json:"queued"`
+	Completed int          `json:"completed"`
+	Unbound   int          `json:"unbound"`
+	Ignored   int          `json:"ignored"`
+}
+
+// SyncEvents reconciles decoded Release Watcher events into remote inventory
+// and deduplicated acquisition jobs. It is idempotent by event_id.
+func (e *Engine) SyncEvents(ctx context.Context, events []importer.Event) (SyncReport, error) {
+	report := SyncReport{Events: []SyncResult{}}
+	for _, ev := range events {
+		result, err := e.syncEvent(ctx, ev)
+		if err != nil {
+			report.Events = append(report.Events, result)
+			return report, err
+		}
+		report.Events = append(report.Events, result)
+		switch result.Status {
+		case "replayed":
+			report.Replayed++
+		case "unbound":
+			report.Unbound++
+		case "job_queued":
+			report.Queued++
+		case "job_completed":
+			report.Completed++
+		case "ignored", "count_only", "disabled", "noop":
+			report.Ignored++
+		default:
+			report.Applied++
+		}
+	}
+	return report, nil
+}
+
+func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, error) {
+	result := SyncResult{EventID: ev.EventID, EventType: ev.EventType}
+	state, found, err := e.lib.GetAcquisitionEventState(ctx, ev.EventID)
+	if err != nil {
+		return result, err
+	}
+	if found && state.Status != "unbound" {
+		result.Status = "replayed"
+		result.JobID = state.JobID
+		result.Detail = state.Status
+		return result, nil
+	}
+	provider, sourceID, ok := eventSource(ev)
+	if !ok {
+		result.Status = "ignored"
+		result.Detail = "event carries no supported source identity"
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
+	}
+	src, err := e.lib.Source(ctx, provider, sourceID)
+	if err != nil {
+		if errors.Is(err, library.ErrSourceNotFound) {
+			result.Status = "unbound"
+			result.Detail = "no bound content source"
+			return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
+		}
+		return result, err
+	}
+	_ = src
+	if provider == "narou" && ev.Publication != nil {
+		setNarouSourceURL(ctx, e.lib, provider, sourceID, ev.Publication.OriginalURL)
+	}
+	eventType := ev.EventType
+	if eventType == "release.added" || eventType == "release.updated" || eventType == "release.removed" {
+		updates := chapterUpdates(ev)
+		observed := eventObservedAt(ev)
+		for i := range updates {
+			updates[i].ObservedAt = observed
+		}
+		if len(updates) > 0 {
+			if err := e.lib.UpsertRemoteChapters(ctx, provider, sourceID, updates); err != nil {
+				return result, err
+			}
+		}
+	}
+	if eventType != "release.added" && eventType != "release.updated" && eventType != "release.removed" {
+		result.Status = "ignored"
+		result.Detail = "event type carries no chapter acquisition identity"
+		if ev.CurrentCount != nil {
+			result.Status = "count_only"
+		}
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
+	}
+	policy, err := e.lib.GetAcquisitionPolicy(ctx, provider, sourceID)
+	if err != nil {
+		return result, err
+	}
+	if !policy.Enabled {
+		result.Status = "disabled"
+		result.Detail = "acquisition policy is disabled"
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
+	}
+	missing, refresh, remove, err := reconcileNumbers(ctx, e.lib, provider, sourceID)
+	if err != nil {
+		return result, err
+	}
+	if len(missing)+len(refresh)+len(remove) == 0 {
+		result.Status = "noop"
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", "")
+	}
+	job, err := e.lib.CreateAcquisitionJob(ctx, library.DownloadJobInput{
+		Provider: provider, SourceID: sourceID, MissingChapters: missing,
+		RefreshChapters: refresh, RemoveChapters: remove,
+		RequestedBy: "release-watcher", Trigger: "event", MaxAttempts: 3,
+	})
+	if err != nil {
+		return result, err
+	}
+	result.JobID = job.ID
+	if policy.Mode == library.PolicyAutomatic && e.downloader != nil && job.Status == "queued" {
+		runResult, runErr := e.RunJob(ctx, job.ID)
+		switch {
+		case runErr == nil:
+			result.Status = "job_completed"
+			result.Detail = runResult.Revision
+			return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, job.ID, result.Detail)
+		case errors.Is(runErr, library.ErrJobBusy), errors.Is(runErr, library.ErrRevisionConflict):
+			result.Status = "job_queued"
+			result.Detail = runErr.Error()
+			return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, job.ID, result.Detail)
+		default:
+			result.Status = "job_queued"
+			result.Detail = "automatic execution failed; job remains retryable: " + runErr.Error()
+			return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, job.ID, result.Detail)
+		}
+	}
+	result.Status = "job_queued"
+	if policy.Mode == library.PolicyAutomatic {
+		result.Detail = "downloader is not configured"
+	}
+	return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, job.ID, result.Detail)
+}
+
+func reconcileNumbers(ctx context.Context, lib *library.Store, provider, sourceID string) (missing, refresh, remove []int, err error) {
+	_, localNumbers, err := lib.CurrentRevisionNumbers(ctx, provider, sourceID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	local := map[int]bool{}
+	for _, n := range localNumbers {
+		local[n] = true
+	}
+	remote, err := lib.ListRemoteChapters(ctx, provider, sourceID, true)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, c := range remote {
+		switch {
+		case c.RemovedAt != "":
+			if local[c.Number] {
+				remove = append(remove, c.Number)
+			}
+		case !local[c.Number]:
+			missing = append(missing, c.Number)
+		case c.Dirty:
+			refresh = append(refresh, c.Number)
+		}
+	}
+	sort.Ints(missing)
+	sort.Ints(refresh)
+	sort.Ints(remove)
+	return missing, refresh, remove, nil
+}
+
+func eventSource(ev importer.Event) (string, string, bool) {
+	provider := ""
+	if ev.Publication != nil {
+		switch ev.Publication.SourceType {
+		case "naro", "narou":
+			provider = "narou"
+		}
+	}
+	if ev.ExternalWorkRef != nil {
+		ref := strings.TrimSpace(*ev.ExternalWorkRef)
+		lower := strings.ToLower(ref)
+		if strings.HasPrefix(lower, "ncode:") {
+			id := strings.TrimSpace(lower[len("ncode:"):])
+			if id != "" {
+				return "narou", id, true
+			}
+		}
+	}
+	if provider == "narou" {
+		for _, rel := range ev.Releases {
+			if idx := strings.Index(rel.ExternalID, "/"); idx > 0 {
+				id := strings.ToLower(strings.TrimSpace(rel.ExternalID[:idx]))
+				if id != "" {
+					return "narou", id, true
+				}
+			}
+		}
+	}
+	return "", "", false
+}
+
+func chapterUpdates(ev importer.Event) []library.RemoteChapterUpdate {
+	removedEvent := ev.EventType == "release.removed"
+	updatedEvent := ev.EventType == "release.updated"
+	type candidate struct {
+		number int
+		rel    importer.Release
+	}
+	var candidates []candidate
+	if len(ev.Releases) > 0 {
+		for _, rel := range ev.Releases {
+			number, ok := releaseNumber(rel)
+			if !ok {
+				continue
+			}
+			candidates = append(candidates, candidate{number: number, rel: rel})
+		}
+	} else if ev.ReleaseNumber != nil {
+		number, err := strconv.Atoi(strings.TrimSpace(*ev.ReleaseNumber))
+		if err == nil && number > 0 {
+			rel := importer.Release{}
+			if ev.ReleaseID != nil {
+				rel.ExternalID = *ev.ReleaseID
+			}
+			if ev.ReleaseTitle != nil {
+				rel.Title = ev.ReleaseTitle
+			}
+			if ev.ReleaseURL != nil {
+				rel.URL = ev.ReleaseURL
+			}
+			candidates = append(candidates, candidate{number: number, rel: rel})
+		}
+	}
+	seen := map[int]bool{}
+	out := make([]library.RemoteChapterUpdate, 0, len(candidates))
+	for _, c := range candidates {
+		if seen[c.number] {
+			continue
+		}
+		seen[c.number] = true
+		update := library.RemoteChapterUpdate{Number: c.number, ReleaseID: c.rel.ExternalID}
+		if c.rel.Title != nil {
+			update.Title = *c.rel.Title
+		}
+		if c.rel.URL != nil {
+			update.URL = *c.rel.URL
+		}
+		update.Removed = removedEvent || c.rel.RemovedAt != nil
+		update.Dirty = updatedEvent
+		out = append(out, update)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
+	return out
+}
+
+func releaseNumber(rel importer.Release) (int, bool) {
+	if rel.Number != nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(*rel.Number)); err == nil && n > 0 {
+			return n, true
+		}
+	}
+	idx := strings.LastIndex(rel.ExternalID, "/")
+	if idx < 0 || idx == len(rel.ExternalID)-1 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rel.ExternalID[idx+1:])
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n, true
+}
+
+func eventObservedAt(ev importer.Event) string {
+	for _, value := range []*string{ev.DetectionTime, ev.DetectedAt, ev.SourceTime} {
+		if value == nil {
+			continue
+		}
+		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(*value)); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return time.Now().UTC().Format(time.RFC3339)
+}
+
+func setNarouSourceURL(ctx context.Context, lib *library.Store, provider, sourceID, raw string) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return
+	}
+	host := strings.ToLower(u.Hostname())
+	if host != "ncode.syosetu.com" && !strings.HasSuffix(host, ".syosetu.com") {
+		return
+	}
+	_ = lib.SetSourceURL(ctx, provider, sourceID, u.String())
+}

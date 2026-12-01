@@ -132,6 +132,24 @@ JSON body. If the source moved after staging, the staged completion fails the
 job instead of rebasing stale bytes; re-creating the same request resets the
 failed job and clears its staging so current chapters can be uploaded again.
 
+## Release Watcher reconciliation
+
+`media-core acquire sync --from <envelope|->` consumes the same v1.0 event
+envelope as `import releases`. It records each event id in
+`acquisition_event_state` (terminal outcomes replay as no-ops; `unbound` is
+retryable), updates `acquisition_remote_chapters` from identity-bearing
+`release.added`/`updated`/`removed` releases, and creates one deduplicated
+download job for missing, refreshed and removed chapter numbers. Count-only,
+metadata and status events never invent chapter numbers. An event for an
+unbound source is left `unbound`; no edition or source is guessed from title,
+producer publication id or the producer's internal source id.
+
+Release Watcher's initial baseline is silent, so initial whole-work
+acquisition is an explicit `media-core acquire baseline narou/<id> --count N
+--yes` request; subsequent events fetch only new/changed/removed chapters.
+The manual/automatic per-source policy decides whether a reconciled job waits
+for an operator or executes immediately through the same acquisition engine.
+
 ## Backup and migration
 
 - Back up the DB (existing `VACUUM INTO` flow) and the immutable content (`blobs/`, `sources/`,

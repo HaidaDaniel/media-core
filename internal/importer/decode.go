@@ -89,21 +89,31 @@ type Decoded struct {
 // are optional and additive; a missing value stays nil and the raw payload
 // remains the source of truth, so unknown additive fields are preserved.
 type Event struct {
-	SchemaVersion   string  `json:"schema_version"`
-	EventID         string  `json:"event_id"`
-	EventType       string  `json:"event_type"`
-	PublicationID   *string `json:"publication_id,omitempty"`
-	ExternalWorkRef *string `json:"external_work_ref,omitempty"`
-	ReleaseID       *string `json:"release_id,omitempty"`
-	ReleaseNumber   *string `json:"release_number,omitempty"`
-	ReleaseTitle    *string `json:"release_title,omitempty"`
-	ReleaseURL      *string `json:"release_url,omitempty"`
-	CurrentCount    *int    `json:"current_count,omitempty"`
-	CountDelta      *int    `json:"count_delta,omitempty"`
-	SourceTime      *string `json:"source_time,omitempty"`
-	DetectionTime   *string `json:"detection_time,omitempty"`
-	WorkHint        *string `json:"work_hint,omitempty"`
-	EditionHint     *string `json:"edition_hint,omitempty"`
+	SchemaVersion   string           `json:"schema_version"`
+	EventID         string           `json:"event_id"`
+	EventType       string           `json:"event_type"`
+	PublicationID   *string          `json:"publication_id,omitempty"`
+	ExternalWorkRef *string          `json:"external_work_ref,omitempty"`
+	ReleaseID       *string          `json:"release_id,omitempty"`
+	ReleaseNumber   *string          `json:"release_number,omitempty"`
+	ReleaseTitle    *string          `json:"release_title,omitempty"`
+	ReleaseURL      *string          `json:"release_url,omitempty"`
+	CurrentCount    *int             `json:"current_count,omitempty"`
+	PreviousCount   *int             `json:"previous_count,omitempty"`
+	CountDelta      *int             `json:"count_delta,omitempty"`
+	SourceTime      *string          `json:"source_time,omitempty"`
+	DetectionTime   *string          `json:"detection_time,omitempty"`
+	DetectedAt      *string          `json:"detected_at,omitempty"`
+	PublishedAt     *string          `json:"published_at,omitempty"`
+	URL             *string          `json:"url,omitempty"`
+	WorkHint        *string          `json:"work_hint,omitempty"`
+	EditionHint     *string          `json:"edition_hint,omitempty"`
+	Work            *Work            `json:"work,omitempty"`
+	Publication     *Publication     `json:"publication,omitempty"`
+	ReleaseIDs      []string         `json:"release_ids,omitempty"`
+	Releases        []Release        `json:"releases,omitempty"`
+	MetadataChanges *MetadataChanges `json:"metadata_changes,omitempty"`
+	DedupeKey       string           `json:"dedupe_key,omitempty"`
 
 	// Raw is the exact event object as received, including any unknown
 	// additive fields and unknown event types.
@@ -113,24 +123,70 @@ type Event struct {
 	Canonical string `json:"-"`
 }
 
+// Work is the producer's nested work hint.
+type Work struct {
+	OriginalTitle   string  `json:"original_title"`
+	TitleRU         *string `json:"title_ru"`
+	TitleEN         *string `json:"title_en"`
+	PublicationType string  `json:"publication_type"`
+}
+
+// Publication is the producer's nested publication hint.
+type Publication struct {
+	SourceType  string `json:"source_type"`
+	OriginalURL string `json:"original_url"`
+	Status      string `json:"status"`
+	StatusKnown bool   `json:"status_known"`
+}
+
+// Release is one nested release identity.
+type Release struct {
+	ExternalID  string  `json:"external_id"`
+	Kind        string  `json:"kind"`
+	Number      *string `json:"number"`
+	Title       *string `json:"title"`
+	URL         *string `json:"url"`
+	PublishedAt *string `json:"published_at"`
+	RemovedAt   *string `json:"removed_at"`
+}
+
+// MetadataChanges is the nested metadata/status diff.
+type MetadataChanges struct {
+	OldOriginalTitle *string `json:"old_original_title"`
+	NewOriginalTitle *string `json:"new_original_title"`
+	OldStatus        *string `json:"old_status"`
+	NewStatus        *string `json:"new_status"`
+}
+
 // eventWire is the per-event decode shape. Unknown fields are dropped here
 // but preserved in Event.Raw.
 type eventWire struct {
-	SchemaVersion   string  `json:"schema_version"`
-	EventID         string  `json:"event_id"`
-	EventType       string  `json:"event_type"`
-	PublicationID   *string `json:"publication_id"`
-	ExternalWorkRef *string `json:"external_work_ref"`
-	ReleaseID       *string `json:"release_id"`
-	ReleaseNumber   *string `json:"release_number"`
-	ReleaseTitle    *string `json:"release_title"`
-	ReleaseURL      *string `json:"release_url"`
-	CurrentCount    *int    `json:"current_count"`
-	CountDelta      *int    `json:"count_delta"`
-	SourceTime      *string `json:"source_time"`
-	DetectionTime   *string `json:"detection_time"`
-	WorkHint        *string `json:"work_hint"`
-	EditionHint     *string `json:"edition_hint"`
+	SchemaVersion         string           `json:"schema_version"`
+	EventID               string           `json:"event_id"`
+	EventType             string           `json:"event_type"`
+	PublicationID         *string          `json:"publication_id"`
+	ExternalWorkRef       *string          `json:"external_work_ref"`
+	ExternalWorkReference *string          `json:"external_work_reference"`
+	ReleaseID             *string          `json:"release_id"`
+	ReleaseNumber         *string          `json:"release_number"`
+	ReleaseTitle          *string          `json:"release_title"`
+	ReleaseURL            *string          `json:"release_url"`
+	CurrentCount          *int             `json:"current_count"`
+	PreviousCount         *int             `json:"previous_count"`
+	CountDelta            *int             `json:"count_delta"`
+	SourceTime            *string          `json:"source_time"`
+	DetectionTime         *string          `json:"detection_time"`
+	DetectedAt            *string          `json:"detected_at"`
+	PublishedAt           *string          `json:"published_at"`
+	URL                   *string          `json:"url"`
+	WorkHint              *string          `json:"work_hint"`
+	EditionHint           *string          `json:"edition_hint"`
+	Work                  *Work            `json:"work"`
+	Publication           *Publication     `json:"publication"`
+	ReleaseIDs            []string         `json:"release_ids"`
+	Releases              []Release        `json:"releases"`
+	MetadataChanges       *MetadataChanges `json:"metadata_changes"`
+	DedupeKey             string           `json:"dedupe_key"`
 }
 
 // envelopeWire is the raw decode shape that keeps each event as exact bytes.
@@ -222,20 +278,37 @@ func decodeEvent(raw json.RawMessage, index int) (Event, error) {
 		EventID:         w.EventID,
 		EventType:       w.EventType,
 		PublicationID:   w.PublicationID,
-		ExternalWorkRef: w.ExternalWorkRef,
+		ExternalWorkRef: externalRef(w),
 		ReleaseID:       w.ReleaseID,
 		ReleaseNumber:   w.ReleaseNumber,
 		ReleaseTitle:    w.ReleaseTitle,
 		ReleaseURL:      w.ReleaseURL,
 		CurrentCount:    w.CurrentCount,
+		PreviousCount:   w.PreviousCount,
 		CountDelta:      w.CountDelta,
 		SourceTime:      w.SourceTime,
 		DetectionTime:   w.DetectionTime,
+		DetectedAt:      w.DetectedAt,
+		PublishedAt:     w.PublishedAt,
+		URL:             w.URL,
 		WorkHint:        w.WorkHint,
 		EditionHint:     w.EditionHint,
+		Work:            w.Work,
+		Publication:     w.Publication,
+		ReleaseIDs:      w.ReleaseIDs,
+		Releases:        w.Releases,
+		MetadataChanges: w.MetadataChanges,
+		DedupeKey:       w.DedupeKey,
 		Raw:             raw,
 		Canonical:       canonical,
 	}, nil
+}
+
+func externalRef(w eventWire) *string {
+	if w.ExternalWorkRef != nil {
+		return w.ExternalWorkRef
+	}
+	return w.ExternalWorkReference
 }
 
 // checkMajor validates a semantic version string and requires the supported

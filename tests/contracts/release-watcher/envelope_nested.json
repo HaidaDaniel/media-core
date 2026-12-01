@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "ok": true,
+  "data": {
+    "next_cursor": "evt_nested_003",
+    "events": [
+      {
+        "schema_version": "1.0",
+        "event_id": "evt_nested_001",
+        "event_type": "release.added",
+        "source_id": "src_n2166fe",
+        "publication_id": "pub_n2166fe",
+        "watch_id": "watch_n2166fe",
+        "external_work_reference": "ncode:N2166FE",
+        "work": {
+          "original_title": "作品",
+          "title_ru": null,
+          "title_en": null,
+          "publication_type": "wn"
+        },
+        "publication": {
+          "source_type": "naro",
+          "original_url": "https://ncode.syosetu.com/n2166fe/",
+          "status": "ongoing",
+          "status_known": true
+        },
+        "release_ids": ["N2166FE/211", "N2166FE/212", "N2166FE/213"],
+        "releases": [
+          {"external_id": "N2166FE/211", "kind": "chapter", "number": "211", "title": "一", "url": "https://ncode.syosetu.com/n2166fe/211/", "published_at": "2026-11-01T00:00:00Z"},
+          {"external_id": "N2166FE/212", "kind": "chapter", "number": "212", "title": "二", "url": "https://ncode.syosetu.com/n2166fe/212/", "published_at": "2026-11-02T00:00:00Z"},
+          {"external_id": "N2166FE/213", "kind": "chapter", "number": "213", "title": "三", "url": "https://ncode.syosetu.com/n2166fe/213/", "published_at": "2026-11-03T00:00:00Z"}
+        ],
+        "previous_count": null,
+        "current_count": null,
+        "count_delta": null,
+        "published_at": "2026-11-03T00:00:00Z",
+        "detected_at": "2026-11-04T12:00:00Z",
+        "url": "https://ncode.syosetu.com/n2166fe/",
+        "metadata_changes": null,
+        "dedupe_key": "dedupe_nested_001"
+      }
+    ]
+  }
+}

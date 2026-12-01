@@ -46,12 +46,13 @@ type RemoteChapter struct {
 // event. Removed upserts a tombstone; otherwise an existing tombstone is
 // cleared because the chapter is current again.
 type RemoteChapterUpdate struct {
-	Number    int
-	ReleaseID string
-	Title     string
-	URL       string
-	Dirty     bool
-	Removed   bool
+	Number     int
+	ReleaseID  string
+	Title      string
+	URL        string
+	Dirty      bool
+	Removed    bool
+	ObservedAt string
 }
 
 // AcquisitionRun is one exclusive execution attempt for a source job.
@@ -148,6 +149,10 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 		if u.Dirty && !u.Removed {
 			dirty = 1
 		}
+		observed := strings.TrimSpace(u.ObservedAt)
+		if observed == "" {
+			observed = now
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO acquisition_remote_chapters
 			(provider, source_id, number, release_id, title, url, dirty, removed_at, observed_at, updated_at)
 			VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), ?, ?)
@@ -155,11 +160,12 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 				release_id = COALESCE(NULLIF(excluded.release_id, ''), acquisition_remote_chapters.release_id),
 				title = COALESCE(NULLIF(excluded.title, ''), acquisition_remote_chapters.title),
 				url = COALESCE(NULLIF(excluded.url, ''), acquisition_remote_chapters.url),
-				dirty = CASE WHEN excluded.removed_at IS NULL AND excluded.dirty = 1 THEN 1 ELSE acquisition_remote_chapters.dirty END,
+				dirty = CASE WHEN excluded.removed_at IS NULL THEN excluded.dirty ELSE 0 END,
 				removed_at = excluded.removed_at,
 				observed_at = excluded.observed_at,
-				updated_at = excluded.updated_at`,
-			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, now, now); err != nil {
+				updated_at = excluded.updated_at
+			WHERE excluded.observed_at >= acquisition_remote_chapters.observed_at`,
+			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, observed, now); err != nil {
 			return fmt.Errorf("library: upsert remote chapter: %w", err)
 		}
 	}
@@ -585,4 +591,72 @@ func (s *Store) SetSourceURL(ctx context.Context, provider, sourceID, url string
 		return fmt.Errorf("library: set source url: %w", err)
 	}
 	return nil
+}
+
+// AcquisitionEventState is the idempotency outcome of one consumed producer
+// event. Unbound events remain retryable; all other statuses are terminal.
+type AcquisitionEventState struct {
+	EventID     string `json:"event_id"`
+	Status      string `json:"status"`
+	JobID       string `json:"job_id,omitempty"`
+	Detail      string `json:"detail,omitempty"`
+	ProcessedAt string `json:"processed_at"`
+}
+
+// GetAcquisitionEventState returns one consumed-event state.
+func (s *Store) GetAcquisitionEventState(ctx context.Context, eventID string) (AcquisitionEventState, bool, error) {
+	var state AcquisitionEventState
+	var jobID, detail sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT event_id, status, job_id, detail, processed_at
+		FROM acquisition_event_state WHERE event_id = ?`, eventID).
+		Scan(&state.EventID, &state.Status, &jobID, &detail, &state.ProcessedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AcquisitionEventState{}, false, nil
+	}
+	if err != nil {
+		return AcquisitionEventState{}, false, err
+	}
+	state.JobID = jobID.String
+	state.Detail = detail.String
+	return state, true, nil
+}
+
+// RecordAcquisitionEventState upserts one consumed-event outcome.
+func (s *Store) RecordAcquisitionEventState(ctx context.Context, eventID, status, jobID, detail string) error {
+	if strings.TrimSpace(eventID) == "" {
+		return fmt.Errorf("%w: event id is required", ErrInvalidInput)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO acquisition_event_state
+		(event_id, status, job_id, detail, processed_at) VALUES (?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)
+		ON CONFLICT (event_id) DO UPDATE SET status = excluded.status, job_id = excluded.job_id,
+			detail = excluded.detail, processed_at = excluded.processed_at`,
+		eventID, status, jobID, detail, nowUTC())
+	return err
+}
+
+// CurrentRevisionNumbers returns the current revision id and its chapter
+// numbers without reading chapter bytes.
+func (s *Store) CurrentRevisionNumbers(ctx context.Context, provider, sourceID string) (string, []int, error) {
+	src, err := s.Source(ctx, provider, sourceID)
+	if err != nil {
+		return "", nil, err
+	}
+	if src.CurrentRevision == "" {
+		return "", []int{}, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT number FROM content_chapters
+		WHERE source_id = ? AND revision_id = ? ORDER BY number`, src.SourceID, src.CurrentRevision)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	numbers := []int{}
+	for rows.Next() {
+		var number int
+		if err := rows.Scan(&number); err != nil {
+			return "", nil, err
+		}
+		numbers = append(numbers, number)
+	}
+	return src.CurrentRevision, numbers, rows.Err()
 }
