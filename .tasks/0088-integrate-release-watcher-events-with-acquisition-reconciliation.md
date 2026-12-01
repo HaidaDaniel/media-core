@@ -1,6 +1,6 @@
 # Task 0088 - Integrate Release Watcher events with acquisition reconciliation
 
-State: doing
+State: done
 Owner: opencode-unified-20261201
 Mode: mvp
 Lane: implementation
