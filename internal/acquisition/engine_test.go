@@ -524,3 +524,78 @@ func TestCompletionRejectsSymlinkedOutputDir(t *testing.T) {
 		t.Fatal("symlinked output_dir was accepted")
 	}
 }
+
+func TestBoundedCASConflictCanBeRetriedAfterRecreate(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, nil)
+	seedSource(t, lib, "nretry")
+	publishChapters(t, lib, "nretry", map[int]string{1: "one\n"})
+	job, err := lib.CreateAcquisitionJob(context.Background(), library.DownloadJobInput{
+		Provider: "narou", SourceID: "nretry", MissingChapters: []int{2}, RequestedBy: "test", Trigger: "event",
+	})
+	if err != nil {
+		t.Fatalf("job: %v", err)
+	}
+	hash, err := engine.UploadChapter(context.Background(), job.ID, 2, []byte("stale\n"), "")
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	publishChapters(t, lib, "nretry", map[int]string{1: "one\n", 2: "newer\n"})
+	manifest := CompletionManifest{
+		Version: 1, RequestSHA256: job.RequestSHA256, Status: "complete",
+		Source: SourceRef{Provider: "narou", ID: "nretry"}, ExpectedChapters: []int{2},
+		Chapters: []ManifestChapter{{Number: 2, Filename: "0002.txt", SHA256: hash}},
+	}
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, manifest); !errors.Is(err, library.ErrRevisionConflict) {
+		t.Fatalf("complete error = %v, want conflict", err)
+	}
+	failed, _ := lib.GetDownloadJob(context.Background(), job.ID)
+	if failed.Status != "failed" {
+		t.Fatalf("job status = %q, want failed", failed.Status)
+	}
+	// The same canonical request resets the failed job and clears staging.
+	reopened, err := lib.CreateAcquisitionJob(context.Background(), library.DownloadJobInput{
+		Provider: "narou", SourceID: "nretry", MissingChapters: []int{2}, RequestedBy: "test", Trigger: "event",
+	})
+	if err != nil {
+		t.Fatalf("recreate: %v", err)
+	}
+	if reopened.ID != job.ID || reopened.Status != "queued" {
+		t.Fatalf("reopened job = %+v", reopened)
+	}
+	hash2, err := engine.UploadChapter(context.Background(), job.ID, 2, []byte("fresh\n"), "")
+	if err != nil {
+		t.Fatalf("re-upload: %v", err)
+	}
+	manifest.Chapters[0].SHA256 = hash2
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, manifest); err != nil {
+		t.Fatalf("retry complete: %v", err)
+	}
+}
+
+func TestStagedManifestRequiresExactShape(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, nil)
+	seedSource(t, lib, "nshape")
+	job, err := lib.CreateAcquisitionJob(context.Background(), library.DownloadJobInput{
+		Provider: "narou", SourceID: "nshape", MissingChapters: []int{1}, RequestedBy: "test", Trigger: "event",
+	})
+	if err != nil {
+		t.Fatalf("job: %v", err)
+	}
+	hash, err := engine.UploadChapter(context.Background(), job.ID, 1, []byte("one\n"), "")
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	bad := CompletionManifest{
+		Version: 1, RequestSHA256: job.RequestSHA256, Status: "complete",
+		Source: SourceRef{Provider: "narou", ID: "nshape"}, ExpectedChapters: []int{999},
+		Chapters: []ManifestChapter{{Number: 1, Filename: "0001.txt", SHA256: hash}},
+	}
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, bad); err == nil {
+		t.Fatal("manifest with a different expected set was accepted")
+	}
+	bad.ExpectedChapters = []int{1}
+	bad.Chapters[0].SHA256 = ""
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, bad); err == nil {
+		t.Fatal("manifest with an empty chapter hash was accepted")
+	}
+}

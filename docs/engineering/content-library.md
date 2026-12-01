@@ -128,7 +128,9 @@ bounded result path instead: put each chapter body at
 `POST /api/v1/library/download-jobs/{id}/complete`. Uploaded files are held
 under `staging/results/<job>/`, validated with the same manifest rules, and
 published through the same merge/CAS path. A whole book is never sent as one
-JSON body.
+JSON body. If the source moved after staging, the staged completion fails the
+job instead of rebasing stale bytes; re-creating the same request resets the
+failed job and clears its staging so current chapters can be uploaded again.
 
 ## Backup and migration
 

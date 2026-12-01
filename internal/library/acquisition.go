@@ -305,6 +305,9 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		if n, err := jobRes.RowsAffected(); err != nil {
 			return err
 		} else if n == 0 {
+			if err := tx.Commit(); err != nil {
+				return err
+			}
 			return ErrRunStale
 		}
 	case "failed", "interrupted":
@@ -312,16 +315,22 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, run.JobID).Scan(&attempts, &maxAttempts); err != nil {
 			return err
 		}
+		nextStatus := "queued"
 		if attempts >= maxAttempts {
-			if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', lease_until = NULL, last_error = ?, updated_at = ?
-				WHERE id = ? AND status = 'queued'`, errText, now, run.JobID); err != nil {
+			nextStatus = "failed"
+		}
+		jobRes, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
+			WHERE id = ? AND status = 'queued'`, nextStatus, errText, now, run.JobID)
+		if err != nil {
+			return err
+		}
+		if n, err := jobRes.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			if err := tx.Commit(); err != nil {
 				return err
 			}
-		} else {
-			if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', lease_until = NULL, last_error = ?, updated_at = ?
-				WHERE id = ? AND status = 'queued'`, errText, now, run.JobID); err != nil {
-				return err
-			}
+			return ErrRunStale
 		}
 	default:
 		return fmt.Errorf("library: unknown acquisition run status %q", status)
@@ -374,7 +383,7 @@ func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 			status = "failed"
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
-			WHERE id = ?`, status, "interrupted; lease expired", now, r.jobID); err != nil {
+			WHERE id = ? AND status = 'queued'`, status, "interrupted; lease expired", now, r.jobID); err != nil {
 			return 0, err
 		}
 	}

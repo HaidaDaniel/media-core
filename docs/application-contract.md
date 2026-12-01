@@ -97,7 +97,9 @@ Download-job responses additively expose `refresh_chapters`,
 `last_error`, `published_revision` and the active run. `missing_chapters`
 still means the chapters the downloader must fetch; `refresh_chapters` means
 fetch again because the producer reported a change; `remove_chapters` means
-omit from the next revision. The legacy create/result shape remains valid.
+omit from the next revision. The legacy create/result shape remains valid. Re-creating a failed job's
+canonical request resets that job to `queued` with cleared staging, attempts
+and result fields so a stale bounded upload can be retried safely.
 
 ## CLI and MCP parity
 

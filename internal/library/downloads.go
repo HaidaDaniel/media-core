@@ -127,6 +127,9 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if existing, err := s.downloadJobByRequest(ctx, requestHash); err != nil {
 		return DownloadJob{}, err
 	} else if existing != nil {
+		if existing.Status == "failed" {
+			return s.ResetDownloadJob(ctx, existing.ID)
+		}
 		return *existing, nil
 	}
 	id, err := domain.NewUUID()
@@ -467,4 +470,50 @@ func (s *Store) ListDownloadJobs(ctx context.Context, status string, limit int) 
 		out = append(out, job)
 	}
 	return out, nil
+}
+
+// ResetDownloadJob reopens a failed job for a fresh acquisition attempt. It
+// clears the attempt/result/publication fields and any bounded upload staging
+// so the caller can re-stage current chapters.
+func (s *Store) ResetDownloadJob(ctx context.Context, id string) (DownloadJob, error) {
+	if !validSourceID(id) {
+		return DownloadJob{}, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, id)
+	}
+	now := nowUTC()
+	res, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', attempts = 0,
+		lease_until = NULL, last_error = NULL, result_sha256 = NULL, result_json = NULL,
+		published_revision = NULL, completed_at = NULL, updated_at = ?
+		WHERE id = ? AND status = 'failed'`, now, id)
+	if err != nil {
+		return DownloadJob{}, fmt.Errorf("library: reset download job: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return DownloadJob{}, err
+	} else if n == 0 {
+		job, err := s.GetDownloadJob(ctx, id)
+		if err != nil {
+			return DownloadJob{}, err
+		}
+		if job.Status != "queued" {
+			return DownloadJob{}, fmt.Errorf("%w: job is %s", ErrDownloadJobConflict, job.Status)
+		}
+		return job, nil
+	}
+	_ = s.ClearJobStaging(id)
+	return s.GetDownloadJob(ctx, id)
+}
+
+// ForceFailDownloadJob terminally fails a job when automatic retry cannot be
+// safe (for example a bounded upload whose source moved after staging).
+func (s *Store) ForceFailDownloadJob(ctx context.Context, id, reason string) error {
+	if !validSourceID(id) {
+		return fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, id)
+	}
+	now := nowUTC()
+	_, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', attempts = max_attempts,
+		lease_until = NULL, last_error = ?, updated_at = ? WHERE id = ?`, reason, now, id)
+	if err != nil {
+		return fmt.Errorf("library: force fail download job: %w", err)
+	}
+	return nil
 }

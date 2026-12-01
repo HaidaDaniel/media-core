@@ -223,14 +223,21 @@ func (e *Engine) CompleteStagedJob(ctx context.Context, jobID string, manifest C
 	if err != nil {
 		return RunResult{}, err
 	}
-	return e.publish(ctx, job, run, src, downloaded, base, nil, nil)
+	result, err := e.publish(ctx, job, run, src, downloaded, base, nil, nil)
+	if err != nil && errors.Is(err, library.ErrRevisionConflict) {
+		// The source moved after staging; the uploaded bytes may be stale.
+		// Retry safely with a fresh job that re-stages current chapters.
+		_ = e.lib.ForceFailDownloadJob(ctx, job.ID, "source revision changed after staging; recreate the job")
+		_ = e.lib.ClearJobStaging(job.ID)
+	}
+	return result, err
 }
 
 func completedManifestMatches(job library.DownloadJob, manifest CompletionManifest) bool {
 	if manifest.Version != 1 || manifest.Status != "complete" {
 		return false
 	}
-	if manifest.RequestSHA256 != "" && manifest.RequestSHA256 != job.RequestSHA256 {
+	if manifest.RequestSHA256 == "" || manifest.RequestSHA256 != job.RequestSHA256 {
 		return false
 	}
 	if manifest.Source.Provider != job.Provider || manifest.Source.ID != job.SourceID {
@@ -240,23 +247,28 @@ func completedManifestMatches(job library.DownloadJob, manifest CompletionManife
 		return false
 	}
 	expected := expectedNumbers(job)
-	if len(manifest.ExpectedChapters) != len(expected) {
-		return false
-	}
 	wantExpected := map[int]bool{}
 	for _, n := range expected {
 		wantExpected[n] = true
 	}
+	if len(manifest.ExpectedChapters) != len(wantExpected) {
+		return false
+	}
+	seenExpected := map[int]bool{}
 	for _, n := range manifest.ExpectedChapters {
-		if !wantExpected[n] {
+		if !wantExpected[n] || seenExpected[n] {
 			return false
 		}
+		seenExpected[n] = true
 	}
 	if len(manifest.Chapters) != len(job.Result.Chapters) {
 		return false
 	}
 	byNumber := map[int]ManifestChapter{}
 	for _, c := range manifest.Chapters {
+		if c.SHA256 == "" {
+			return false
+		}
 		byNumber[c.Number] = c
 	}
 	for _, c := range job.Result.Chapters {
@@ -272,7 +284,7 @@ func validateStagedManifest(lib *library.Store, job library.DownloadJob, manifes
 	if manifest.Version != 1 {
 		return nil, &CompletionError{Reason: "unsupported manifest version"}
 	}
-	if manifest.RequestSHA256 != "" && manifest.RequestSHA256 != job.RequestSHA256 {
+	if manifest.RequestSHA256 == "" || manifest.RequestSHA256 != job.RequestSHA256 {
 		return nil, &CompletionError{Reason: "request_sha256 does not match the job"}
 	}
 	if manifest.Status != "complete" {
@@ -284,6 +296,16 @@ func validateStagedManifest(lib *library.Store, job library.DownloadJob, manifes
 	want := map[int]bool{}
 	for _, n := range expected {
 		want[n] = true
+	}
+	if len(manifest.ExpectedChapters) != len(want) {
+		return nil, &CompletionError{Reason: "expected chapter set differs from the job"}
+	}
+	seenExpected := map[int]bool{}
+	for _, n := range manifest.ExpectedChapters {
+		if !want[n] || seenExpected[n] {
+			return nil, &CompletionError{Reason: "expected chapter set differs from the job"}
+		}
+		seenExpected[n] = true
 	}
 	got := map[int]ManifestChapter{}
 	for _, c := range manifest.Chapters {
@@ -300,7 +322,7 @@ func validateStagedManifest(lib *library.Store, job library.DownloadJob, manifes
 		if err != nil {
 			return nil, &CompletionError{Reason: fmt.Sprintf("chapter %d was not uploaded", c.Number)}
 		}
-		if c.SHA256 != "" && c.SHA256 != hash {
+		if c.SHA256 == "" || c.SHA256 != hash {
 			return nil, &CompletionError{Reason: fmt.Sprintf("chapter %d SHA-256 mismatch", c.Number)}
 		}
 		c.SHA256 = hash
