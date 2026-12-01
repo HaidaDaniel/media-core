@@ -1,7 +1,7 @@
 # Task 0083 - Upgrade AgenticProjectKit to v0.6.3
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-unified-20261201
 Mode: mvp
 Lane: maintenance
 Scope: tooling,dependencies,docs,workflow
