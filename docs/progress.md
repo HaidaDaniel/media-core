@@ -228,3 +228,9 @@ No deployment, tag, push or publication has been performed. `scripts/build-relea
 - Phase 0 review fixed the earlier filename/validator mismatch: the downloader completion-manifest v1 filename rule is refined to accept canonical `NNNN.txt`; the one-line translator-agent validator relaxation belongs to its M4 task.
 - Task graph registered: 0083 (APK v0.6.3 tooling), 0084 (M1 immutable revision store and library root), 0085 (M1 authenticated Library API and translation versions). Task IDs remain per-repository namespaces; no cross-repository collision.
 - No implementation, release, deployment or NAS change is claimed by this planning entry.
+
+## APK tooling upgrade 0.6.2 to 0.6.3 (2026-12-01)
+
+- 0083 upgraded the development tooling pin to the immutable `v0.6.3` tag (annotated `7a10aa9`, peeled commit `aee63e91a1decd57598e376bfd94ba4fb7f21b55`); the lock resolves that exact codeload commit and `apk --version` reports `0.6.3`.
+- `apk adopt --preview` proposed no changes; `apk sync --write` updated only generated `AGENTS.md` to the v0.6.3 managed-workspace wording while preserving project-specific rules. `apk doctor` passes and `apk lint --json` reports zero findings.
+- Go build, vet and tests pass unchanged. No runtime, web, Go module, deploy or release file changed; no deployment/tag/NAS action.

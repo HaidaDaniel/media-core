@@ -99,3 +99,15 @@ candidate-bound evidence is recorded by `apk task verify` through the task gate.
 were not rerun here because no web or runtime file changed; hosted CI on `main` runs the full
 Go/web/release suite after integration. No deployment, tag, release or NAS change is part of
 this upgrade.
+
+## Upgrade to v0.6.3 (2026-12-01, task 0083)
+
+- `package.json` now declares `agentic-project-kit` as `github:HaidaDaniel/AgenticProjectKit#v0.6.3`.
+  The tag `v0.6.3` is annotated object `7a10aa937c8419a1a1ea8bf1bbe74b057533fcc2` and peels to commit
+  `aee63e91a1decd57598e376bfd94ba4fb7f21b55`; `pnpm-lock.yaml` resolves that exact codeload commit.
+- Install command: `pnpm add -D "agentic-project-kit@git+https://github.com/HaidaDaniel/AgenticProjectKit.git#v0.6.3"`.
+  The repository-local `apk --version` reports `0.6.3`; `pnpm install --frozen-lockfile` is reproducible.
+- `apk adopt --preview` proposed no changes (config gated v2, 85 parseable tasks, complete coverage); no ignore entries were added.
+- `apk sync --write` updated only generated `AGENTS.md` to the v0.6.3 managed-workspace wording; the project-specific gates and rules were preserved. `apk sync` then reported in-sync.
+- `apk doctor` passes; `apk lint --json` reports zero errors/findings after the sync.
+- Upstream v0.6.3 is a workspace-correctness release; no runtime, web, Go-module, deploy or release file changed. The earlier v0.6.2 note about pending upstream validation is historical and not a blocker.
