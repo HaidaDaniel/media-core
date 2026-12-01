@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -150,4 +151,68 @@ func TestLibraryAPIStateSurvivesBackupRestore(t *testing.T) {
 		}
 	}
 	_ = state
+}
+
+func TestLibraryAPIErrorMappingAndCanonicalOrder(t *testing.T) {
+	svc, db, _, _ := newLibraryService(t)
+	defer db.Close()
+	ctx := context.Background()
+	_, editionID := librarySeedEntry(t, svc, "err1")
+	_, otherEdition := librarySeedEntry(t, svc, "err2")
+
+	expectCode := func(name string, err error, want ErrorCode) {
+		t.Helper()
+		var appErr *AppError
+		if !errors.As(err, &appErr) || appErr.Code != want {
+			t.Fatalf("%s: error = %v, want %s", name, err, want)
+		}
+	}
+	_, err := svc.BindLibrarySource(ctx, BindSourceRequest{
+		Provider: "narou", SourceID: "nmissing", EditionID: "no-such-edition", Language: "ja", Title: "t",
+	})
+	expectCode("missing edition", err, ErrNotFound)
+	_, err = svc.PublishLibraryRevision(ctx, PublishRevisionRequest{
+		Provider: "narou", SourceID: "nmissing", Title: "t",
+		Chapters: []PublishChapter{{Number: 1, Text: "a\n"}},
+	})
+	expectCode("missing language", err, ErrInvalidArgument)
+
+	if _, err := svc.BindLibrarySource(ctx, BindSourceRequest{
+		Provider: "narou", SourceID: "nconflict", EditionID: editionID, Language: "ja", Title: "t",
+	}); err != nil {
+		t.Fatalf("first bind: %v", err)
+	}
+	_, err = svc.BindLibrarySource(ctx, BindSourceRequest{
+		Provider: "narou", SourceID: "nconflict", EditionID: otherEdition, Language: "ja", Title: "t",
+	})
+	expectCode("source conflict", err, ErrConflict)
+
+	if _, err := svc.BindLibrarySource(ctx, BindSourceRequest{
+		Provider: "narou", SourceID: "norder", EditionID: editionID, Language: "ja", Title: "t",
+	}); err != nil {
+		t.Fatalf("bind order: %v", err)
+	}
+	hash1 := library.SHA256([]byte("one\n"))
+	hash3 := library.SHA256([]byte("three\n"))
+	digest, err := library.InventoryDigest([]library.Chapter{
+		{Number: 1, Filename: library.CanonicalFileName(1), SourceSHA256: hash1},
+		{Number: 3, Filename: library.CanonicalFileName(3), SourceSHA256: hash3},
+	})
+	if err != nil {
+		t.Fatalf("digest: %v", err)
+	}
+	res, err := svc.PublishLibraryRevision(ctx, PublishRevisionRequest{
+		Provider: "narou", SourceID: "norder", Language: "ja", Title: "t",
+		InventorySHA256: digest,
+		Chapters: []PublishChapter{
+			{Number: 3, Text: "three\n"},
+			{Number: 1, Text: "one\n"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("out-of-order publish: %v", err)
+	}
+	if res.InventorySHA256 != digest {
+		t.Fatalf("inventory = %q, want %q", res.InventorySHA256, digest)
+	}
 }

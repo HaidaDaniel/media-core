@@ -67,6 +67,9 @@ func (s *Server) requireAPIKey(scope string, next http.HandlerFunc) http.Handler
 		} else {
 			r = r.WithContext(context.WithValue(r.Context(), apiKeyContextKey{}, key))
 			next(rec, r)
+			if rec.status >= http.StatusBadRequest {
+				outcome = "error"
+			}
 		}
 		audit := store.APIAuditInput{
 			Scope:     scope,

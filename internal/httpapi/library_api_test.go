@@ -421,3 +421,70 @@ func TestLibraryAPIRejectsMalformedAndOversizedBodies(t *testing.T) {
 		t.Fatalf("oversized envelope = %+v", env)
 	}
 }
+
+func TestLibraryAPIWritesDoNotRequireBrowserOrigin(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	_, editionID, _ := seedContent(t, svc, "origin", "norig", map[int]string{1: "a\n"})
+	key := createKey(t, svc, store.ScopeLibraryWrite)
+	body := `{"provider":"narou","source_id":"norigin","edition_id":"` + editionID + `","language":"ja","title":"t"}`
+
+	post := func(token string) (*http.Response, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, "http://"+srv.Addr().String()+"/api/v1/library/sources", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatalf("POST: %v", err)
+		}
+		defer resp.Body.Close()
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		return resp, raw
+	}
+
+	resp, raw := post("")
+	expectFailure(t, resp, raw, http.StatusUnauthorized, string(app.ErrUnauthorized))
+	resp, raw = post(key)
+	expectSuccess(t, resp, raw)
+}
+
+func TestLibraryAPIAuditRecordsHandlerFailureOutcome(t *testing.T) {
+	srv, svc, db := startLibraryServer(t)
+	key := createKey(t, svc, store.ScopeLibraryRead)
+	resp, raw := doJSON(t, srv, http.MethodGet, "/api/v1/library/works/missing-work", bearer(key), nil)
+	expectFailure(t, resp, raw, http.StatusNotFound, string(app.ErrNotFound))
+	var outcome string
+	if err := db.DB().QueryRow(`SELECT outcome FROM api_audit WHERE path = '/api/v1/library/works/missing-work' ORDER BY recorded_at DESC LIMIT 1`).Scan(&outcome); err != nil {
+		t.Fatalf("read audit: %v", err)
+	}
+	if outcome != "error" {
+		t.Fatalf("audit outcome = %q, want error", outcome)
+	}
+}
+
+func TestLibraryBodyLimitSelection(t *testing.T) {
+	cases := []struct {
+		method, path string
+		want         int64
+	}{
+		{http.MethodPost, "/api/v1/library/sources", MaxRequestBody},
+		{http.MethodPost, "/api/v1/library/sources/narou/n1/revisions", MaxLibraryRequestBody},
+		{http.MethodPut, "/api/v1/library/editions/e/translations/v/chapters/1", MaxLibraryRequestBody},
+		{http.MethodPost, "/api/v1/library/download-jobs", MaxRequestBody},
+		{http.MethodGet, "/api/v1/library/works/w", MaxRequestBody},
+		{http.MethodPost, "/api/v1/works", MaxRequestBody},
+	}
+	for _, c := range cases {
+		if got := libraryBodyLimit(c.method, c.path); got != c.want {
+			t.Fatalf("libraryBodyLimit(%s %s) = %d, want %d", c.method, c.path, got, c.want)
+		}
+	}
+}

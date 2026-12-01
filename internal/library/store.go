@@ -51,12 +51,12 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 		return Source{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, externalID)
 	}
 	if editionID == "" || language == "" || title == "" {
-		return Source{}, fmt.Errorf("library: edition, language and title are required")
+		return Source{}, fmt.Errorf("%w: edition, language and title are required", ErrInvalidInput)
 	}
 	var exists int
 	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM editions WHERE id = ?`, editionID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return Source{}, fmt.Errorf("library: edition %q does not exist", editionID)
+			return Source{}, fmt.Errorf("%w: edition %q does not exist", ErrEditionNotFound, editionID)
 		}
 		return Source{}, err
 	}
@@ -83,7 +83,7 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 			return Source{}, err
 		}
 		if currentEdition != editionID {
-			return Source{}, fmt.Errorf("library: source %s/%s already bound to edition %s", provider, externalID, currentEdition)
+			return Source{}, fmt.Errorf("%w: source %s/%s is already bound to edition %s", ErrSourceConflict, provider, externalID, currentEdition)
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE content_sources SET language = ?, title = ?, updated_at = ? WHERE id = ?`, language, title, now, id); err != nil {
 			return Source{}, err
@@ -134,22 +134,22 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 		return PublishResult{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)
 	}
 	if req.Language == "" || req.Title == "" {
-		return PublishResult{}, fmt.Errorf("library: language and title are required")
+		return PublishResult{}, fmt.Errorf("%w: language and title are required", ErrInvalidInput)
 	}
 	if len(req.Chapters) == 0 {
-		return PublishResult{}, fmt.Errorf("library: at least one chapter is required")
+		return PublishResult{}, fmt.Errorf("%w: at least one chapter is required", ErrInvalidInput)
 	}
 	chapters := make([]Chapter, len(req.Chapters))
 	byNumber := make(map[int][]byte, len(req.Chapters))
 	for i, in := range req.Chapters {
 		if in.Number < 1 {
-			return PublishResult{}, fmt.Errorf("library: chapter numbers must be positive")
+			return PublishResult{}, fmt.Errorf("%w: chapter numbers must be positive", ErrInvalidInput)
 		}
 		if _, dup := byNumber[in.Number]; dup {
-			return PublishResult{}, fmt.Errorf("library: duplicate chapter number %d", in.Number)
+			return PublishResult{}, fmt.Errorf("%w: duplicate chapter number %d", ErrInvalidInput, in.Number)
 		}
 		if len(in.Text) == 0 {
-			return PublishResult{}, fmt.Errorf("library: chapter %d is empty", in.Number)
+			return PublishResult{}, fmt.Errorf("%w: chapter %d is empty", ErrInvalidInput, in.Number)
 		}
 		byNumber[in.Number] = in.Text
 		chapters[i] = Chapter{Number: in.Number, Filename: CanonicalFileName(in.Number), SourceSHA256: SHA256(in.Text), Title: in.Title}

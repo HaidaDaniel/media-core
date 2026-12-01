@@ -115,7 +115,7 @@ writes a file or row directly.
 
 | API operation | Persistent state |
 | --- | --- |
-| Bind source | `content_sources` row, `sources/<provider>/<source-id>/source.json`. |
+| Bind source | `content_sources` row only; `sources/<provider>/<source-id>/source.json` is written by the first revision publication. |
 | Publish revision | `content_revisions`/`content_chapters` rows, blobs in `blobs/<aa>/<sha256>`, `revisions/<inventory_sha256>/{inventory.json,provenance.json}`, then the `current` pointer. The database compare-and-swap on `current_revision` is the single winner under concurrency; an identical inventory is an `already_present` no-op. |
 | Read source chapter | Verified `inventory.json` and blob; the response carries `X-Content-SHA256`. Missing or corrupt files fail closed as needs-reconcile. |
 | Create translation version | `translation_versions` row (draft) and `translations/<edition-id>/<version-id>/` with `translation.json`. A repeated identical create returns the same version. |

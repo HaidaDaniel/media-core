@@ -123,6 +123,12 @@ func (s *Store) CreateTranslationVersion(ctx context.Context, req CreateTranslat
 		(id, edition_id, language, source_id, source_revision, translator_run_id, status, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), 'draft', ?, ?)`,
 		id, req.EditionID, req.Language, src.SourceID, req.SourceRevision, req.TranslatorRunID, now, now); err != nil {
+		_ = tx.Rollback()
+		// A concurrent identical create won the unique identity; return it
+		// instead of surfacing a constraint error.
+		if existing, lookupErr := s.findTranslationVersion(ctx, req, src.SourceID); lookupErr == nil && existing != nil {
+			return *existing, nil
+		}
 		return TranslationVersion{}, fmt.Errorf("library: insert translation version: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -470,27 +476,49 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 		}
 	}
 	now := nowUTC()
+	// Write the derived manifest before the authoritative transaction so a
+	// filesystem failure (including a symlinked version directory) leaves the
+	// version in draft, not half-approved.
+	dir, err := s.layout.ensureTranslationDir(v.EditionID, v.ID)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	approved := v
+	approved.Status = "approved"
+	approved.UpdatedAt = now
+	approved.FinalizedAt = now
+	if err := s.writeTranslationManifest(dir, approved); err != nil {
+		return TranslationVersion{}, err
+	}
+	restoreManifest := func() {
+		_ = s.writeTranslationManifest(dir, v)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE translation_versions SET status = 'approved', finalized_at = ?, updated_at = ?
 		WHERE id = ? AND status = 'draft'`, now, now, v.ID)
 	if err != nil {
+		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
+		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	if affected == 0 {
 		// A concurrent finalize won; an approved version is idempotent.
 		var status string
 		if err := tx.QueryRowContext(ctx, `SELECT status FROM translation_versions WHERE id = ?`, v.ID).Scan(&status); err != nil {
+			restoreManifest()
 			return TranslationVersion{}, err
 		}
 		if status != "approved" && status != "published" {
+			restoreManifest()
 			return TranslationVersion{}, fmt.Errorf("%w: version is %s", ErrTranslationConflict, status)
 		}
 		if err := tx.Commit(); err != nil {
@@ -500,21 +528,14 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE translation_chapters SET status = 'approved', updated_at = ?
 		WHERE version_id = ? AND status = 'draft'`, now, v.ID); err != nil {
+		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	if err := tx.Commit(); err != nil {
+		restoreManifest()
 		return TranslationVersion{}, err
 	}
-	finalized, err := s.translationVersionByID(ctx, v.ID)
-	if err != nil {
-		return TranslationVersion{}, err
-	}
-	dir, err := s.layout.ensureTranslationDir(v.EditionID, v.ID)
-	if err != nil {
-		return TranslationVersion{}, err
-	}
-	_ = s.writeTranslationManifest(dir, finalized)
-	return finalized, nil
+	return s.translationVersionByID(ctx, v.ID)
 }
 
 // writeTranslationManifest writes the self-describing version manifest.

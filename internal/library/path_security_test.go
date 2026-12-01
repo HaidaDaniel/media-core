@@ -76,5 +76,15 @@ func TestFinalizeRejectsSymlinkedVersionDir(t *testing.T) {
 	if _, err := st.FinalizeTranslationVersion(ctx, "e1", version.ID); !errors.Is(err, ErrUnsafePath) {
 		t.Fatalf("finalize through symlink error = %v, want ErrUnsafePath", err)
 	}
+	still, err := st.translationVersionByID(ctx, version.ID)
+	if err != nil {
+		t.Fatalf("read version: %v", err)
+	}
+	if still.Status != "draft" {
+		t.Fatalf("status after filesystem failure = %q, want draft", still.Status)
+	}
+	if _, err := st.FinalizeTranslationVersion(ctx, "e1", version.ID); !errors.Is(err, ErrUnsafePath) {
+		t.Fatalf("second finalize error = %v, want ErrUnsafePath", err)
+	}
 	_ = root
 }

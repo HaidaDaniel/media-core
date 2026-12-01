@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/HaidaDaniel/media-core/internal/library"
@@ -130,6 +131,12 @@ func mapLibraryError(err error) *AppError {
 		return NewAppError(ErrRevisionConflict, "the source revision changed; reload before retrying")
 	case errors.Is(err, library.ErrNotReady):
 		return NewAppError(ErrNotReady, "the version or revision is not ready")
+	case errors.Is(err, library.ErrInvalidInput):
+		return NewAppError(ErrInvalidArgument, err.Error())
+	case errors.Is(err, library.ErrEditionNotFound):
+		return NewAppError(ErrNotFound, "the requested edition was not found")
+	case errors.Is(err, library.ErrSourceConflict):
+		return NewAppError(ErrConflict, err.Error())
 	case errors.Is(err, library.ErrSourceNotFound),
 		errors.Is(err, library.ErrRevisionNotFound),
 		errors.Is(err, library.ErrTranslationNotFound),
@@ -190,6 +197,7 @@ func (s *Service) PublishLibraryRevision(ctx context.Context, req PublishRevisio
 		chapters = append(chapters, library.InputChapter{Number: chapter.Number, Title: chapter.Title, Text: []byte(chapter.Text)})
 		identity = append(identity, library.Chapter{Number: chapter.Number, Filename: filename, SourceSHA256: hash})
 	}
+	sort.Slice(identity, func(i, j int) bool { return identity[i].Number < identity[j].Number })
 	digest, err := library.InventoryDigest(identity)
 	if err != nil {
 		return library.PublishResult{}, NewAppError(ErrStorageError, "could not compute the inventory hash")

@@ -145,3 +145,57 @@ func TestTranslationWriteRejectsChangedSourceHash(t *testing.T) {
 		t.Fatalf("finalize incomplete version error = %v, want not ready", err)
 	}
 }
+
+func TestConcurrentIdenticalTranslationCreatesOneVersion(t *testing.T) {
+	st, db, _ := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "ncreate", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	pub, err := st.PublishRevision(ctx, PublishRequest{
+		Provider: "narou", SourceID: "ncreate", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "a\n")},
+	})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	req := CreateTranslationRequest{EditionID: "e1", Language: "ru", SourceRevision: pub.RevisionID, TranslatorRunID: "run"}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	ids := make(chan string, 16)
+	errs := make(chan error, 16)
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			v, err := st.CreateTranslationVersion(ctx, req)
+			if err != nil {
+				errs <- err
+				return
+			}
+			ids <- v.ID
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(ids)
+	close(errs)
+	for err := range errs {
+		t.Fatalf("create: %v", err)
+	}
+	seen := map[string]bool{}
+	for id := range ids {
+		seen[id] = true
+	}
+	if len(seen) != 1 {
+		t.Fatalf("distinct version ids = %d, want 1 (%v)", len(seen), seen)
+	}
+	var count int
+	if err := db.DB().QueryRow(`SELECT COUNT(*) FROM translation_versions WHERE edition_id = 'e1'`).Scan(&count); err != nil {
+		t.Fatalf("count versions: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("translation version rows = %d, want 1", count)
+	}
+}

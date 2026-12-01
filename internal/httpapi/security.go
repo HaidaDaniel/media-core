@@ -117,19 +117,38 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, app.NewAppError(app.ErrForbidden, "host not allowed"))
 			return
 		}
-		if unsafeMethod(r.Method) {
+		// The machine Library API authenticates a bearer key, never a browser
+		// cookie, so it does not participate in the browser Origin/CSRF
+		// boundary. Every other unsafe route still requires an exact Origin.
+		if unsafeMethod(r.Method) && !isLibraryAPIPath(r.URL.Path) {
 			if !originAllowed(r.Header.Get("Origin"), s.acceptedOrigins()) {
 				writeError(w, http.StatusForbidden, app.NewAppError(app.ErrForbidden, "origin not allowed"))
 				return
 			}
 		}
-		limit := int64(MaxRequestBody)
-		if strings.HasPrefix(r.URL.Path, "/api/v1/library/") {
-			limit = MaxLibraryRequestBody
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, limit)
+		r.Body = http.MaxBytesReader(w, r.Body, libraryBodyLimit(r.Method, r.URL.Path))
 		next.ServeHTTP(w, r)
 	})
+}
+
+// isLibraryAPIPath reports whether the path belongs to the machine namespace.
+func isLibraryAPIPath(path string) bool {
+	return strings.HasPrefix(path, "/api/v1/library/") || path == "/api/v1/library"
+}
+
+// libraryBodyLimit keeps the 1 MiB bound everywhere except the two inline
+// chapter publication shapes, which get the explicit 32 MiB bound.
+func libraryBodyLimit(method, path string) int64 {
+	if !isLibraryAPIPath(path) {
+		return MaxRequestBody
+	}
+	if method == http.MethodPut && strings.Contains(path, "/translations/") && strings.Contains(path, "/chapters/") {
+		return MaxLibraryRequestBody
+	}
+	if method == http.MethodPost && strings.HasSuffix(path, "/revisions") {
+		return MaxLibraryRequestBody
+	}
+	return MaxRequestBody
 }
 
 // setSecurityHeaders applies the response security headers: self-only CSP

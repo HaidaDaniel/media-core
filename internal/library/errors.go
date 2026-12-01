@@ -12,6 +12,13 @@ var (
 	ErrRevisionConflict = errors.New("library: revision conflict")
 	// ErrNotReady reports an incomplete or not-yet-finalizable publication.
 	ErrNotReady = errors.New("library: not ready")
+	// ErrInvalidInput reports a malformed client request that is not a path
+	// safety problem (for example a missing language or an empty chapter).
+	ErrInvalidInput = errors.New("library: invalid input")
+	// ErrEditionNotFound reports a missing catalog edition on explicit binding.
+	ErrEditionNotFound = errors.New("library: edition not found")
+	// ErrSourceConflict reports a source already bound to another edition.
+	ErrSourceConflict = errors.New("library: source conflict")
 	// ErrTranslationNotFound reports an unknown translation version.
 	ErrTranslationNotFound = errors.New("library: translation version not found")
 	// ErrTranslationConflict reports an illegal translation lifecycle write.

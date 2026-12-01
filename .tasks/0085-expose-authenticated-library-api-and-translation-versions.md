@@ -35,6 +35,7 @@ Expose the machine-facing Library API v1 on top of task 0084: scoped bearer auth
 - internal/domain/**
 - internal/store/**
 - internal/cli/**
+- internal/runtime/runtime.go
 - tests/**
 - docs/application-contract.md
 - docs/engineering/content-library.md
