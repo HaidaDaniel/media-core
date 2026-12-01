@@ -385,3 +385,39 @@ func TestArtworkDiscoveryDefaultAndOptOut(t *testing.T) {
 		t.Fatal("invalid MEDIA_CORE_ARTWORK value must fail")
 	}
 }
+
+func TestLibraryRootResolution(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "library")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	cfg, err := Resolve(Options{LibraryRoot: root, Env: isolatedEnv(t, nil)})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if cfg.LibraryRoot != root {
+		t.Fatalf("library root = %q, want %q", cfg.LibraryRoot, root)
+	}
+	if _, err := Resolve(Options{LibraryRoot: "relative/library", Env: isolatedEnv(t, nil)}); err == nil {
+		t.Fatal("expected relative library root rejection")
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if _, err := Resolve(Options{LibraryRoot: link, Env: isolatedEnv(t, nil)}); err == nil {
+		t.Fatal("expected symlinked library root rejection")
+	}
+}
+
+func TestLibraryRootMustDifferFromStateDir(t *testing.T) {
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if _, err := Resolve(Options{StateDir: state, LibraryRoot: state, Env: isolatedEnv(t, nil)}); err == nil {
+		t.Fatal("expected state/library overlap rejection")
+	}
+}

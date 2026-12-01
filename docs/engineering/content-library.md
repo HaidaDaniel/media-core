@@ -56,7 +56,7 @@ DEV scratch root; no NAS path is claimed.
 Unchanged chapters are stored once as blobs and referenced by every revision that contains them,
 so a new revision with three added chapters does not duplicate the previous chapters. Chapter
 bytes are never edited in place; a changed chapter is a new blob. Revisions are immutable;
-rollback repoints `current` to an older revision (and updates the DB) without deleting history.
+rollback repoints the DB and then `current` to an older revision without deleting history.
 Deleted chapters are omitted/tombstoned in the new revision; their blobs and translations remain
 historically addressable.
 
@@ -79,20 +79,24 @@ historically addressable.
 4. Re-validate the staged inventory against the request.
 5. `rename` `staging/<txn>` to `revisions/<inventory_sha256>` (fails if it exists; identical
    content is idempotent).
-6. Atomically replace `current` (temp + fsync + rename).
-7. Update the DB in one transaction. If step 7 fails, the filesystem revision is not `current`
-   and is reconciled on retry; never serve a partial revision.
-8. On any failure before step 6, discard staging; the previous `current` is untouched.
+6. Commit the DB row in one transaction. The DB is authoritative.
+7. Atomically replace the filesystem `current` pointer (temp + fsync + rename) only after the
+   DB commit. A crash between 6 and 7 leaves the previous pointer in place; reconcile reports the
+   mismatch and reads remain safe because they validate the revision manifest and blobs.
+8. On any failure before 6, discard staging; the previous `current` and DB are untouched.
 
 ## Filesystem/DB reconciliation
 
 - DB is authoritative for identity and the intended current revision; revision directories are
   immutable and self-describing.
 - If the DB points at a revision whose directory or blobs are missing, the source is marked
-  `needs_reconcile`; reads fail closed until rollback or repair.
-- If revision directories or blobs exist without a DB row, they are reported as untrusted
-  orphans; they are not auto-adopted. `library reconcile --dry-run` reports both directions.
-- A `current` pointer that disagrees with the DB is reported, never silently followed.
+  `needs_reconcile`; reads fail closed until rollback or repair. Chapter reads validate the
+  revision manifest and blob hashes on every access.
+- The read-only reconcile pass checks both directions: every DB source and every historical
+  revision, plus orphan source trees, orphan revision directories and unreferenced blobs. It
+  never auto-adopts an untrusted directory or blob. `library reconcile --dry-run` reports them.
+- A `current` pointer that disagrees with the DB is reported, never silently followed. The DB is
+  authoritative; rollback repoints the DB first and then the pointer.
 
 ## Backup and migration
 

@@ -25,17 +25,17 @@ func CanonicalFileName(number int) string {
 }
 
 // inventoryDigest canonicalizes the chapter list and returns its SHA-256.
-// Struct field order is fixed, so encoding/json produces a deterministic
-// compact representation without map ordering ambiguity.
+// Canonical form is compact JSON with object keys sorted lexicographically;
+// encoding/json sorts map keys, and no struct-order dependence is allowed so
+// independent implementations derive the same revision identity.
 func inventoryDigest(chapters []Chapter) (string, error) {
-	type entry struct {
-		Number       int    `json:"number"`
-		Filename     string `json:"filename"`
-		SourceSHA256 string `json:"source_sha256"`
-	}
-	entries := make([]entry, len(chapters))
+	entries := make([]map[string]any, len(chapters))
 	for i, c := range chapters {
-		entries[i] = entry{Number: c.Number, Filename: c.Filename, SourceSHA256: c.SourceSHA256}
+		entries[i] = map[string]any{
+			"filename":      c.Filename,
+			"number":        c.Number,
+			"source_sha256": c.SourceSHA256,
+		}
 	}
 	raw, err := json.Marshal(entries)
 	if err != nil {

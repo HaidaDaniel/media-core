@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -271,4 +272,147 @@ func resolveMustRoot(t *testing.T, root string) rootLayout {
 		t.Fatalf("resolve root: %v", err)
 	}
 	return layout
+}
+
+func TestInventoryDigestUsesSortedKeyCanonicalJSON(t *testing.T) {
+	hash := SHA256([]byte("x\n"))
+	chapters := []Chapter{{Number: 1, Filename: "0001.txt", SourceSHA256: hash}}
+	got, err := inventoryDigest(chapters)
+	if err != nil {
+		t.Fatalf("digest: %v", err)
+	}
+	canonical := `[{"filename":"0001.txt","number":1,"source_sha256":"` + hash + `"}]`
+	want := SHA256([]byte(canonical))
+	if got != want {
+		t.Fatalf("digest = %s, want sorted-key canonical %s", got, want)
+	}
+}
+
+func TestReadChapterFailsClosedWhenRevisionDirMissing(t *testing.T) {
+	st, _, root := newTestStore(t)
+	ctx := context.Background()
+	_, _ = st.BindSource(ctx, "narou", "n7", "e1", "ja", "t")
+	res, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n7", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "x\n")}})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	revDir := filepath.Join(root, "sources", "narou", "n7", "revisions", res.RevisionID)
+	if err := os.RemoveAll(revDir); err != nil {
+		t.Fatalf("remove revision dir: %v", err)
+	}
+	if _, _, err := st.ReadChapter(ctx, "narou", "n7", res.RevisionID, 1); err == nil {
+		t.Fatal("expected fail-closed read when the revision directory is missing")
+	}
+}
+
+func TestRollbackRepointsToOlderRevision(t *testing.T) {
+	st, _, _ := newTestStore(t)
+	ctx := context.Background()
+	_, _ = st.BindSource(ctx, "narou", "n8", "e1", "ja", "t")
+	first, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n8", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "one\n")}})
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	second, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n8", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "two\n")}})
+	if err != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if _, err := st.RollbackRevision(ctx, "narou", "n8", first.RevisionID); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	src, err := st.Source(ctx, "narou", "n8")
+	if err != nil {
+		t.Fatalf("source: %v", err)
+	}
+	if src.CurrentRevision != first.RevisionID {
+		t.Fatalf("current = %s, want rollback target %s", src.CurrentRevision, first.RevisionID)
+	}
+	data, _, err := st.ReadChapter(ctx, "narou", "n8", first.RevisionID, 1)
+	if err != nil || string(data) != "one\n" {
+		t.Fatalf("rolled-back revision unreadable: %q %v", data, err)
+	}
+	_ = second
+}
+
+func TestReconcileReportsOrphanBlobAndSource(t *testing.T) {
+	st, _, root := newTestStore(t)
+	ctx := context.Background()
+	_, _ = st.BindSource(ctx, "narou", "n9", "e1", "ja", "t")
+	res, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n9", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "x\n")}})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	// Unreferenced blob.
+	orphanBlob := filepath.Join(root, "blobs", "ff", strings.Repeat("f", 64))
+	if err := os.MkdirAll(filepath.Dir(orphanBlob), 0o700); err != nil {
+		t.Fatalf("mkdir blob: %v", err)
+	}
+	if err := os.WriteFile(orphanBlob, []byte("orphan"), 0o600); err != nil {
+		t.Fatalf("write blob: %v", err)
+	}
+	// Orphan source tree referencing an existing blob.
+	orphanSource := filepath.Join(root, "sources", "narou", "ghost", "revisions", strings.Repeat("b", 64))
+	if err := os.MkdirAll(orphanSource, 0o700); err != nil {
+		t.Fatalf("mkdir source: %v", err)
+	}
+	inv := Inventory{Version: 1, Source: SourceIdentity{Provider: "narou", ID: "ghost"}, Chapters: []Chapter{{Number: 1, Filename: "0001.txt", SourceSHA256: SHA256([]byte("x\n"))}}, InventorySHA256: strings.Repeat("b", 64)}
+	raw, _ := json.Marshal(inv)
+	if err := os.WriteFile(filepath.Join(orphanSource, "inventory.json"), raw, 0o600); err != nil {
+		t.Fatalf("write inventory: %v", err)
+	}
+	report, err := st.Reconcile(ctx)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	kinds := map[string]bool{}
+	for _, issue := range report.Issues {
+		kinds[issue.Kind] = true
+	}
+	for _, want := range []string{"orphan_blob", "orphan_source", "orphan_revision"} {
+		if !kinds[want] {
+			t.Fatalf("missing %s in %+v", want, report.Issues)
+		}
+	}
+	if report.OK {
+		t.Fatal("report should not be OK")
+	}
+	_ = res
+}
+
+func TestNewRejectsSymlinkedLayoutDir(t *testing.T) {
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	root := filepath.Join(base, "library")
+	outside := filepath.Join(base, "outside")
+	mdb, err := store.OpenForMaintenance(state)
+	if err != nil {
+		t.Fatalf("open maintenance: %v", err)
+	}
+	if _, err := store.RunMigrations(mdb.DB()); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := mdb.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	db, err := store.Open(state)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatalf("mkdir root: %v", err)
+	}
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatalf("mkdir outside: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "sources")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	if _, err := New(db.DB(), root); err == nil {
+		t.Fatal("expected rejection of a symlinked layout directory")
+	}
 }

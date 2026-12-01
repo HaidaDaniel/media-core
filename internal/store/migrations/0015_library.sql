@@ -55,7 +55,9 @@ CREATE TABLE translation_versions (
   status            TEXT NOT NULL CHECK (status IN ('draft', 'approved', 'published')),
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL,
-  finalized_at      TEXT
+  finalized_at      TEXT,
+  FOREIGN KEY (source_id, source_revision)
+    REFERENCES content_revisions (source_id, revision_id)
 );
 
 CREATE INDEX translation_versions_edition_idx ON translation_versions (edition_id, language);

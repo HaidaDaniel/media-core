@@ -105,6 +105,9 @@ func Resolve(opts Options) (*Config, error) {
 	if err := cfg.resolveLibraryRoot(opts.LibraryRoot, opts.lookup); err != nil {
 		return nil, err
 	}
+	if cfg.LibraryRoot != "" && cfg.LibraryRoot == cfg.StateDir {
+		return nil, fmt.Errorf("library root must differ from the state directory")
+	}
 	if err := cfg.resolveListener(opts.ListenAddr); err != nil {
 		return nil, err
 	}

@@ -62,12 +62,39 @@ func resolveRoot(root string) (rootLayout, error) {
 	}, nil
 }
 
-// ensureLayout creates the fixed directories with restricted permissions.
+// ensureLayout creates the fixed directories with restricted permissions and
+// refuses to follow an existing symlinked component.
 func (l rootLayout) ensureLayout() error {
 	for _, dir := range []string{l.root, l.blobs, l.sources, l.translations, l.artwork, l.staging, l.inbox, l.quarantine, l.snapshots} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("library: create %q: %w", dir, err)
 		}
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return fmt.Errorf("library: stat %q: %w", dir, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("library: %q must not be a symlink", dir)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("library: %q is not a directory", dir)
+		}
+	}
+	if err := sameFilesystem(l.staging, l.sources); err != nil {
+		return err
+	}
+	return sameFilesystem(l.staging, l.blobs)
+}
+
+// sameFilesystem reports whether two existing paths live on one filesystem;
+// atomic rename requires it.
+func sameFilesystem(a, b string) error {
+	same, err := sameDevice(a, b)
+	if err != nil {
+		return fmt.Errorf("library: compare filesystems: %w", err)
+	}
+	if !same {
+		return fmt.Errorf("library: %q and %q must share one filesystem for atomic publication", a, b)
 	}
 	return nil
 }

@@ -232,20 +232,67 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 			}
 		}
 	}
-	if err := s.writeSourceManifest(srcDir, src, req); err != nil {
-		return PublishResult{}, err
-	}
-	if err := s.writeCurrent(srcDir, digest); err != nil {
+	if err := syncDir(revisionsDir); err != nil {
 		return PublishResult{}, err
 	}
 	inv, prov, err := s.readRevisionManifests(revisionDir)
 	if err != nil {
 		return PublishResult{}, err
 	}
+	if err := s.writeSourceManifest(srcDir, src, req); err != nil {
+		return PublishResult{}, err
+	}
+	// The database is authoritative and is committed before the filesystem
+	// `current` pointer is replaced. A crash or DB failure between the two
+	// leaves the previous pointer untouched; reconcile then reports the
+	// mismatch instead of serving a revision the database never accepted.
 	if err := s.recordRevision(ctx, src.SourceID, digest, inv, prov, chapters); err != nil {
 		return PublishResult{}, err
 	}
+	if err := s.writeCurrent(srcDir, digest); err != nil {
+		return PublishResult{}, err
+	}
 	return result, nil
+}
+
+// RollbackRevision repoints a source's current revision to an existing older
+// revision. History and bytes are retained; only the authoritative pointer
+// and the filesystem pointer move.
+func (s *Store) RollbackRevision(ctx context.Context, provider, externalID, revision string) (PublishResult, error) {
+	if !validSHA(revision) {
+		return PublishResult{}, fmt.Errorf("library: invalid revision id %q", revision)
+	}
+	src, err := s.Source(ctx, provider, externalID)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if _, found, err := s.revisionExists(ctx, src.SourceID, revision); err != nil {
+		return PublishResult{}, err
+	} else if !found {
+		return PublishResult{}, ErrRevisionNotFound
+	}
+	srcDir, err := s.layout.sourceDir(provider, externalID)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if err := s.checkRevisionDir(ctx, src.SourceID, filepath.Join(srcDir, "revisions", revision), revision); err != nil {
+		return PublishResult{}, fmt.Errorf("library: revision is not readable: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE content_sources SET current_revision = ?, updated_at = ? WHERE id = ?`, revision, nowUTC(), src.SourceID); err != nil {
+		return PublishResult{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return PublishResult{}, err
+	}
+	if err := s.writeCurrent(srcDir, revision); err != nil {
+		return PublishResult{}, err
+	}
+	return PublishResult{Status: "rolled_back", SourceID: src.SourceID, Source: src.Identity, RevisionID: revision, InventorySHA256: revision}, nil
 }
 
 func (s *Store) readRevisionManifests(dir string) (Inventory, Provenance, error) {
@@ -317,9 +364,19 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision string, i
 
 // ReadChapter returns the verified bytes of one chapter in a revision.
 func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision string, number int) ([]byte, Chapter, error) {
+	if !validSHA(revision) {
+		return nil, Chapter{}, fmt.Errorf("library: invalid revision id %q", revision)
+	}
 	src, err := s.Source(ctx, provider, externalID)
 	if err != nil {
 		return nil, Chapter{}, err
+	}
+	srcDir, err := s.layout.sourceDir(provider, externalID)
+	if err != nil {
+		return nil, Chapter{}, err
+	}
+	if err := s.checkRevisionDir(ctx, src.SourceID, filepath.Join(srcDir, "revisions", revision), revision); err != nil {
+		return nil, Chapter{}, fmt.Errorf("library: source needs reconcile: %w", err)
 	}
 	var c Chapter
 	err = s.db.QueryRowContext(ctx, `SELECT number, filename, source_sha256, COALESCE(title, '')
@@ -459,7 +516,23 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmpName, path)
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	return syncDir(dir)
+}
+
+// syncDir flushes a directory entry after a rename so a crash cannot lose the
+// publication. Unsupported sync errors are ignored because they cannot be
+// repaired and the file data itself is already durable.
+func syncDir(dir string) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_ = f.Sync()
+	return nil
 }
 
 func isRenameConflict(err error) bool {
