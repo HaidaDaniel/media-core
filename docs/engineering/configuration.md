@@ -18,6 +18,20 @@ values.
 | Trusted LAN | explicit flag | — | `false` |
 | LAN host | explicit flag | — | unset |
 | Cover discovery | `serve --artwork` / `--no-artwork` | `MEDIA_CORE_ARTWORK` | `true` (explicit actions only, no background work); an explicit flag overrides the environment; `--no-artwork` also omits saved artwork URLs so the UI renders placeholders |
+| Content library root | `--library-root` | `MEDIA_CORE_LIBRARY_ROOT` | unset (content library disabled; catalog-only behavior unchanged) |
+
+## Content library root (ADR-0023)
+
+- The value is opt-in. When unset, media-core behaves exactly as before and
+  no content directories are created.
+- A configured value must be an absolute path and must not be a symlink; its
+  existing parent chain is also checked. The state database must remain on
+  local disk, while only immutable content may live on a network-mounted root.
+- The root holds `blobs/`, `sources/`, `translations/`, `artwork/`, `staging/`,
+  `inbox/`, `quarantine/` and `snapshots/`. `staging/` and the final targets
+  must share one filesystem so publication uses an atomic `rename`.
+- See [content library](content-library.md) for identity, revision and
+  reconciliation semantics.
 
 ## State directory
 

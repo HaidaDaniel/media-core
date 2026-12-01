@@ -51,6 +51,7 @@ commands:
   restore  restore a validated archive into an isolated or forced state dir
   export   write a readable versioned JSON export of the library
   doctor   diagnose configuration, schema and permissions without writes
+  library  inspect the content library (reconcile --dry-run)
   owner    generate or show the owner secret for HTTP session login
   serve    run the HTTP server (loopback by default, explicit Trusted LAN, or authenticated TLS) with session login
   mcp      run MCP over stdio, or opt-in authenticated Streamable HTTP (--http)

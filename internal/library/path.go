@@ -1,0 +1,89 @@
+package library
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// rootLayout resolves the fixed subdirectories of a library root.
+type rootLayout struct {
+	root         string
+	blobs        string
+	sources      string
+	translations string
+	artwork      string
+	staging      string
+	inbox        string
+	quarantine   string
+	snapshots    string
+}
+
+// resolveRoot validates an absolute, non-symlinked library root and returns
+// its layout. It does not create anything; EnsureLayout does that only when a
+// command explicitly needs it.
+func resolveRoot(root string) (rootLayout, error) {
+	if strings.TrimSpace(root) == "" {
+		return rootLayout{}, fmt.Errorf("library root is required")
+	}
+	if !filepath.IsAbs(root) {
+		return rootLayout{}, fmt.Errorf("library root %q must be an absolute path", root)
+	}
+	abs := filepath.Clean(root)
+	if abs == string(filepath.Separator) {
+		return rootLayout{}, fmt.Errorf("library root must not be the filesystem root")
+	}
+	if info, err := os.Lstat(abs); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return rootLayout{}, fmt.Errorf("library root %q must not be a symlink", abs)
+		}
+		if !info.IsDir() {
+			return rootLayout{}, fmt.Errorf("library root %q is not a directory", abs)
+		}
+	} else if !os.IsNotExist(err) {
+		return rootLayout{}, fmt.Errorf("library root: %w", err)
+	}
+	for parent := filepath.Dir(abs); parent != abs && parent != string(filepath.Separator); parent = filepath.Dir(parent) {
+		if info, err := os.Lstat(parent); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			return rootLayout{}, fmt.Errorf("library root parent %q must not be a symlink", parent)
+		}
+	}
+	return rootLayout{
+		root:         abs,
+		blobs:        filepath.Join(abs, "blobs"),
+		sources:      filepath.Join(abs, "sources"),
+		translations: filepath.Join(abs, "translations"),
+		artwork:      filepath.Join(abs, "artwork"),
+		staging:      filepath.Join(abs, "staging"),
+		inbox:        filepath.Join(abs, "inbox"),
+		quarantine:   filepath.Join(abs, "quarantine"),
+		snapshots:    filepath.Join(abs, "snapshots"),
+	}, nil
+}
+
+// ensureLayout creates the fixed directories with restricted permissions.
+func (l rootLayout) ensureLayout() error {
+	for _, dir := range []string{l.root, l.blobs, l.sources, l.translations, l.artwork, l.staging, l.inbox, l.quarantine, l.snapshots} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return fmt.Errorf("library: create %q: %w", dir, err)
+		}
+	}
+	return nil
+}
+
+// sourceDir returns the canonical source directory after validating identity.
+func (l rootLayout) sourceDir(provider, sourceID string) (string, error) {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return "", fmt.Errorf("library: unsafe source identity %q/%q", provider, sourceID)
+	}
+	return filepath.Join(l.sources, provider, sourceID), nil
+}
+
+// blobPath returns the content-addressed blob path for a validated hash.
+func (l rootLayout) blobPath(digest string) (string, error) {
+	if !validSHA(digest) {
+		return "", fmt.Errorf("library: invalid blob hash %q", digest)
+	}
+	return filepath.Join(l.blobs, digest[:2], digest), nil
+}

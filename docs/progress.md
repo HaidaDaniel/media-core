@@ -234,3 +234,9 @@ No deployment, tag, push or publication has been performed. `scripts/build-relea
 - 0083 upgraded the development tooling pin to the immutable `v0.6.3` tag (annotated `7a10aa9`, peeled commit `aee63e91a1decd57598e376bfd94ba4fb7f21b55`); the lock resolves that exact codeload commit and `apk --version` reports `0.6.3`.
 - `apk adopt --preview` proposed no changes; `apk sync --write` updated only generated `AGENTS.md` to the v0.6.3 managed-workspace wording while preserving project-specific rules. `apk doctor` passes and `apk lint --json` reports zero findings.
 - Go build, vet and tests pass unchanged. No runtime, web, Go module, deploy or release file changed; no deployment/tag/NAS action.
+
+## Unified Library M1 foundation: immutable source revisions (2026-12-01)
+
+- 0084 adds migration `0015_library.sql` (content sources, revisions, chapters, translation versions/chapters) and the `internal/library` package: explicit source binding, stable `(source, number)` chapter identity with canonical `NNNN.txt` filenames, content-addressed `blobs/<aa>/<sha256>`, immutable `revisions/<inventory_sha256>` manifests, staged publication with atomic rename and `current` pointer replace, DB transaction last, idempotent republication, and rollback-by-repoint history.
+- Unchanged chapters are stored once and reused across revisions; a changed chapter creates a new blob; deleted chapters remain historically addressable. Reconcile is read-only and reports missing pointers, missing/ invalid revisions, missing blobs, and orphan revision directories without adopting untrusted state.
+- Added `MEDIA_CORE_LIBRARY_ROOT` (opt-in; absolute, non-symlink; state DB stays local) and the `media-core library reconcile --dry-run` CLI. No real user books were read or migrated; tests use synthetic fixtures and temporary databases.

@@ -1,0 +1,469 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+
+	"github.com/HaidaDaniel/media-core/internal/domain"
+)
+
+// ErrSourceNotFound is returned when a source identity is not bound.
+var ErrSourceNotFound = errors.New("library: source not found")
+
+// ErrRevisionNotFound is returned when a revision or chapter does not exist.
+var ErrRevisionNotFound = errors.New("library: revision not found")
+
+// Store is the canonical content store. Callers must hold an open store
+// database; the store never migrates or opens files across a network share.
+type Store struct {
+	db     *sql.DB
+	layout rootLayout
+}
+
+// New validates the library root, creates its fixed layout, and returns a
+// store backed by db.
+func New(db *sql.DB, root string) (*Store, error) {
+	if db == nil {
+		return nil, fmt.Errorf("library: database is required")
+	}
+	layout, err := resolveRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := layout.ensureLayout(); err != nil {
+		return nil, err
+	}
+	return &Store{db: db, layout: layout}, nil
+}
+
+// Root returns the resolved library root.
+func (s *Store) Root() string { return s.layout.root }
+
+// BindSource explicitly binds a provider identity to an edition.
+func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID, language, title string) (Source, error) {
+	if !validSourceID(provider) || !validSourceID(externalID) {
+		return Source{}, fmt.Errorf("library: unsafe source identity %q/%q", provider, externalID)
+	}
+	if editionID == "" || language == "" || title == "" {
+		return Source{}, fmt.Errorf("library: edition, language and title are required")
+	}
+	var exists int
+	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM editions WHERE id = ?`, editionID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Source{}, fmt.Errorf("library: edition %q does not exist", editionID)
+		}
+		return Source{}, err
+	}
+	now := nowUTC()
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM content_sources WHERE provider = ? AND external_id = ?`, provider, externalID).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		id, err = domain.NewUUID()
+		if err != nil {
+			return Source{}, err
+		}
+		_, err = s.db.ExecContext(ctx, `INSERT INTO content_sources
+			(id, provider, external_id, edition_id, language, title, current_revision, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`, id, provider, externalID, editionID, language, title, now, now)
+		if err != nil {
+			return Source{}, err
+		}
+	case err != nil:
+		return Source{}, err
+	default:
+		var currentEdition, currentLang string
+		if err := s.db.QueryRowContext(ctx, `SELECT edition_id, language FROM content_sources WHERE id = ?`, id).Scan(&currentEdition, &currentLang); err != nil {
+			return Source{}, err
+		}
+		if currentEdition != editionID {
+			return Source{}, fmt.Errorf("library: source %s/%s already bound to edition %s", provider, externalID, currentEdition)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE content_sources SET language = ?, title = ?, updated_at = ? WHERE id = ?`, language, title, now, id); err != nil {
+			return Source{}, err
+		}
+	}
+	return s.sourceByID(ctx, id)
+}
+
+func (s *Store) sourceByID(ctx context.Context, id string) (Source, error) {
+	var src Source
+	var current sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT id, provider, external_id, edition_id, language, title, current_revision, created_at, updated_at
+		FROM content_sources WHERE id = ?`, id).Scan(
+		&src.SourceID, &src.Identity.Provider, &src.Identity.ID, &src.EditionID, &src.Language, &src.Title, &current, &src.CreatedAt, &src.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Source{}, ErrSourceNotFound
+	}
+	if err != nil {
+		return Source{}, err
+	}
+	if current.Valid {
+		src.CurrentRevision = current.String
+	}
+	return src, nil
+}
+
+// Source looks up a bound source by identity.
+func (s *Store) Source(ctx context.Context, provider, externalID string) (Source, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM content_sources WHERE provider = ? AND external_id = ?`, provider, externalID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Source{}, ErrSourceNotFound
+	}
+	if err != nil {
+		return Source{}, err
+	}
+	return s.sourceByID(ctx, id)
+}
+
+// PublishRevision validates, stages and atomically publishes an immutable
+// source revision. Unchanged chapter bytes are reused from the blob store.
+func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (PublishResult, error) {
+	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
+		return PublishResult{}, fmt.Errorf("library: unsafe source identity %q/%q", req.Provider, req.SourceID)
+	}
+	if req.Language == "" || req.Title == "" {
+		return PublishResult{}, fmt.Errorf("library: language and title are required")
+	}
+	if len(req.Chapters) == 0 {
+		return PublishResult{}, fmt.Errorf("library: at least one chapter is required")
+	}
+	chapters := make([]Chapter, len(req.Chapters))
+	byNumber := make(map[int][]byte, len(req.Chapters))
+	for i, in := range req.Chapters {
+		if in.Number < 1 {
+			return PublishResult{}, fmt.Errorf("library: chapter numbers must be positive")
+		}
+		if _, dup := byNumber[in.Number]; dup {
+			return PublishResult{}, fmt.Errorf("library: duplicate chapter number %d", in.Number)
+		}
+		if len(in.Text) == 0 {
+			return PublishResult{}, fmt.Errorf("library: chapter %d is empty", in.Number)
+		}
+		byNumber[in.Number] = in.Text
+		chapters[i] = Chapter{Number: in.Number, Filename: CanonicalFileName(in.Number), SourceSHA256: SHA256(in.Text), Title: in.Title}
+	}
+	sort.Slice(chapters, func(i, j int) bool { return chapters[i].Number < chapters[j].Number })
+	digest, err := inventoryDigest(chapters)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	src, err := s.Source(ctx, req.Provider, req.SourceID)
+	if err != nil {
+		if errors.Is(err, ErrSourceNotFound) {
+			return PublishResult{}, fmt.Errorf("library: bind source %s/%s before publishing", req.Provider, req.SourceID)
+		}
+		return PublishResult{}, err
+	}
+	result := PublishResult{
+		Status:          "published",
+		SourceID:        src.SourceID,
+		Source:          src.Identity,
+		RevisionID:      digest,
+		InventorySHA256: digest,
+		ChapterNumbers:  chapterNumbers(chapters),
+	}
+	if existing, found, err := s.revisionExists(ctx, src.SourceID, digest); err != nil {
+		return PublishResult{}, err
+	} else if found {
+		if existing != digest {
+			return PublishResult{}, fmt.Errorf("library: revision hash mismatch")
+		}
+		result.Status = "already_present"
+		return result, nil
+	}
+
+	srcDir, err := s.layout.sourceDir(req.Provider, req.SourceID)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	revisionsDir := filepath.Join(srcDir, "revisions")
+	revisionDir := filepath.Join(revisionsDir, digest)
+	if _, statErr := os.Stat(revisionDir); statErr == nil {
+		if err := s.validateRevisionDir(revisionDir, digest, chapters); err != nil {
+			return PublishResult{}, err
+		}
+	} else if !os.IsNotExist(statErr) {
+		return PublishResult{}, statErr
+	} else {
+		stage, err := os.MkdirTemp(s.layout.staging, "rev-")
+		if err != nil {
+			return PublishResult{}, fmt.Errorf("library: create staging: %w", err)
+		}
+		defer os.RemoveAll(stage)
+		for _, c := range chapters {
+			if err := s.putBlob(byNumber[c.Number]); err != nil {
+				return PublishResult{}, err
+			}
+		}
+		inv := Inventory{Version: 1, Source: SourceIdentity{Provider: req.Provider, ID: req.SourceID}, Language: req.Language, Title: req.Title, Chapters: chapters, InventorySHA256: digest}
+		prov := req.Provenance
+		if prov.Version == 0 {
+			prov.Version = 1
+		}
+		if prov.PublishedAt == "" {
+			prov.PublishedAt = nowUTC()
+		}
+		if prov.Publisher == "" {
+			prov.Publisher = "media-core"
+		}
+		if err := writeJSON(filepath.Join(stage, "inventory.json"), inv); err != nil {
+			return PublishResult{}, err
+		}
+		if err := writeJSON(filepath.Join(stage, "provenance.json"), prov); err != nil {
+			return PublishResult{}, err
+		}
+		if err := os.MkdirAll(revisionsDir, 0o700); err != nil {
+			return PublishResult{}, err
+		}
+		if err := os.Rename(stage, revisionDir); err != nil {
+			if !os.IsExist(err) && !isRenameConflict(err) {
+				return PublishResult{}, fmt.Errorf("library: publish revision: %w", err)
+			}
+			if err := s.validateRevisionDir(revisionDir, digest, chapters); err != nil {
+				return PublishResult{}, err
+			}
+		}
+	}
+	if err := s.writeSourceManifest(srcDir, src, req); err != nil {
+		return PublishResult{}, err
+	}
+	if err := s.writeCurrent(srcDir, digest); err != nil {
+		return PublishResult{}, err
+	}
+	inv, prov, err := s.readRevisionManifests(revisionDir)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if err := s.recordRevision(ctx, src.SourceID, digest, inv, prov, chapters); err != nil {
+		return PublishResult{}, err
+	}
+	return result, nil
+}
+
+func (s *Store) readRevisionManifests(dir string) (Inventory, Provenance, error) {
+	var inv Inventory
+	rawInv, err := os.ReadFile(filepath.Join(dir, "inventory.json"))
+	if err != nil {
+		return inv, Provenance{}, err
+	}
+	if err := json.Unmarshal(rawInv, &inv); err != nil {
+		return inv, Provenance{}, err
+	}
+	var prov Provenance
+	rawProv, err := os.ReadFile(filepath.Join(dir, "provenance.json"))
+	if err != nil {
+		return inv, prov, err
+	}
+	if err := json.Unmarshal(rawProv, &prov); err != nil {
+		return inv, prov, err
+	}
+	return inv, prov, nil
+}
+
+func (s *Store) revisionExists(ctx context.Context, sourceID, revision string) (string, bool, error) {
+	var stored string
+	err := s.db.QueryRowContext(ctx, `SELECT inventory_sha256 FROM content_revisions WHERE source_id = ? AND revision_id = ?`, sourceID, revision).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return stored, true, nil
+}
+
+func (s *Store) recordRevision(ctx context.Context, sourceID, revision string, inv Inventory, prov Provenance, chapters []Chapter) error {
+	invJSON, err := json.Marshal(inv)
+	if err != nil {
+		return err
+	}
+	provJSON, err := json.Marshal(prov)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := nowUTC()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO content_revisions
+		(source_id, revision_id, inventory_sha256, chapter_count, inventory_json, provenance_json, published_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_id, revision_id) DO NOTHING`,
+		sourceID, revision, inv.InventorySHA256, len(chapters), string(invJSON), string(provJSON), now); err != nil {
+		return err
+	}
+	for _, c := range chapters {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO content_chapters
+			(source_id, revision_id, number, filename, source_sha256, title)
+			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (source_id, revision_id, number) DO NOTHING`,
+			sourceID, revision, c.Number, c.Filename, c.SourceSHA256, c.Title); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE content_sources SET current_revision = ?, updated_at = ? WHERE id = ?`, revision, now, sourceID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ReadChapter returns the verified bytes of one chapter in a revision.
+func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision string, number int) ([]byte, Chapter, error) {
+	src, err := s.Source(ctx, provider, externalID)
+	if err != nil {
+		return nil, Chapter{}, err
+	}
+	var c Chapter
+	err = s.db.QueryRowContext(ctx, `SELECT number, filename, source_sha256, COALESCE(title, '')
+		FROM content_chapters WHERE source_id = ? AND revision_id = ? AND number = ?`, src.SourceID, revision, number).Scan(
+		&c.Number, &c.Filename, &c.SourceSHA256, &c.Title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, Chapter{}, ErrRevisionNotFound
+	}
+	if err != nil {
+		return nil, Chapter{}, err
+	}
+	path, err := s.layout.blobPath(c.SourceSHA256)
+	if err != nil {
+		return nil, Chapter{}, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, Chapter{}, fmt.Errorf("library: read blob for chapter %d: %w", number, err)
+	}
+	if SHA256(data) != c.SourceSHA256 {
+		return nil, Chapter{}, fmt.Errorf("library: blob hash mismatch for chapter %d", number)
+	}
+	return data, c, nil
+}
+
+// putBlob writes content bytes once to the content-addressed store.
+func (s *Store) putBlob(data []byte) error {
+	digest := SHA256(data)
+	path, err := s.layout.blobPath(digest)
+	if err != nil {
+		return err
+	}
+	if existing, err := os.ReadFile(path); err == nil {
+		if SHA256(existing) != digest {
+			return fmt.Errorf("library: existing blob is corrupt: %s", digest)
+		}
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return writeFileAtomic(path, data)
+}
+
+func (s *Store) validateRevisionDir(dir, digest string, chapters []Chapter) error {
+	raw, err := os.ReadFile(filepath.Join(dir, "inventory.json"))
+	if err != nil {
+		return fmt.Errorf("library: read staged inventory: %w", err)
+	}
+	var inv Inventory
+	if err := json.Unmarshal(raw, &inv); err != nil {
+		return fmt.Errorf("library: parse staged inventory: %w", err)
+	}
+	if inv.InventorySHA256 != digest {
+		return fmt.Errorf("library: staged inventory hash mismatch")
+	}
+	computed, err := inventoryDigest(inv.Chapters)
+	if err != nil {
+		return err
+	}
+	if computed != digest {
+		return fmt.Errorf("library: staged inventory does not match its content")
+	}
+	if len(inv.Chapters) != len(chapters) {
+		return fmt.Errorf("library: staged inventory chapter count mismatch")
+	}
+	for i := range chapters {
+		if inv.Chapters[i].Number != chapters[i].Number || inv.Chapters[i].SourceSHA256 != chapters[i].SourceSHA256 {
+			return fmt.Errorf("library: staged inventory chapter mismatch at %d", chapters[i].Number)
+		}
+	}
+	return nil
+}
+
+func (s *Store) writeSourceManifest(srcDir string, src Source, req PublishRequest) error {
+	if err := os.MkdirAll(srcDir, 0o700); err != nil {
+		return err
+	}
+	manifest := map[string]any{
+		"version":    1,
+		"source":     SourceIdentity{Provider: req.Provider, ID: req.SourceID},
+		"edition_id": src.EditionID,
+		"language":   req.Language,
+		"title":      req.Title,
+		"created_at": src.CreatedAt,
+		"updated_at": nowUTC(),
+	}
+	return writeJSON(filepath.Join(srcDir, "source.json"), manifest)
+}
+
+func (s *Store) writeCurrent(srcDir, revision string) error {
+	return writeFileAtomic(filepath.Join(srcDir, "current"), []byte(revision+"\n"))
+}
+
+func chapterNumbers(chapters []Chapter) []int {
+	numbers := make([]int, len(chapters))
+	for i, c := range chapters {
+		numbers[i] = c.Number
+	}
+	return numbers
+}
+
+func writeJSON(path string, value any) error {
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	return writeFileAtomic(path, raw)
+}
+
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, path)
+}
+
+func isRenameConflict(err error) bool {
+	// os.Rename on Unix replaces an empty target directory only when the
+	// source is also a directory; a populated target yields ENOTEMPTY/EEXIST.
+	return errors.Is(err, os.ErrExist)
+}

@@ -42,6 +42,7 @@ type Options struct {
 	LANHost      string
 	Artwork      bool
 	ArtworkSet   bool
+	LibraryRoot  string
 	Env          map[string]string
 }
 
@@ -65,6 +66,7 @@ type Config struct {
 	TrustedLAN   bool
 	LANHost      string
 	Artwork      bool
+	LibraryRoot  string
 	OwnerSecret  Secret
 }
 
@@ -98,6 +100,9 @@ func Resolve(opts Options) (*Config, error) {
 		}
 	}
 	if err := cfg.resolveStateDir(opts.StateDir, opts.lookup); err != nil {
+		return nil, err
+	}
+	if err := cfg.resolveLibraryRoot(opts.LibraryRoot, opts.lookup); err != nil {
 		return nil, err
 	}
 	if err := cfg.resolveListener(opts.ListenAddr); err != nil {
@@ -156,6 +161,41 @@ func (c *Config) resolveStateDir(explicit string, lookup func(string) string) er
 		return fmt.Errorf("state dir: %w", err)
 	}
 	c.StateDir = abs
+	return nil
+}
+
+// resolveLibraryRoot applies flag > MEDIA_CORE_LIBRARY_ROOT precedence. An
+// empty value leaves the content library disabled, preserving existing
+// catalog-only deployments. A configured root must be absolute and must not
+// be a symlink.
+func (c *Config) resolveLibraryRoot(explicit string, lookup func(string) string) error {
+	raw := explicit
+	if raw == "" {
+		raw = lookup("MEDIA_CORE_LIBRARY_ROOT")
+	}
+	if raw == "" {
+		return nil
+	}
+	if !filepath.IsAbs(raw) {
+		return fmt.Errorf("library root %q must be an absolute path", raw)
+	}
+	abs, err := filepath.Abs(raw)
+	if err != nil {
+		return fmt.Errorf("library root: %w", err)
+	}
+	info, err := os.Lstat(abs)
+	switch {
+	case err == nil:
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("library root %q is a symlink", abs)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("library root %q is not a directory", abs)
+		}
+	case !os.IsNotExist(err):
+		return fmt.Errorf("library root: %w", err)
+	}
+	c.LibraryRoot = abs
 	return nil
 }
 
