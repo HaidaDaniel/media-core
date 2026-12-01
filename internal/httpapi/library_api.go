@@ -3,12 +3,14 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
@@ -52,6 +54,12 @@ func (s *Server) registerLibraryAPIRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/library/download-jobs", download(s.handleCreateDownloadJob))
 	mux.Handle("GET /api/v1/library/download-jobs/{jobId}", download(s.handleGetDownloadJob))
 	mux.Handle("POST /api/v1/library/download-jobs/{jobId}/result", download(s.handleSubmitDownloadResult))
+	mux.Handle("POST /api/v1/library/download-jobs/{jobId}/run", download(s.handleRunDownloadJob))
+	mux.Handle("PUT /api/v1/library/download-jobs/{jobId}/chapters/{number}", download(s.handleUploadDownloadChapter))
+	mux.Handle("POST /api/v1/library/download-jobs/{jobId}/complete", download(s.handleCompleteDownloadJob))
+	mux.Handle("POST /api/v1/library/acquisition/policies", write(s.handleSetAcquisitionPolicy))
+	mux.Handle("GET /api/v1/library/acquisition/policies/{provider}/{sourceId}", read(s.handleGetAcquisitionPolicy))
+	mux.Handle("POST /api/v1/library/acquisition/recover", download(s.handleRecoverAcquisitions))
 }
 
 // requireAPIKey authenticates a bearer key, enforces the required scope and
@@ -388,6 +396,78 @@ func (s *Server) handleSubmitDownloadResult(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeSuccess(w, job)
+}
+
+func (s *Server) handleRunDownloadJob(w http.ResponseWriter, r *http.Request) {
+	result, err := s.catalog.RunLibraryDownloadJob(r.Context(), r.PathValue("jobId"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, result)
+}
+
+func (s *Server) handleUploadDownloadChapter(w http.ResponseWriter, r *http.Request) {
+	number, ok := chapterNumber(w, r)
+	if !ok {
+		return
+	}
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, app.NewAppError(app.ErrInvalidArgument, "chapter body could not be read"))
+		return
+	}
+	expected := strings.TrimSpace(r.Header.Get("X-Content-SHA256"))
+	hash, err := s.catalog.UploadLibraryDownloadChapter(r.Context(), r.PathValue("jobId"), number, data, expected)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, map[string]any{"number": number, "sha256": hash})
+}
+
+func (s *Server) handleCompleteDownloadJob(w http.ResponseWriter, r *http.Request) {
+	var manifest acquisition.CompletionManifest
+	if !s.decodeLibraryBody(w, r, &manifest) {
+		return
+	}
+	result, err := s.catalog.CompleteLibraryDownloadJob(r.Context(), r.PathValue("jobId"), manifest)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, result)
+}
+
+func (s *Server) handleSetAcquisitionPolicy(w http.ResponseWriter, r *http.Request) {
+	var req app.AcquisitionPolicyRequest
+	if !s.decodeLibraryBody(w, r, &req) {
+		return
+	}
+	policy, err := s.catalog.SetAcquisitionPolicy(r.Context(), req)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, policy)
+}
+
+func (s *Server) handleGetAcquisitionPolicy(w http.ResponseWriter, r *http.Request) {
+	policy, err := s.catalog.GetAcquisitionPolicy(r.Context(), r.PathValue("provider"), r.PathValue("sourceId"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, policy)
+}
+
+func (s *Server) handleRecoverAcquisitions(w http.ResponseWriter, r *http.Request) {
+	n, err := s.catalog.RecoverAcquisitions(r.Context())
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, map[string]any{"recovered": n})
 }
 
 func chapterNumber(w http.ResponseWriter, r *http.Request) (int, bool) {

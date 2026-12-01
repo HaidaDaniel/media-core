@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/config"
 	"github.com/HaidaDaniel/media-core/internal/domain"
@@ -47,7 +48,12 @@ func startLibraryServer(t *testing.T) (*Server, *app.Service, *store.Database) {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	svc := app.NewService(db, app.WithLibraryRoot(root))
+	lib, err := library.New(db.DB(), root)
+	if err != nil {
+		t.Fatalf("library.New: %v", err)
+	}
+	engine := acquisition.New(lib, acquisition.Config{})
+	svc := app.NewService(db, app.WithLibraryRoot(root), app.WithAcquisitionEngine(engine))
 	srv, err := New(&config.Config{StateDir: state, ListenAddr: "127.0.0.1:0"})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -486,5 +492,66 @@ func TestLibraryBodyLimitSelection(t *testing.T) {
 		if got := libraryBodyLimit(c.method, c.path); got != c.want {
 			t.Fatalf("libraryBodyLimit(%s %s) = %d, want %d", c.method, c.path, got, c.want)
 		}
+	}
+}
+
+func TestLibraryAPIAcquisitionPolicyAndBoundedUpload(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	writeKey := createKey(t, svc, store.ScopeLibraryWrite, store.ScopeLibraryRead, store.ScopeDownloaderWrite)
+	_, _, _ = seedContent(t, svc, "acq", "nacq", map[int]string{1: "one\n"})
+
+	// Per-source policy is explicit and readable.
+	resp, raw := doJSON(t, srv, http.MethodPost, "/api/v1/library/acquisition/policies", bearer(writeKey), app.AcquisitionPolicyRequest{
+		Provider: "narou", SourceID: "nacq", Mode: "automatic",
+	})
+	policy := expectSuccess(t, resp, raw)
+	if policy["mode"].(string) != "automatic" {
+		t.Fatalf("policy = %v", policy)
+	}
+	resp, raw = doJSON(t, srv, http.MethodGet, "/api/v1/library/acquisition/policies/narou/nacq", bearer(writeKey), nil)
+	expectSuccess(t, resp, raw)
+
+	// Create a missing-only job, upload the bounded chapter, then complete.
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs", bearer(writeKey), app.CreateDownloadJobRequest{
+		Provider: "narou", SourceID: "nacq", MissingChapters: []int{2}, Trigger: "manual",
+	})
+	job := expectSuccess(t, resp, raw)
+	jobID := job["id"].(string)
+	requestHash := job["request_sha256"].(string)
+	text := "two\n"
+	hash := library.SHA256([]byte(text))
+
+	req, err := http.NewRequest(http.MethodPut, "http://"+srv.Addr().String()+"/api/v1/library/download-jobs/"+jobID+"/chapters/2", strings.NewReader(text))
+	if err != nil {
+		t.Fatalf("upload request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+writeKey)
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("X-Content-SHA256", hash)
+	resp2, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	defer resp2.Body.Close()
+	raw2, _ := io.ReadAll(resp2.Body)
+	upload := expectSuccess(t, resp2, raw2)
+	if upload["sha256"].(string) != hash {
+		t.Fatalf("upload hash = %v", upload)
+	}
+
+	manifest := map[string]any{
+		"version": 1, "request_sha256": requestHash, "status": "complete",
+		"source":     map[string]any{"provider": "narou", "id": "nacq", "url": "https://ncode.syosetu.com/nacq/1/"},
+		"output_dir": "", "expected_chapters": []int{2}, "diagnostics": []string{},
+		"chapters": []map[string]any{{"number": 2, "filename": "0002.txt", "sha256": hash}},
+	}
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs/"+jobID+"/complete", bearer(writeKey), manifest)
+	done := expectSuccess(t, resp, raw)
+	if done["revision"] == "" {
+		t.Fatalf("completion result = %v", done)
+	}
+	results, err := svc.LibrarySource(context.Background(), "narou", "nacq")
+	if err != nil || results.Source.CurrentRevision == "" {
+		t.Fatalf("source after upload = %+v %v", results, err)
 	}
 }

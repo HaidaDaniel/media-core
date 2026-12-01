@@ -76,7 +76,10 @@ func TestLibraryAPIStateSurvivesBackupRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create key: %v", err)
 	}
-	job, err := svc.CreateLibraryDownloadJob(ctx, CreateDownloadJobRequest{Provider: "narou", SourceID: "nbackup", MissingChapters: []int{2}}, key.ID)
+	if _, err := svc.SetAcquisitionPolicy(ctx, AcquisitionPolicyRequest{Provider: "narou", SourceID: "nbackup", Mode: "automatic"}); err != nil {
+		t.Fatalf("acquisition policy: %v", err)
+	}
+	job, err := svc.CreateLibraryDownloadJob(ctx, CreateDownloadJobRequest{Provider: "narou", SourceID: "nbackup", MissingChapters: []int{2}, RefreshChapters: []int{1}, Trigger: "event", MaxAttempts: 7}, key.ID)
 	if err != nil {
 		t.Fatalf("download job: %v", err)
 	}
@@ -119,8 +122,16 @@ func TestLibraryAPIStateSurvivesBackupRestore(t *testing.T) {
 	if err != nil || auth == nil {
 		t.Fatalf("restored key auth = %v, %v", auth, err)
 	}
-	if _, err := restored.LibraryDownloadJob(ctx, job.ID); err != nil {
+	restoredJob, err := restored.LibraryDownloadJob(ctx, job.ID)
+	if err != nil {
 		t.Fatalf("restored download job: %v", err)
+	}
+	if restoredJob.Trigger != "event" || restoredJob.MaxAttempts != 7 || len(restoredJob.RefreshChapters) != 1 {
+		t.Fatalf("restored job = %+v", restoredJob)
+	}
+	restoredPolicy, err := restored.GetAcquisitionPolicy(ctx, "narou", "nbackup")
+	if err != nil || restoredPolicy.Mode != "automatic" {
+		t.Fatalf("restored policy = %+v %v", restoredPolicy, err)
 	}
 	detail, err := restored.LibraryTranslation(ctx, editionID, version.ID)
 	if err != nil {
@@ -145,7 +156,7 @@ func TestLibraryAPIStateSurvivesBackupRestore(t *testing.T) {
 	for _, table := range doc.Tables {
 		seen[table.Name] = true
 	}
-	for _, name := range []string{"api_keys", "api_audit", "download_jobs", "translation_versions", "content_revisions"} {
+	for _, name := range []string{"api_keys", "api_audit", "download_jobs", "acquisition_policies", "acquisition_runs", "acquisition_remote_chapters", "translation_versions", "content_revisions"} {
 		if !seen[name] {
 			t.Fatalf("export is missing %s", name)
 		}

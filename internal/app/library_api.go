@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
@@ -92,11 +93,25 @@ type PutTranslationChapterRequest struct {
 	Text         string `json:"text"`
 }
 
-// CreateDownloadJobRequest is one typed acquisition request.
+// CreateDownloadJobRequest is one typed acquisition request. Refresh chapters
+// are fetched again because the producer reported a change; removed chapters
+// are omitted from the next publication.
 type CreateDownloadJobRequest struct {
 	Provider        string `json:"provider"`
 	SourceID        string `json:"source_id"`
 	MissingChapters []int  `json:"missing_chapters"`
+	RefreshChapters []int  `json:"refresh_chapters"`
+	RemoveChapters  []int  `json:"remove_chapters"`
+	Trigger         string `json:"trigger"`
+	MaxAttempts     int    `json:"max_attempts"`
+}
+
+// AcquisitionPolicyRequest sets one per-source manual/automatic policy.
+type AcquisitionPolicyRequest struct {
+	Provider string `json:"provider"`
+	SourceID string `json:"source_id"`
+	Mode     string `json:"mode"`
+	Enabled  *bool  `json:"enabled"`
 }
 
 // DownloadChapterInput is one chapter supplied in a downloader result.
@@ -448,11 +463,132 @@ func (s *Service) CreateLibraryDownloadJob(ctx context.Context, req CreateDownlo
 	if err != nil {
 		return library.DownloadJob{}, err
 	}
-	job, err := st.CreateDownloadJob(ctx, req.Provider, req.SourceID, req.MissingChapters, requestedBy)
+	job, err := st.CreateAcquisitionJob(ctx, library.DownloadJobInput{
+		Provider: req.Provider, SourceID: req.SourceID, MissingChapters: req.MissingChapters,
+		RefreshChapters: req.RefreshChapters, RemoveChapters: req.RemoveChapters,
+		RequestedBy: requestedBy, Trigger: req.Trigger, MaxAttempts: req.MaxAttempts,
+	})
 	if err != nil {
 		return library.DownloadJob{}, mapLibraryError(err)
 	}
 	return job, nil
+}
+
+// SetAcquisitionPolicy stores one explicit source policy.
+func (s *Service) SetAcquisitionPolicy(ctx context.Context, req AcquisitionPolicyRequest) (library.AcquisitionPolicy, error) {
+	st, err := s.libraryStore()
+	if err != nil {
+		return library.AcquisitionPolicy{}, err
+	}
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
+	policy, err := st.SetAcquisitionPolicy(ctx, req.Provider, req.SourceID, req.Mode, enabled)
+	if err != nil {
+		return library.AcquisitionPolicy{}, mapLibraryError(err)
+	}
+	return policy, nil
+}
+
+// GetAcquisitionPolicy reads one source policy or the default manual policy.
+func (s *Service) GetAcquisitionPolicy(ctx context.Context, provider, sourceID string) (library.AcquisitionPolicy, error) {
+	st, err := s.libraryStore()
+	if err != nil {
+		return library.AcquisitionPolicy{}, err
+	}
+	policy, err := st.GetAcquisitionPolicy(ctx, provider, sourceID)
+	if err != nil {
+		return library.AcquisitionPolicy{}, mapLibraryError(err)
+	}
+	return policy, nil
+}
+
+func (s *Service) requireAcquisitionEngine() (*acquisition.Engine, error) {
+	if s.acquisition == nil {
+		return nil, NewAppError(ErrConfigError, "the acquisition engine is not configured")
+	}
+	return s.acquisition, nil
+}
+
+// RecoverAcquisitions recovers expired source runs.
+func (s *Service) RecoverAcquisitions(ctx context.Context) (int, error) {
+	engine, err := s.requireAcquisitionEngine()
+	if err != nil {
+		return 0, err
+	}
+	n, err := engine.Recover(ctx)
+	if err != nil {
+		return 0, mapLibraryError(err)
+	}
+	return n, nil
+}
+
+// RunLibraryDownloadJob executes one queued job through the fixed adapter.
+func (s *Service) RunLibraryDownloadJob(ctx context.Context, jobID string) (acquisition.RunResult, error) {
+	engine, err := s.requireAcquisitionEngine()
+	if err != nil {
+		return acquisition.RunResult{}, err
+	}
+	result, err := engine.RunJob(ctx, jobID)
+	if err != nil {
+		return acquisition.RunResult{}, mapAcquisitionError(err)
+	}
+	return result, nil
+}
+
+// RunQueuedAcquisitions executes queued jobs up to a bound.
+func (s *Service) RunQueuedAcquisitions(ctx context.Context, limit int) ([]acquisition.RunResult, error) {
+	engine, err := s.requireAcquisitionEngine()
+	if err != nil {
+		return nil, err
+	}
+	results, err := engine.RunQueued(ctx, limit)
+	if err != nil {
+		return results, mapAcquisitionError(err)
+	}
+	return results, nil
+}
+
+// UploadLibraryDownloadChapter stages one bounded remote chapter upload.
+func (s *Service) UploadLibraryDownloadChapter(ctx context.Context, jobID string, number int, data []byte, expectedSHA string) (string, error) {
+	engine, err := s.requireAcquisitionEngine()
+	if err != nil {
+		return "", err
+	}
+	hash, err := engine.UploadChapter(ctx, jobID, number, data, expectedSHA)
+	if err != nil {
+		return "", mapAcquisitionError(err)
+	}
+	return hash, nil
+}
+
+// CompleteLibraryDownloadJob validates a bounded manifest and publishes the
+// merged revision from previously uploaded chapters.
+func (s *Service) CompleteLibraryDownloadJob(ctx context.Context, jobID string, manifest acquisition.CompletionManifest) (acquisition.RunResult, error) {
+	engine, err := s.requireAcquisitionEngine()
+	if err != nil {
+		return acquisition.RunResult{}, err
+	}
+	result, err := engine.CompleteStagedJob(ctx, jobID, manifest)
+	if err != nil {
+		return acquisition.RunResult{}, mapAcquisitionError(err)
+	}
+	return result, nil
+}
+
+func mapAcquisitionError(err error) error {
+	var completion *acquisition.CompletionError
+	switch {
+	case errors.As(err, &completion):
+		return NewAppError(ErrInvalidArgument, completion.Error())
+	case errors.Is(err, library.ErrJobBusy):
+		return NewAppError(ErrConflict, "an acquisition is already running for this source")
+	case errors.Is(err, library.ErrJobExhausted):
+		return NewAppError(ErrConflict, "the acquisition attempt bound is exhausted")
+	default:
+		return mapLibraryError(err)
+	}
 }
 
 // LibraryDownloadJob returns one job.

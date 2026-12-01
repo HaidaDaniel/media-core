@@ -19,6 +19,8 @@ values.
 | LAN host | explicit flag | — | unset |
 | Cover discovery | `serve --artwork` / `--no-artwork` | `MEDIA_CORE_ARTWORK` | `true` (explicit actions only, no background work); an explicit flag overrides the environment; `--no-artwork` also omits saved artwork URLs so the UI renders placeholders |
 | Content library root | `--library-root` | `MEDIA_CORE_LIBRARY_ROOT` | unset (content library disabled; catalog-only behavior unchanged) |
+| Narou downloader script | `acquire --downloader` | `MEDIA_CORE_NAROU_DOWNLOADER` | unset (automatic acquisition disabled) |
+| Node executable | `acquire --node` | `MEDIA_CORE_NODE` | `node` (PATH lookup) |
 
 ## Content library root (ADR-0023)
 
@@ -32,6 +34,18 @@ values.
   must share one filesystem so publication uses an atomic `rename`.
 - See [content library](content-library.md) for identity, revision and
   reconciliation semantics.
+
+## Narou acquisition
+
+- `MEDIA_CORE_NAROU_DOWNLOADER` is the absolute path of the maintained local
+  `narou-text-downloader` `dist/index.js`. A configured script must be a
+  regular, non-symlinked file. The path is operator configuration only; it is
+  never accepted from an HTTP/CLI request body.
+- `MEDIA_CORE_NODE` is either `node` (PATH lookup) or an absolute executable
+  path. The adapter runs exactly `node <script> episode` with the protocol
+  environment variables and a media-core-owned staging directory.
+- Leaving the script unset disables automatic execution; manual job creation,
+  policy and bounded upload remain available where the library is configured.
 
 ## State directory
 

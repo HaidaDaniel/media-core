@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
@@ -21,6 +22,7 @@ type Service struct {
 	now            func() time.Time
 	artworkServing bool
 	libraryRoot    string
+	acquisition    *acquisition.Engine
 }
 
 // Option configures one application service.
@@ -42,6 +44,12 @@ func WithLibraryRoot(root string) Option {
 
 // LibraryEnabled reports whether a canonical library root is configured.
 func (s *Service) LibraryEnabled() bool { return s.libraryRoot != "" }
+
+// WithAcquisitionEngine attaches the local acquisition engine used by the
+// bounded downloader result and manual-run surfaces.
+func WithAcquisitionEngine(engine *acquisition.Engine) Option {
+	return func(s *Service) { s.acquisition = engine }
+}
 
 // NewService wires a service over the given store handle.
 func NewService(db *store.Database, options ...Option) *Service {

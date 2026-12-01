@@ -98,6 +98,38 @@ historically addressable.
 - A `current` pointer that disagrees with the DB is reported, never silently followed. The DB is
   authoritative; rollback repoints the DB first and then the pointer.
 
+## Acquisition (M3)
+
+MediaCore persists one acquisition policy per bound source (`manual` by
+default, or `automatic`), a producer-observed remote chapter inventory, and
+one exclusive acquisition run per source. A run holds a bounded lease so a
+process that disappears is recovered as interrupted and its job is requeued
+or failed within `max_attempts`; an expired lease is never left as a silent
+overlap.
+
+The local adapter is fixed: `node <configured script> episode` with the
+downloader protocol v1 request/completion files under
+`staging/acquisition/<job>/`. Request values cannot choose an executable,
+argv or output path. The adapter validates the completion manifest v1
+(version, request SHA-256, source identity, output directory, expected chapter
+set, canonical filenames and per-file SHA-256, regular files only) before any
+publication.
+
+Validated chapters are merged with the source's current revision, refreshed
+chapters replace their bytes, removed chapters are omitted, and one immutable
+revision is published with compare-and-swap against the revision read before
+the download. A conflict leaves the concurrent revision in place and the job
+retryable. Old revisions and translations are never deleted.
+
+Remote clients that cannot hand media-core a local staging directory use the
+bounded result path instead: put each chapter body at
+`PUT /api/v1/library/download-jobs/{id}/chapters/{number}` with
+`X-Content-SHA256`, then submit the bounded manifest at
+`POST /api/v1/library/download-jobs/{id}/complete`. Uploaded files are held
+under `staging/results/<job>/`, validated with the same manifest rules, and
+published through the same merge/CAS path. A whole book is never sent as one
+JSON body.
+
 ## Backup and migration
 
 - Back up the DB (existing `VACUUM INTO` flow) and the immutable content (`blobs/`, `sources/`,

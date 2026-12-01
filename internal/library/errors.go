@@ -27,4 +27,8 @@ var (
 	ErrDownloadJobNotFound = errors.New("library: download job not found")
 	// ErrDownloadJobConflict reports a duplicate or invalid result.
 	ErrDownloadJobConflict = errors.New("library: download job conflict")
+	// ErrJobBusy reports an already-running acquisition for the source.
+	ErrJobBusy = errors.New("library: acquisition already running")
+	// ErrJobExhausted reports a job whose retry bound is spent.
+	ErrJobExhausted = errors.New("library: acquisition attempts exhausted")
 )

@@ -142,7 +142,7 @@ func libraryBodyLimit(method, path string) int64 {
 	if !isLibraryAPIPath(path) {
 		return MaxRequestBody
 	}
-	if method == http.MethodPut && strings.Contains(path, "/translations/") && strings.Contains(path, "/chapters/") {
+	if method == http.MethodPut && strings.Contains(path, "/chapters/") {
 		return MaxLibraryRequestBody
 	}
 	if method == http.MethodPost && strings.HasSuffix(path, "/revisions") {

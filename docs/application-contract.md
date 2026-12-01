@@ -77,13 +77,27 @@ HTTPS public origin; plaintext LAN mode rejects it.
 | GET | `/library/editions/{editionId}/translation-progress` | Aggregate `{total, translated, missing, stale, approved}`. |
 | POST | `/library/download-jobs` | Create `{provider, source_id, missing_chapters[]}`; idempotent per canonical request. |
 | GET | `/library/download-jobs/{jobId}` | Job status and validated result. |
-| POST | `/library/download-jobs/{jobId}/result` | Submit a validated completion/failure manifest; duplicate identical results replay. |
+| POST | `/library/download-jobs/{jobId}/result` | Submit a validated completion/failure manifest; duplicate identical results replay. Legacy inline chapter bodies remain bounded at 32 MiB. |
+| PUT | `/library/download-jobs/{jobId}/chapters/{number}` | Upload one chapter body (raw text, `X-Content-SHA256`) to bounded staging; repeated identical bytes are idempotent. |
+| POST | `/library/download-jobs/{jobId}/complete` | Submit the bounded completion manifest for previously uploaded chapters; validates and publishes through the acquisition engine. |
+| POST | `/library/download-jobs/{jobId}/run` | Execute one queued job through the configured fixed local adapter. |
+| POST | `/library/acquisition/policies` | Set `{provider, source_id, mode: manual|automatic, enabled?}` for one bound source. |
+| GET | `/library/acquisition/policies/{provider}/{sourceId}` | Read the explicit policy or the default manual policy. |
+| POST | `/library/acquisition/recover` | Recover expired acquisition runs and requeue/fail their jobs. |
 
 Library API writes are strict JSON: unknown fields are rejected, so no
-caller-supplied command, argv, executable or path field exists. The namespace
-has a 32 MiB body bound for chapter publication; every other request keeps the
-1 MiB bound. Chapter responses are `text/plain`, `no-store`, `nosniff` and
-carry the verified content hash.
+caller-supplied command, argv, executable or path field exists. Revision
+publication bodies, translation-chapter PUT and downloader-chapter uploads
+use the explicit 32 MiB chapter bound; every other request keeps 1 MiB.
+Chapter responses are `text/plain`, `no-store`, `nosniff` and carry the
+verified content hash.
+
+Download-job responses additively expose `refresh_chapters`,
+`remove_chapters`, `trigger`, `attempts`, `max_attempts`, `lease_until`,
+`last_error`, `published_revision` and the active run. `missing_chapters`
+still means the chapters the downloader must fetch; `refresh_chapters` means
+fetch again because the producer reported a change; `remove_chapters` means
+omit from the next revision. The legacy create/result shape remains valid.
 
 ## CLI and MCP parity
 

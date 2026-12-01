@@ -15,11 +15,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/artwork"
 	"github.com/HaidaDaniel/media-core/internal/buildinfo"
 	"github.com/HaidaDaniel/media-core/internal/config"
 	"github.com/HaidaDaniel/media-core/internal/httpapi"
+	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/mcp"
 	"github.com/HaidaDaniel/media-core/internal/store"
 	"github.com/HaidaDaniel/media-core/internal/webassets"
@@ -147,7 +149,21 @@ func runServe(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	defer db.Close()
-	srv.WithCatalog(app.NewService(db, app.WithArtworkServing(cfg.Artwork), app.WithLibraryRoot(cfg.LibraryRoot)))
+	appOptions := []app.Option{app.WithArtworkServing(cfg.Artwork), app.WithLibraryRoot(cfg.LibraryRoot)}
+	if cfg.LibraryRoot != "" && cfg.NarouDownloaderScript != "" {
+		libStore, err := library.New(db.DB(), cfg.LibraryRoot)
+		if err != nil {
+			return &ExitCodeError{Exit: 1, Err: err}
+		}
+		engine := acquisition.New(libStore, acquisition.Config{
+			Downloader: acquisition.NewNarouDownloader(cfg.NarouNodeBin, cfg.NarouDownloaderScript, 0),
+		})
+		if _, err := engine.Recover(context.Background()); err != nil {
+			return &ExitCodeError{Exit: 1, Err: err}
+		}
+		appOptions = append(appOptions, app.WithAcquisitionEngine(engine))
+	}
+	srv.WithCatalog(app.NewService(db, appOptions...))
 	if cfg.Artwork {
 		cache, err := artwork.NewCache(cfg.StateDir, artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
 		if err != nil {

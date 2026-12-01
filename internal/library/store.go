@@ -95,9 +95,10 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 func (s *Store) sourceByID(ctx context.Context, id string) (Source, error) {
 	var src Source
 	var current sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT id, provider, external_id, edition_id, language, title, current_revision, created_at, updated_at
+	var sourceURL sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT id, provider, external_id, edition_id, language, title, current_revision, created_at, updated_at, COALESCE(source_url, '')
 		FROM content_sources WHERE id = ?`, id).Scan(
-		&src.SourceID, &src.Identity.Provider, &src.Identity.ID, &src.EditionID, &src.Language, &src.Title, &current, &src.CreatedAt, &src.UpdatedAt)
+		&src.SourceID, &src.Identity.Provider, &src.Identity.ID, &src.EditionID, &src.Language, &src.Title, &current, &src.CreatedAt, &src.UpdatedAt, &sourceURL)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Source{}, ErrSourceNotFound
 	}
@@ -107,6 +108,7 @@ func (s *Store) sourceByID(ctx context.Context, id string) (Source, error) {
 	if current.Valid {
 		src.CurrentRevision = current.String
 	}
+	src.SourceURL = sourceURL.String
 	return src, nil
 }
 

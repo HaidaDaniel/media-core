@@ -85,6 +85,10 @@ var exportTableRegistry = []struct {
 	{"api_keys", "id"},
 	{"api_audit", "recorded_at, id"},
 	{"download_jobs", "id"},
+	{"acquisition_policies", "provider, source_id"},
+	{"acquisition_runs", "id"},
+	{"acquisition_remote_chapters", "provider, source_id, number"},
+	{"acquisition_event_state", "event_id"},
 	{"schema_migrations", "version"},
 }
 

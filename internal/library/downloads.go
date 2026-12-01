@@ -18,19 +18,28 @@ import (
 // a canonical source identity and positive chapter numbers; it has no command,
 // argv or filesystem path.
 type DownloadJob struct {
-	ID              string                 `json:"id"`
-	Provider        string                 `json:"provider"`
-	SourceID        string                 `json:"source_id"`
-	MissingChapters []int                  `json:"missing_chapters"`
-	Status          string                 `json:"status"`
-	RequestSHA256   string                 `json:"request_sha256"`
-	ResultSHA256    string                 `json:"result_sha256,omitempty"`
-	Result          *DownloadJobResultView `json:"result,omitempty"`
-	Error           string                 `json:"error,omitempty"`
-	RequestedBy     string                 `json:"requested_by"`
-	CreatedAt       string                 `json:"created_at"`
-	UpdatedAt       string                 `json:"updated_at"`
-	CompletedAt     string                 `json:"completed_at,omitempty"`
+	ID                string                 `json:"id"`
+	Provider          string                 `json:"provider"`
+	SourceID          string                 `json:"source_id"`
+	MissingChapters   []int                  `json:"missing_chapters"`
+	RefreshChapters   []int                  `json:"refresh_chapters"`
+	RemoveChapters    []int                  `json:"remove_chapters"`
+	Status            string                 `json:"status"`
+	RequestSHA256     string                 `json:"request_sha256"`
+	ResultSHA256      string                 `json:"result_sha256,omitempty"`
+	Result            *DownloadJobResultView `json:"result,omitempty"`
+	Error             string                 `json:"error,omitempty"`
+	RequestedBy       string                 `json:"requested_by"`
+	Trigger           string                 `json:"trigger"`
+	Attempts          int                    `json:"attempts"`
+	MaxAttempts       int                    `json:"max_attempts"`
+	LeaseUntil        string                 `json:"lease_until,omitempty"`
+	LastError         string                 `json:"last_error,omitempty"`
+	PublishedRevision string                 `json:"published_revision,omitempty"`
+	ActiveRun         *AcquisitionRun        `json:"active_run,omitempty"`
+	CreatedAt         string                 `json:"created_at"`
+	UpdatedAt         string                 `json:"updated_at"`
+	CompletedAt       string                 `json:"completed_at,omitempty"`
 }
 
 // DownloadJobResultView is the validated completion manifest. It records
@@ -65,20 +74,53 @@ type DownloadJobResultInput struct {
 	Chapters []DownloadChapterInput
 }
 
-// CreateDownloadJob creates an idempotent typed acquisition job for a bound
-// source. An identical request returns the existing job.
+// DownloadJobInput is one typed acquisition request. RefreshChapters are
+// fetched even when present because the producer reported a change;
+// RemoveChapters are omitted from the next publication.
+type DownloadJobInput struct {
+	Provider        string
+	SourceID        string
+	MissingChapters []int
+	RefreshChapters []int
+	RemoveChapters  []int
+	RequestedBy     string
+	Trigger         string
+	MaxAttempts     int
+}
+
+// CreateDownloadJob creates an idempotent missing-only job for a bound
+// source. It is the backward-compatible shape of CreateAcquisitionJob.
 func (s *Store) CreateDownloadJob(ctx context.Context, provider, sourceID string, missing []int, requestedBy string) (DownloadJob, error) {
-	if !validSourceID(provider) || !validSourceID(sourceID) {
-		return DownloadJob{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	return s.CreateAcquisitionJob(ctx, DownloadJobInput{
+		Provider: provider, SourceID: sourceID, MissingChapters: missing, RequestedBy: requestedBy, Trigger: "manual",
+	})
+}
+
+// CreateAcquisitionJob creates an idempotent typed acquisition job for a
+// bound source. An identical canonical request returns the existing job.
+func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (DownloadJob, error) {
+	if !validSourceID(in.Provider) || !validSourceID(in.SourceID) {
+		return DownloadJob{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, in.Provider, in.SourceID)
 	}
-	if _, err := s.Source(ctx, provider, sourceID); err != nil {
+	if _, err := s.Source(ctx, in.Provider, in.SourceID); err != nil {
 		return DownloadJob{}, err
 	}
-	numbers, err := normalizeChapterNumbers(missing)
+	missing, err := normalizeChapterNumbersAllowEmpty(in.MissingChapters)
 	if err != nil {
 		return DownloadJob{}, err
 	}
-	requestHash, err := downloadRequestHash(provider, sourceID, numbers)
+	refresh, err := normalizeChapterNumbersAllowEmpty(in.RefreshChapters)
+	if err != nil {
+		return DownloadJob{}, err
+	}
+	remove, err := normalizeChapterNumbersAllowEmpty(in.RemoveChapters)
+	if err != nil {
+		return DownloadJob{}, err
+	}
+	if len(missing)+len(refresh)+len(remove) == 0 {
+		return DownloadJob{}, fmt.Errorf("%w: at least one missing, refreshed or removed chapter is required", ErrInvalidInput)
+	}
+	requestHash, err := downloadRequestHashDetail(in.Provider, in.SourceID, missing, refresh, remove)
 	if err != nil {
 		return DownloadJob{}, err
 	}
@@ -91,15 +133,32 @@ func (s *Store) CreateDownloadJob(ctx context.Context, provider, sourceID string
 	if err != nil {
 		return DownloadJob{}, err
 	}
-	raw, err := json.Marshal(numbers)
+	missingRaw, err := json.Marshal(missing)
 	if err != nil {
 		return DownloadJob{}, err
 	}
+	refreshRaw, err := json.Marshal(refresh)
+	if err != nil {
+		return DownloadJob{}, err
+	}
+	removeRaw, err := json.Marshal(remove)
+	if err != nil {
+		return DownloadJob{}, err
+	}
+	trigger := strings.TrimSpace(in.Trigger)
+	if trigger == "" {
+		trigger = "manual"
+	}
+	maxAttempts := in.MaxAttempts
+	if maxAttempts <= 0 {
+		maxAttempts = 3
+	}
 	now := nowUTC()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO download_jobs
-		(id, provider, source_id, missing_chapters_json, status, request_sha256, requested_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?)`,
-		id, provider, sourceID, string(raw), requestHash, requestedBy, now, now)
+		(id, provider, source_id, missing_chapters_json, status, request_sha256, requested_by,
+		 trigger, max_attempts, remove_chapters_json, refresh_chapters_json, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?)`,
+		id, in.Provider, in.SourceID, string(missingRaw), requestHash, in.RequestedBy, trigger, maxAttempts, string(removeRaw), string(refreshRaw), now, now)
 	if err != nil {
 		// A concurrent identical create won the unique request hash.
 		if existing, lookupErr := s.downloadJobByRequest(ctx, requestHash); lookupErr == nil && existing != nil {
@@ -116,13 +175,16 @@ func (s *Store) GetDownloadJob(ctx context.Context, id string) (DownloadJob, err
 		return DownloadJob{}, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, id)
 	}
 	var job DownloadJob
-	var missing, result, errText, completed sql.NullString
+	var missing, refresh, remove, result, errText, completed, lease, lastError, published sql.NullString
 	var resultHash sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT id, provider, source_id, missing_chapters_json, status,
-		request_sha256, result_sha256, result_json, error, requested_by, created_at, updated_at, completed_at
+		request_sha256, result_sha256, result_json, error, requested_by, created_at, updated_at, completed_at,
+		COALESCE(refresh_chapters_json, '[]'), COALESCE(remove_chapters_json, '[]'), attempts, max_attempts,
+		COALESCE(lease_until, ''), COALESCE(last_error, ''), COALESCE(trigger, 'manual'), COALESCE(published_revision, '')
 		FROM download_jobs WHERE id = ?`, id).Scan(
 		&job.ID, &job.Provider, &job.SourceID, &missing, &job.Status,
-		&job.RequestSHA256, &resultHash, &result, &errText, &job.RequestedBy, &job.CreatedAt, &job.UpdatedAt, &completed)
+		&job.RequestSHA256, &resultHash, &result, &errText, &job.RequestedBy, &job.CreatedAt, &job.UpdatedAt, &completed,
+		&refresh, &remove, &job.Attempts, &job.MaxAttempts, &lease, &lastError, &job.Trigger, &published)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DownloadJob{}, ErrDownloadJobNotFound
 	}
@@ -134,6 +196,27 @@ func (s *Store) GetDownloadJob(ctx context.Context, id string) (DownloadJob, err
 	}
 	if job.MissingChapters == nil {
 		job.MissingChapters = []int{}
+	}
+	if err := json.Unmarshal([]byte(refresh.String), &job.RefreshChapters); err != nil {
+		return DownloadJob{}, fmt.Errorf("library: corrupt refresh chapters: %w", err)
+	}
+	if err := json.Unmarshal([]byte(remove.String), &job.RemoveChapters); err != nil {
+		return DownloadJob{}, fmt.Errorf("library: corrupt remove chapters: %w", err)
+	}
+	if job.RefreshChapters == nil {
+		job.RefreshChapters = []int{}
+	}
+	if job.RemoveChapters == nil {
+		job.RemoveChapters = []int{}
+	}
+	job.LeaseUntil = lease.String
+	job.LastError = lastError.String
+	job.PublishedRevision = published.String
+	if job.MaxAttempts <= 0 {
+		job.MaxAttempts = 3
+	}
+	if job.Trigger == "" {
+		job.Trigger = "manual"
 	}
 	job.ResultSHA256 = resultHash.String
 	if errText.Valid {
@@ -151,6 +234,15 @@ func (s *Store) GetDownloadJob(ctx context.Context, id string) (DownloadJob, err
 			view.Chapters = []DownloadJobChapter{}
 		}
 		job.Result = &view
+	}
+	runs, err := s.ListAcquisitionRuns(ctx, job.ID)
+	if err == nil {
+		for i := range runs {
+			if runs[i].Status == "running" {
+				job.ActiveRun = &runs[i]
+				break
+			}
+		}
 	}
 	return job, nil
 }
@@ -293,6 +385,10 @@ func normalizeChapterNumbers(numbers []int) ([]int, error) {
 	if len(numbers) == 0 {
 		return nil, fmt.Errorf("%w: at least one missing chapter is required", ErrDownloadJobConflict)
 	}
+	return normalizeChapterNumbersAllowEmpty(numbers)
+}
+
+func normalizeChapterNumbersAllowEmpty(numbers []int) ([]int, error) {
 	seen := map[int]bool{}
 	out := make([]int, 0, len(numbers))
 	for _, number := range numbers {
@@ -310,14 +406,65 @@ func normalizeChapterNumbers(numbers []int) ([]int, error) {
 }
 
 func downloadRequestHash(provider, sourceID string, numbers []int) (string, error) {
-	raw, err := json.Marshal(map[string]any{
+	return downloadRequestHashDetail(provider, sourceID, numbers, nil, nil)
+}
+
+func downloadRequestHashDetail(provider, sourceID string, missing, refresh, remove []int) (string, error) {
+	payload := map[string]any{
 		"provider":         provider,
 		"source_id":        sourceID,
-		"missing_chapters": numbers,
-	})
+		"missing_chapters": missing,
+	}
+	if len(refresh) > 0 {
+		payload["refresh_chapters"] = refresh
+	}
+	if len(remove) > 0 {
+		payload["remove_chapters"] = remove
+	}
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// ListDownloadJobs lists jobs in one status, oldest first, bounded by limit.
+func (s *Store) ListDownloadJobs(ctx context.Context, status string, limit int) ([]DownloadJob, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	query := `SELECT id FROM download_jobs`
+	args := []any{}
+	if status != "" {
+		query += ` WHERE status = ?`
+		args = append(args, status)
+	}
+	query += ` ORDER BY created_at, id LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]DownloadJob, 0, len(ids))
+	for _, id := range ids {
+		job, err := s.GetDownloadJob(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, job)
+	}
+	return out, nil
 }

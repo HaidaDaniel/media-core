@@ -19,6 +19,7 @@ type Source struct {
 	EditionID       string         `json:"edition_id"`
 	Language        string         `json:"language"`
 	Title           string         `json:"title"`
+	SourceURL       string         `json:"source_url,omitempty"`
 	CurrentRevision string         `json:"current_revision,omitempty"`
 	CreatedAt       string         `json:"created_at"`
 	UpdatedAt       string         `json:"updated_at"`

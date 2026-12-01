@@ -1,0 +1,565 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Acquisition policy modes. Manual leaves reconciled jobs queued for an
+// explicit request; automatic executes them through the acquisition engine.
+const (
+	PolicyManual    = "manual"
+	PolicyAutomatic = "automatic"
+)
+
+// AcquisitionPolicy is one explicit per-source acquisition choice.
+type AcquisitionPolicy struct {
+	Provider  string `json:"provider"`
+	SourceID  string `json:"source_id"`
+	Mode      string `json:"mode"`
+	Enabled   bool   `json:"enabled"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// RemoteChapter is one producer-observed chapter identity. RemovedAt marks an
+// authoritative removal; the row is retained as history, never rewritten.
+type RemoteChapter struct {
+	Provider   string `json:"provider"`
+	SourceID   string `json:"source_id"`
+	Number     int    `json:"number"`
+	ReleaseID  string `json:"release_id,omitempty"`
+	Title      string `json:"title,omitempty"`
+	URL        string `json:"url,omitempty"`
+	Dirty      bool   `json:"dirty"`
+	RemovedAt  string `json:"removed_at,omitempty"`
+	ObservedAt string `json:"observed_at"`
+	UpdatedAt  string `json:"updated_at"`
+}
+
+// RemoteChapterUpdate is one idempotent inventory update from a producer
+// event. Removed upserts a tombstone; otherwise an existing tombstone is
+// cleared because the chapter is current again.
+type RemoteChapterUpdate struct {
+	Number    int
+	ReleaseID string
+	Title     string
+	URL       string
+	Dirty     bool
+	Removed   bool
+}
+
+// AcquisitionRun is one exclusive execution attempt for a source job.
+type AcquisitionRun struct {
+	ID                string `json:"id"`
+	JobID             string `json:"job_id"`
+	Provider          string `json:"provider"`
+	SourceID          string `json:"source_id"`
+	Status            string `json:"status"`
+	Attempt           int    `json:"attempt"`
+	LeaseUntil        string `json:"lease_until"`
+	StartedAt         string `json:"started_at"`
+	FinishedAt        string `json:"finished_at,omitempty"`
+	Error             string `json:"error,omitempty"`
+	ManifestJSON      string `json:"manifest_json,omitempty"`
+	DiagnosticsJSON   string `json:"diagnostics_json,omitempty"`
+	PublishedRevision string `json:"published_revision,omitempty"`
+}
+
+// SetAcquisitionPolicy stores one explicit per-source policy. The source must
+// already be bound; no source identity is inferred here.
+func (s *Store) SetAcquisitionPolicy(ctx context.Context, provider, sourceID, mode string, enabled bool) (AcquisitionPolicy, error) {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return AcquisitionPolicy{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	}
+	if mode != PolicyManual && mode != PolicyAutomatic {
+		return AcquisitionPolicy{}, fmt.Errorf("%w: policy mode must be manual or automatic", ErrInvalidInput)
+	}
+	if _, err := s.Source(ctx, provider, sourceID); err != nil {
+		return AcquisitionPolicy{}, err
+	}
+	now := nowUTC()
+	flag := 0
+	if enabled {
+		flag = 1
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO acquisition_policies
+		(provider, source_id, mode, enabled, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (provider, source_id) DO UPDATE SET
+			mode = excluded.mode, enabled = excluded.enabled, updated_at = excluded.updated_at`,
+		provider, sourceID, mode, flag, now, now)
+	if err != nil {
+		return AcquisitionPolicy{}, fmt.Errorf("library: set acquisition policy: %w", err)
+	}
+	return s.GetAcquisitionPolicy(ctx, provider, sourceID)
+}
+
+// GetAcquisitionPolicy returns the explicit policy or the default manual,
+// enabled policy when none was recorded.
+func (s *Store) GetAcquisitionPolicy(ctx context.Context, provider, sourceID string) (AcquisitionPolicy, error) {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return AcquisitionPolicy{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	}
+	var policy AcquisitionPolicy
+	var enabled int
+	err := s.db.QueryRowContext(ctx, `SELECT provider, source_id, mode, enabled, created_at, updated_at
+		FROM acquisition_policies WHERE provider = ? AND source_id = ?`, provider, sourceID).
+		Scan(&policy.Provider, &policy.SourceID, &policy.Mode, &enabled, &policy.CreatedAt, &policy.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		if _, srcErr := s.Source(ctx, provider, sourceID); srcErr != nil {
+			return AcquisitionPolicy{}, srcErr
+		}
+		return AcquisitionPolicy{Provider: provider, SourceID: sourceID, Mode: PolicyManual, Enabled: true}, nil
+	}
+	if err != nil {
+		return AcquisitionPolicy{}, err
+	}
+	policy.Enabled = enabled == 1
+	return policy, nil
+}
+
+// UpsertRemoteChapters applies one event's observed chapter set
+// idempotently. Removed chapters keep a tombstone; an addition clears it.
+func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID string, updates []RemoteChapterUpdate) error {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	}
+	now := nowUTC()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, u := range updates {
+		if u.Number < 1 {
+			return fmt.Errorf("%w: chapter numbers must be positive", ErrInvalidInput)
+		}
+		removed := ""
+		if u.Removed {
+			removed = now
+		}
+		dirty := 0
+		if u.Dirty && !u.Removed {
+			dirty = 1
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO acquisition_remote_chapters
+			(provider, source_id, number, release_id, title, url, dirty, removed_at, observed_at, updated_at)
+			VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), ?, ?)
+			ON CONFLICT (provider, source_id, number) DO UPDATE SET
+				release_id = COALESCE(NULLIF(excluded.release_id, ''), acquisition_remote_chapters.release_id),
+				title = COALESCE(NULLIF(excluded.title, ''), acquisition_remote_chapters.title),
+				url = COALESCE(NULLIF(excluded.url, ''), acquisition_remote_chapters.url),
+				dirty = CASE WHEN excluded.removed_at IS NULL AND excluded.dirty = 1 THEN 1 ELSE acquisition_remote_chapters.dirty END,
+				removed_at = excluded.removed_at,
+				observed_at = excluded.observed_at,
+				updated_at = excluded.updated_at`,
+			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, now, now); err != nil {
+			return fmt.Errorf("library: upsert remote chapter: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// ListRemoteChapters lists observed chapters in number order.
+func (s *Store) ListRemoteChapters(ctx context.Context, provider, sourceID string, includeRemoved bool) ([]RemoteChapter, error) {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return nil, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	}
+	query := `SELECT provider, source_id, number, COALESCE(release_id, ''), COALESCE(title, ''),
+		COALESCE(url, ''), dirty, COALESCE(removed_at, ''), observed_at, updated_at
+		FROM acquisition_remote_chapters WHERE provider = ? AND source_id = ?`
+	if !includeRemoved {
+		query += ` AND removed_at IS NULL`
+	}
+	query += ` ORDER BY number`
+	rows, err := s.db.QueryContext(ctx, query, provider, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []RemoteChapter{}
+	for rows.Next() {
+		var c RemoteChapter
+		var dirty int
+		if err := rows.Scan(&c.Provider, &c.SourceID, &c.Number, &c.ReleaseID, &c.Title,
+			&c.URL, &dirty, &c.RemovedAt, &c.ObservedAt, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		c.Dirty = dirty == 1
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// ClaimAcquisitionRun claims the exclusive source run for a queued job and
+// returns it with the refreshed job. Expired leases are recovered first so a
+// crashed process cannot block the source forever.
+func (s *Store) ClaimAcquisitionRun(ctx context.Context, jobID string, lease time.Duration) (AcquisitionRun, DownloadJob, error) {
+	if !validSourceID(jobID) {
+		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, jobID)
+	}
+	job, err := s.GetDownloadJob(ctx, jobID)
+	if err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	if job.Status != "queued" {
+		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: job is %s", ErrDownloadJobConflict, job.Status)
+	}
+	now := time.Now().UTC()
+	nowS := now.Format(time.RFC3339)
+	leaseUntil := now.Add(lease).Format(time.RFC3339)
+	attempt := job.Attempts + 1
+	if attempt > job.MaxAttempts {
+		_, _ = s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?`,
+			"attempt bound exhausted", nowS, jobID)
+		return AcquisitionRun{}, DownloadJob{}, ErrJobExhausted
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	defer tx.Rollback()
+	// Recover expired leases for this source inside the claim transaction.
+	if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = 'interrupted', finished_at = ?, error = ?
+		WHERE provider = ? AND source_id = ? AND status = 'running' AND lease_until < ?`,
+		nowS, "lease expired", job.Provider, job.SourceID, nowS); err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	var active int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM acquisition_runs
+		WHERE provider = ? AND source_id = ? AND status = 'running'`, job.Provider, job.SourceID).Scan(&active); err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	if active > 0 {
+		return AcquisitionRun{}, DownloadJob{}, ErrJobBusy
+	}
+	id, err := newID()
+	if err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO acquisition_runs
+		(id, job_id, provider, source_id, status, attempt, lease_until, started_at)
+		VALUES (?, ?, ?, ?, 'running', ?, ?, ?)`,
+		id, jobID, job.Provider, job.SourceID, attempt, leaseUntil, nowS); err != nil {
+		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: %v", ErrJobBusy, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET attempts = ?, lease_until = ?, updated_at = ?
+		WHERE id = ? AND status = 'queued'`, attempt, leaseUntil, nowS, jobID); err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	run := AcquisitionRun{ID: id, JobID: jobID, Provider: job.Provider, SourceID: job.SourceID,
+		Status: "running", Attempt: attempt, LeaseUntil: leaseUntil, StartedAt: nowS}
+	updated, err := s.GetDownloadJob(ctx, jobID)
+	if err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	return run, updated, nil
+}
+
+// FinishAcquisitionRun records one terminal run outcome and updates the job
+// status. A failed attempt below the retry bound returns the job to queued.
+func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, status, errText, manifestJSON, diagnosticsJSON, publishedRevision string, result *DownloadJobResultView, resultHash string) error {
+	now := nowUTC()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = ?, finished_at = ?, error = NULLIF(?, ''),
+		manifest_json = NULLIF(?, ''), diagnostics_json = NULLIF(?, ''), published_revision = NULLIF(?, '')
+		WHERE id = ?`, status, now, errText, manifestJSON, diagnosticsJSON, publishedRevision, run.ID); err != nil {
+		return err
+	}
+	switch status {
+	case "completed":
+		if result == nil {
+			return fmt.Errorf("library: completed run has no result manifest")
+		}
+		raw, err := jsonMarshal(result)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'completed', result_sha256 = COALESCE(NULLIF(?, ''), result_sha256),
+			result_json = ?, published_revision = NULLIF(?, ''), lease_until = NULL, last_error = NULL, updated_at = ?, completed_at = ?
+			WHERE id = ?`, resultHash, raw, publishedRevision, now, now, run.JobID); err != nil {
+			return err
+		}
+	case "failed", "interrupted":
+		var attempts, maxAttempts int
+		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, run.JobID).Scan(&attempts, &maxAttempts); err != nil {
+			return err
+		}
+		if attempts >= maxAttempts {
+			if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', lease_until = NULL, last_error = ?, updated_at = ?
+				WHERE id = ?`, errText, now, run.JobID); err != nil {
+				return err
+			}
+		} else {
+			if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', lease_until = NULL, last_error = ?, updated_at = ?
+				WHERE id = ?`, errText, now, run.JobID); err != nil {
+				return err
+			}
+		}
+	default:
+		return fmt.Errorf("library: unknown acquisition run status %q", status)
+	}
+	return tx.Commit()
+}
+
+// RecoverStaleRuns marks expired running attempts interrupted and requeues or
+// fails their jobs. It is safe to call at every startup.
+func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
+	now := nowUTC()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `SELECT id, job_id, attempt FROM acquisition_runs
+		WHERE status = 'running' AND lease_until < ?`, now)
+	if err != nil {
+		return 0, err
+	}
+	type stale struct {
+		id, jobID string
+		attempt   int
+	}
+	var runs []stale
+	for rows.Next() {
+		var r stale
+		if err := rows.Scan(&r.id, &r.jobID, &r.attempt); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		runs = append(runs, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, r := range runs {
+		if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = 'interrupted', finished_at = ?, error = ?
+			WHERE id = ?`, now, "lease expired", r.id); err != nil {
+			return 0, err
+		}
+		var attempts, maxAttempts int
+		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, r.jobID).Scan(&attempts, &maxAttempts); err != nil {
+			return 0, err
+		}
+		status := "queued"
+		if attempts >= maxAttempts {
+			status = "failed"
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
+			WHERE id = ?`, status, "interrupted; lease expired", now, r.jobID); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(runs), nil
+}
+
+// ListAcquisitionRuns lists a job's attempts newest first.
+func (s *Store) ListAcquisitionRuns(ctx context.Context, jobID string) ([]AcquisitionRun, error) {
+	if !validSourceID(jobID) {
+		return nil, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, jobID)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, job_id, provider, source_id, status, attempt, lease_until,
+		started_at, COALESCE(finished_at, ''), COALESCE(error, ''), COALESCE(manifest_json, ''),
+		COALESCE(diagnostics_json, ''), COALESCE(published_revision, '')
+		FROM acquisition_runs WHERE job_id = ? ORDER BY started_at DESC, id`, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AcquisitionRun{}
+	for rows.Next() {
+		var r AcquisitionRun
+		if err := rows.Scan(&r.ID, &r.JobID, &r.Provider, &r.SourceID, &r.Status, &r.Attempt,
+			&r.LeaseUntil, &r.StartedAt, &r.FinishedAt, &r.Error, &r.ManifestJSON,
+			&r.DiagnosticsJSON, &r.PublishedRevision); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// CurrentRevisionChapters returns the current revision id and all chapter
+// bytes of a source, read and verified from the immutable store.
+func (s *Store) CurrentRevisionChapters(ctx context.Context, provider, sourceID string) (string, []InputChapter, error) {
+	src, err := s.Source(ctx, provider, sourceID)
+	if err != nil {
+		return "", nil, err
+	}
+	if src.CurrentRevision == "" {
+		return "", nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT number, COALESCE(title, '') FROM content_chapters
+		WHERE source_id = ? AND revision_id = ? ORDER BY number`, src.SourceID, src.CurrentRevision)
+	if err != nil {
+		return "", nil, err
+	}
+	type row struct {
+		number int
+		title  string
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.number, &r.title); err != nil {
+			rows.Close()
+			return "", nil, err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+	chapters := make([]InputChapter, 0, len(list))
+	for _, r := range list {
+		data, _, err := s.ReadChapter(ctx, provider, sourceID, src.CurrentRevision, r.number)
+		if err != nil {
+			return "", nil, err
+		}
+		chapters = append(chapters, InputChapter{Number: r.number, Title: r.title, Text: data})
+	}
+	return src.CurrentRevision, chapters, nil
+}
+
+// NewAcquisitionStagingDir creates a bounded temporary directory below the
+// library staging area on the same filesystem as publication.
+func (s *Store) NewAcquisitionStagingDir(prefix string) (string, error) {
+	if prefix == "" || strings.ContainsAny(prefix, "/\\") {
+		return "", fmt.Errorf("%w: unsafe staging prefix %q", ErrUnsafePath, prefix)
+	}
+	return osMkdirTemp(s.layout.staging, prefix)
+}
+
+// StoreBlob writes chapter bytes into the shared content-addressed blob
+// store and returns their SHA-256. Used by the bounded upload path.
+func (s *Store) StoreBlob(data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", fmt.Errorf("%w: chapter text is empty", ErrInvalidInput)
+	}
+	if err := s.putBlob(data); err != nil {
+		return "", err
+	}
+	return SHA256(data), nil
+}
+
+func newID() (string, error) {
+	// Keep a single UUID source of truth without importing domain here twice.
+	return domainNewUUID()
+}
+
+func jsonMarshal(v any) (string, error) {
+	raw, err := marshalJSON(v)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+// SortedNumbers returns a sorted unique copy of positive chapter numbers.
+func SortedNumbers(numbers []int) ([]int, error) {
+	seen := map[int]bool{}
+	out := make([]int, 0, len(numbers))
+	for _, n := range numbers {
+		if n < 1 {
+			return nil, fmt.Errorf("%w: chapter numbers must be positive", ErrInvalidInput)
+		}
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		out = append(out, n)
+	}
+	sort.Ints(out)
+	return out, nil
+}
+
+// PublishAcquisitionRevision merges downloaded chapters with the source's
+// current revision, applies removals and publishes one immutable revision
+// with compare-and-swap. Existing chapters keep their title; a downloaded
+// chapter replaces the bytes and may carry a new title.
+func (s *Store) PublishAcquisitionRevision(ctx context.Context, provider, sourceID string, downloaded []InputChapter, remove []int, expected string, prov Provenance) (PublishResult, error) {
+	src, err := s.Source(ctx, provider, sourceID)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	current, existing, err := s.CurrentRevisionChapters(ctx, provider, sourceID)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if expected != "" && expected != current {
+		return PublishResult{}, fmt.Errorf("%w: source moved from %q to %q", ErrRevisionConflict, expected, current)
+	}
+	byNumber := map[int]InputChapter{}
+	for _, c := range existing {
+		byNumber[c.Number] = c
+	}
+	for _, c := range downloaded {
+		if c.Number < 1 || len(c.Text) == 0 {
+			return PublishResult{}, fmt.Errorf("%w: invalid downloaded chapter %d", ErrInvalidInput, c.Number)
+		}
+		if old, ok := byNumber[c.Number]; ok && c.Title == "" {
+			c.Title = old.Title
+		}
+		byNumber[c.Number] = c
+	}
+	for _, number := range remove {
+		delete(byNumber, number)
+	}
+	if len(byNumber) == 0 {
+		return PublishResult{}, fmt.Errorf("%w: the merged revision has no chapters", ErrNotReady)
+	}
+	numbers := make([]int, 0, len(byNumber))
+	for n := range byNumber {
+		numbers = append(numbers, n)
+	}
+	sort.Ints(numbers)
+	chapters := make([]InputChapter, 0, len(numbers))
+	for _, n := range numbers {
+		chapters = append(chapters, byNumber[n])
+	}
+	if prov.Publisher == "" {
+		prov.Publisher = "media-core-acquisition"
+	}
+	if prov.Downloader == "" {
+		prov.Downloader = "narou-text-downloader"
+	}
+	base := current
+	return s.PublishRevision(ctx, PublishRequest{
+		Provider: provider, SourceID: sourceID, Language: src.Language, Title: src.Title,
+		Chapters: chapters, ExpectedRevision: &base, Provenance: prov,
+	})
+}
+
+// SetSourceURL records the producer's canonical URL for a bound source. It
+// is an explicit update; callers validate the URL scheme before calling.
+func (s *Store) SetSourceURL(ctx context.Context, provider, sourceID, url string) error {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	}
+	if _, err := s.Source(ctx, provider, sourceID); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE content_sources SET source_url = NULLIF(?, ''), updated_at = ? WHERE provider = ? AND external_id = ?`,
+		url, nowUTC(), provider, sourceID); err != nil {
+		return fmt.Errorf("library: set source url: %w", err)
+	}
+	return nil
+}

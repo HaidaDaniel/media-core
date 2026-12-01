@@ -32,18 +32,20 @@ func (s Secret) String() string {
 // Options carries explicit (flag) values and, for tests, a fixed
 // environment. A nil Env reads the real process environment.
 type Options struct {
-	StateDir     string
-	ListenAddr   string
-	PublicOrigin string
-	AllowRemote  bool
-	TLSCertFile  string
-	TLSKeyFile   string
-	TrustedLAN   bool
-	LANHost      string
-	Artwork      bool
-	ArtworkSet   bool
-	LibraryRoot  string
-	Env          map[string]string
+	StateDir              string
+	ListenAddr            string
+	PublicOrigin          string
+	AllowRemote           bool
+	TLSCertFile           string
+	TLSKeyFile            string
+	TrustedLAN            bool
+	LANHost               string
+	Artwork               bool
+	ArtworkSet            bool
+	LibraryRoot           string
+	NarouDownloaderScript string
+	NarouNodeBin          string
+	Env                   map[string]string
 }
 
 // lookup returns the environment value for key, preferring the test
@@ -57,17 +59,19 @@ func (o Options) lookup(key string) string {
 
 // Config is the resolved, validated configuration.
 type Config struct {
-	StateDir     string
-	ListenAddr   string
-	PublicOrigin string
-	AllowRemote  bool
-	TLSCertFile  string
-	TLSKeyFile   string
-	TrustedLAN   bool
-	LANHost      string
-	Artwork      bool
-	LibraryRoot  string
-	OwnerSecret  Secret
+	StateDir              string
+	ListenAddr            string
+	PublicOrigin          string
+	AllowRemote           bool
+	TLSCertFile           string
+	TLSKeyFile            string
+	TrustedLAN            bool
+	LANHost               string
+	Artwork               bool
+	LibraryRoot           string
+	NarouDownloaderScript string
+	NarouNodeBin          string
+	OwnerSecret           Secret
 }
 
 // Resolve computes the configuration from explicit values, the
@@ -103,6 +107,9 @@ func Resolve(opts Options) (*Config, error) {
 		return nil, err
 	}
 	if err := cfg.resolveLibraryRoot(opts.LibraryRoot, opts.lookup); err != nil {
+		return nil, err
+	}
+	if err := cfg.resolveNarouDownloader(opts.NarouDownloaderScript, opts.NarouNodeBin, opts.lookup); err != nil {
 		return nil, err
 	}
 	if cfg.LibraryRoot != "" && pathsOverlap(cfg.LibraryRoot, cfg.StateDir) {
@@ -208,6 +215,51 @@ func (c *Config) resolveLibraryRoot(explicit string, lookup func(string) string)
 		return fmt.Errorf("library root: %w", err)
 	}
 	c.LibraryRoot = abs
+	return nil
+}
+
+// resolveNarouDownloader resolves the local Narou downloader script and node
+// executable. An unset script leaves acquisition disabled. A configured
+// script must be an absolute, non-symlinked regular file; the node executable
+// is either "node" (PATH lookup) or an absolute path.
+func (c *Config) resolveNarouDownloader(explicitScript, explicitNode string, lookup func(string) string) error {
+	script := strings.TrimSpace(explicitScript)
+	if script == "" {
+		script = strings.TrimSpace(lookup("MEDIA_CORE_NAROU_DOWNLOADER"))
+	}
+	node := strings.TrimSpace(explicitNode)
+	if node == "" {
+		node = strings.TrimSpace(lookup("MEDIA_CORE_NODE"))
+	}
+	if node == "" {
+		node = "node"
+	}
+	if node != "node" && !filepath.IsAbs(node) {
+		return fmt.Errorf("MEDIA_CORE_NODE %q must be \"node\" or an absolute path", node)
+	}
+	if script == "" {
+		c.NarouNodeBin = node
+		return nil
+	}
+	if !filepath.IsAbs(script) {
+		return fmt.Errorf("MEDIA_CORE_NAROU_DOWNLOADER %q must be an absolute path", script)
+	}
+	abs, err := filepath.Abs(script)
+	if err != nil {
+		return fmt.Errorf("narou downloader: %w", err)
+	}
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return fmt.Errorf("narou downloader %q: %w", abs, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("narou downloader %q must not be a symlink", abs)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("narou downloader %q is not a regular file", abs)
+	}
+	c.NarouDownloaderScript = abs
+	c.NarouNodeBin = node
 	return nil
 }
 
@@ -420,6 +472,10 @@ func (c *Config) Diagnostics() string {
 	if lanHost == "" {
 		lanHost = "<unset>"
 	}
-	return fmt.Sprintf("stateDir=%s listen=%s publicOrigin=%s allowRemote=%t tlsCertFile=%s tlsKeyFile=%s trustedLan=%t lanHost=%s ownerSecret=%s",
-		c.StateDir, c.ListenAddr, origin, c.AllowRemote, c.TLSCertFile, c.TLSKeyFile, c.TrustedLAN, lanHost, c.OwnerSecret)
+	downloader := c.NarouDownloaderScript
+	if downloader == "" {
+		downloader = "<unset>"
+	}
+	return fmt.Sprintf("stateDir=%s listen=%s publicOrigin=%s allowRemote=%t tlsCertFile=%s tlsKeyFile=%s trustedLan=%t lanHost=%s libraryRoot=%s narouDownloader=%s narouNode=%s ownerSecret=%s",
+		c.StateDir, c.ListenAddr, origin, c.AllowRemote, c.TLSCertFile, c.TLSKeyFile, c.TrustedLAN, lanHost, c.LibraryRoot, downloader, c.NarouNodeBin, c.OwnerSecret)
 }
