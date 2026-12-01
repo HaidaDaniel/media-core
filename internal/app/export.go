@@ -77,6 +77,11 @@ var exportTableRegistry = []struct {
 	{"import_events", "id"},
 	{"import_bindings", "id"},
 	{"work_artwork", "id"},
+	{"content_sources", "id"},
+	{"content_revisions", "source_id, revision_id"},
+	{"content_chapters", "source_id, revision_id, number"},
+	{"translation_versions", "id"},
+	{"translation_chapters", "version_id, number"},
 	{"schema_migrations", "version"},
 }
 
