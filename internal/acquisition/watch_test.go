@@ -207,3 +207,51 @@ func TestSyncCountOnlyEventInventsNoChapters(t *testing.T) {
 }
 
 func strRef(s string) *string { return &s }
+
+func TestSyncRepeatedUpdateCreatesFreshJob(t *testing.T) {
+	dl := &fakeDownloader{texts: map[int]string{2: "v1\n"}}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	publishChapters(t, lib, "nsync", map[int]string{1: "a\n", 2: "b\n", 3: "c\n"})
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-up1", "release.updated", 2)}); err != nil {
+		t.Fatalf("first update: %v", err)
+	}
+	dl.mu.Lock()
+	dl.texts[2] = "v2\n"
+	dl.mu.Unlock()
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-up2", "release.updated", 2)}); err != nil {
+		t.Fatalf("second update: %v", err)
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nsync")
+	data, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", src.CurrentRevision, 2)
+	if err != nil || string(data) != "v2\n" {
+		t.Fatalf("second update not published: %q %v", data, err)
+	}
+	requests := dl.requested()
+	if len(requests) != 2 || len(requests[0]) != 1 || len(requests[1]) != 1 {
+		t.Fatalf("repeated update requests = %v, want two separate chapter-2 refreshes", requests)
+	}
+}
+
+func TestSyncClearsDirtyAfterRefresh(t *testing.T) {
+	dl := &fakeDownloader{texts: map[int]string{2: "changed\n"}}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	publishChapters(t, lib, "nsync", map[int]string{1: "a\n", 2: "b\n", 3: "c\n"})
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-clean1", "release.updated", 2)}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{watchEvent("evt-clean2", "release.added", 4)}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	requests := dl.requested()
+	if len(requests) != 2 || len(requests[1]) != 1 || requests[1][0] != 4 {
+		t.Fatalf("dirty chapter refetched on the next event: %v", requests)
+	}
+}

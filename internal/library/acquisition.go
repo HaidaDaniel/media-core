@@ -660,3 +660,32 @@ func (s *Store) CurrentRevisionNumbers(ctx context.Context, provider, sourceID s
 	}
 	return src.CurrentRevision, numbers, rows.Err()
 }
+
+// ClearRemoteDirty clears the producer-changed marker for downloaded chapters
+// without overwriting a newer observation (remote updated_at must not be after
+// the job that consumed it).
+func (s *Store) ClearRemoteDirty(ctx context.Context, provider, sourceID string, numbers []int, before string) error {
+	if !validSourceID(provider) || !validSourceID(sourceID) {
+		return fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+	}
+	if len(numbers) == 0 {
+		return nil
+	}
+	now := nowUTC()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, number := range numbers {
+		if number < 1 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE acquisition_remote_chapters SET dirty = 0, updated_at = ?
+			WHERE provider = ? AND source_id = ? AND number = ? AND dirty = 1 AND updated_at <= ?`,
+			now, provider, sourceID, number, before); err != nil {
+			return fmt.Errorf("library: clear remote dirty: %w", err)
+		}
+	}
+	return tx.Commit()
+}

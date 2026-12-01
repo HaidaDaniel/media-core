@@ -32,6 +32,7 @@ Connect the existing Release Watcher version 1.0 event contract to the M3 acquis
 
 - internal/library/downloads.go
 - internal/app/library_api.go
+- internal/acquisition/**
 - internal/app/**
 - internal/cli/**
 - internal/httpapi/**

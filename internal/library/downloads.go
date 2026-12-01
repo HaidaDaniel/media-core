@@ -31,6 +31,7 @@ type DownloadJob struct {
 	Error             string                 `json:"error,omitempty"`
 	RequestedBy       string                 `json:"requested_by"`
 	Trigger           string                 `json:"trigger"`
+	RefreshToken      string                 `json:"refresh_token,omitempty"`
 	Attempts          int                    `json:"attempts"`
 	MaxAttempts       int                    `json:"max_attempts"`
 	LeaseUntil        string                 `json:"lease_until,omitempty"`
@@ -85,6 +86,7 @@ type DownloadJobInput struct {
 	RemoveChapters  []int
 	RequestedBy     string
 	Trigger         string
+	RefreshToken    string
 	MaxAttempts     int
 }
 
@@ -120,7 +122,7 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if len(missing)+len(refresh)+len(remove) == 0 {
 		return DownloadJob{}, fmt.Errorf("%w: at least one missing, refreshed or removed chapter is required", ErrInvalidInput)
 	}
-	requestHash, err := downloadRequestHashDetail(in.Provider, in.SourceID, missing, refresh, remove)
+	requestHash, err := downloadRequestHashDetail(in.Provider, in.SourceID, missing, refresh, remove, in.RefreshToken)
 	if err != nil {
 		return DownloadJob{}, err
 	}
@@ -159,9 +161,9 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	now := nowUTC()
 	_, err = s.db.ExecContext(ctx, `INSERT INTO download_jobs
 		(id, provider, source_id, missing_chapters_json, status, request_sha256, requested_by,
-		 trigger, max_attempts, remove_chapters_json, refresh_chapters_json, created_at, updated_at)
-		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?)`,
-		id, in.Provider, in.SourceID, string(missingRaw), requestHash, in.RequestedBy, trigger, maxAttempts, string(removeRaw), string(refreshRaw), now, now)
+		 trigger, max_attempts, remove_chapters_json, refresh_chapters_json, refresh_token, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`,
+		id, in.Provider, in.SourceID, string(missingRaw), requestHash, in.RequestedBy, trigger, maxAttempts, string(removeRaw), string(refreshRaw), in.RefreshToken, now, now)
 	if err != nil {
 		// A concurrent identical create won the unique request hash.
 		if existing, lookupErr := s.downloadJobByRequest(ctx, requestHash); lookupErr == nil && existing != nil {
@@ -183,11 +185,11 @@ func (s *Store) GetDownloadJob(ctx context.Context, id string) (DownloadJob, err
 	err := s.db.QueryRowContext(ctx, `SELECT id, provider, source_id, missing_chapters_json, status,
 		request_sha256, result_sha256, result_json, error, requested_by, created_at, updated_at, completed_at,
 		COALESCE(refresh_chapters_json, '[]'), COALESCE(remove_chapters_json, '[]'), attempts, max_attempts,
-		COALESCE(lease_until, ''), COALESCE(last_error, ''), COALESCE(trigger, 'manual'), COALESCE(published_revision, '')
+		COALESCE(lease_until, ''), COALESCE(last_error, ''), COALESCE(trigger, 'manual'), COALESCE(published_revision, ''), COALESCE(refresh_token, '')
 		FROM download_jobs WHERE id = ?`, id).Scan(
 		&job.ID, &job.Provider, &job.SourceID, &missing, &job.Status,
 		&job.RequestSHA256, &resultHash, &result, &errText, &job.RequestedBy, &job.CreatedAt, &job.UpdatedAt, &completed,
-		&refresh, &remove, &job.Attempts, &job.MaxAttempts, &lease, &lastError, &job.Trigger, &published)
+		&refresh, &remove, &job.Attempts, &job.MaxAttempts, &lease, &lastError, &job.Trigger, &published, &job.RefreshToken)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DownloadJob{}, ErrDownloadJobNotFound
 	}
@@ -409,10 +411,10 @@ func normalizeChapterNumbersAllowEmpty(numbers []int) ([]int, error) {
 }
 
 func downloadRequestHash(provider, sourceID string, numbers []int) (string, error) {
-	return downloadRequestHashDetail(provider, sourceID, numbers, nil, nil)
+	return downloadRequestHashDetail(provider, sourceID, numbers, nil, nil, "")
 }
 
-func downloadRequestHashDetail(provider, sourceID string, missing, refresh, remove []int) (string, error) {
+func downloadRequestHashDetail(provider, sourceID string, missing, refresh, remove []int, refreshToken string) (string, error) {
 	payload := map[string]any{
 		"provider":         provider,
 		"source_id":        sourceID,
@@ -423,6 +425,9 @@ func downloadRequestHashDetail(provider, sourceID string, missing, refresh, remo
 	}
 	if len(remove) > 0 {
 		payload["remove_chapters"] = remove
+	}
+	if strings.TrimSpace(refreshToken) != "" {
+		payload["refresh_token"] = strings.TrimSpace(refreshToken)
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {

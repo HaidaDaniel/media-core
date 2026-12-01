@@ -101,6 +101,20 @@ omit from the next revision. The legacy create/result shape remains valid. Re-cr
 canonical request resets that job to `queued` with cleared staging, attempts
 and result fields so a stale bounded upload can be retried safely.
 
+## Acquisition CLI boundary
+
+`media-core acquire sync --from <release-watcher-envelope|->` consumes the
+same v1.0 event envelope as the release importer and reconciles identity-
+bearing Narou chapters into deduplicated typed download jobs. Terminal
+events are idempotent by `event_id`; unbound sources stay retryable and are
+never guessed from a title or producer-internal id. Count-only and
+metadata/status events never invent chapter numbers. The silent Release
+Watcher baseline is acquired explicitly with `acquire baseline
+narou/<id> --count N --yes`, not synthesized from an event. Manual policy
+leaves jobs queued for `acquire run`; automatic policy executes through the
+same engine. No CLI/HTTP form accepts a command, argv, executable path or
+arbitrary filesystem path.
+
 ## CLI and MCP parity
 
 CLI subcommands are registered by capability files: add/list/show/title/edition, progress/status, intention/tag, note/rate/reference, link/origin/related/activity, import/releases, backup/restore/export/doctor/version/init/migrate. CLI is an OS-trusted local interface; machine JSON uses the common envelope. Human messages may use RU/EN but keys never localize; initial English UI labels do not limit Unicode data.

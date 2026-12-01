@@ -156,6 +156,11 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 		return RunResult{}, err
 	}
 	if len(downloaded) > 0 {
+		numbers := make([]int, 0, len(downloaded))
+		for _, c := range downloaded {
+			numbers = append(numbers, c.Number)
+		}
+		_ = e.lib.ClearRemoteDirty(ctx, job.Provider, job.SourceID, numbers, job.CreatedAt)
 		_ = e.lib.ClearJobStaging(job.ID)
 	}
 	updated, err := e.lib.GetDownloadJob(ctx, job.ID)

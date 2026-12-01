@@ -131,9 +131,13 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, 
 		result.Status = "noop"
 		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", "")
 	}
+	refreshToken := ""
+	if len(refresh) > 0 {
+		refreshToken = ev.EventID
+	}
 	job, err := e.lib.CreateAcquisitionJob(ctx, library.DownloadJobInput{
 		Provider: provider, SourceID: sourceID, MissingChapters: missing,
-		RefreshChapters: refresh, RemoveChapters: remove,
+		RefreshChapters: refresh, RemoveChapters: remove, RefreshToken: refreshToken,
 		RequestedBy: "release-watcher", Trigger: "event", MaxAttempts: 3,
 	})
 	if err != nil {
@@ -256,6 +260,13 @@ func chapterUpdates(ev importer.Event) []library.RemoteChapterUpdate {
 				rel.URL = ev.ReleaseURL
 			}
 			candidates = append(candidates, candidate{number: number, rel: rel})
+		}
+	} else if len(ev.ReleaseIDs) > 0 {
+		for _, externalID := range ev.ReleaseIDs {
+			rel := importer.Release{ExternalID: externalID}
+			if number, ok := releaseNumber(rel); ok {
+				candidates = append(candidates, candidate{number: number, rel: rel})
+			}
 		}
 	}
 	seen := map[int]bool{}
