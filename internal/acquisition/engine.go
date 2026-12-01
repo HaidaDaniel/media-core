@@ -134,7 +134,11 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 	// A queued job can be superseded by later remote inventory events. Apply
 	// only additions/refreshes that are still active and removals that are
 	// still tombstoned at publication time.
-	remote, _ := e.lib.ListRemoteChapters(ctx, job.Provider, job.SourceID, true)
+	remote, err := e.lib.ListRemoteChapters(ctx, job.Provider, job.SourceID, true)
+	if err != nil {
+		_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), string(manifestJSON), strings.Join(diagnostics, "\n"), "", nil, "")
+		return RunResult{}, err
+	}
 	remoteState := map[int]library.RemoteChapter{}
 	for _, c := range remote {
 		remoteState[c.Number] = c

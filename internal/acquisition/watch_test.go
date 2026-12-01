@@ -337,3 +337,32 @@ func TestFlatLegacyEventReconciles(t *testing.T) {
 		t.Fatalf("flat legacy chapter not acquired: %v", err)
 	}
 }
+
+func TestOutOfOrderUpdateDoesNotCreateDuplicateJob(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, &fakeDownloader{})
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyManual, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	publishChapters(t, lib, "nsync", map[int]string{1: "a\n", 2: "b\n", 3: "c\n"})
+	newer := watchEvent("evt-newer", "release.updated", 2)
+	newerTime := "2026-12-02T00:00:00Z"
+	newer.DetectionTime = &newerTime
+	older := watchEvent("evt-older", "release.updated", 2)
+	olderTime := "2026-12-01T00:00:00Z"
+	older.DetectionTime = &olderTime
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{newer}); err != nil {
+		t.Fatalf("newer: %v", err)
+	}
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{older})
+	if err != nil {
+		t.Fatalf("older: %v", err)
+	}
+	if report.Ignored != 1 {
+		t.Fatalf("older report = %+v, want stale/ignored", report)
+	}
+	jobs, err := lib.ListDownloadJobs(context.Background(), "queued", 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("queued jobs = %+v %v, want one", jobs, err)
+	}
+}

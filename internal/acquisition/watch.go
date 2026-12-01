@@ -53,7 +53,7 @@ func (e *Engine) SyncEvents(ctx context.Context, events []importer.Event) (SyncR
 			report.Queued++
 		case "job_completed":
 			report.Completed++
-		case "ignored", "count_only", "disabled", "noop":
+		case "ignored", "count_only", "disabled", "noop", "stale":
 			report.Ignored++
 		default:
 			report.Applied++
@@ -94,17 +94,27 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, 
 		setNarouSourceURL(ctx, e.lib, provider, sourceID, ev.Publication.OriginalURL)
 	}
 	eventType := ev.EventType
-	if eventType == "release.added" || eventType == "release.updated" || eventType == "release.removed" {
-		updates := chapterUpdates(ev)
-		observed := eventObservedAt(ev)
-		for i := range updates {
-			updates[i].ObservedAt = observed
+	updates := chapterUpdates(ev)
+	if len(updates) == 0 {
+		result.Status = "noop"
+		result.Detail = "event carries no chapter identity"
+		if ev.CurrentCount != nil {
+			result.Status = "count_only"
 		}
-		if len(updates) > 0 {
-			if err := e.lib.UpsertRemoteChapters(ctx, provider, sourceID, updates); err != nil {
-				return result, err
-			}
-		}
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
+	}
+	observed := eventObservedAt(ev)
+	for i := range updates {
+		updates[i].ObservedAt = observed
+	}
+	applied, err := e.lib.UpsertRemoteChapters(ctx, provider, sourceID, updates)
+	if err != nil {
+		return result, err
+	}
+	if applied == 0 {
+		result.Status = "stale"
+		result.Detail = "an older observation did not advance the remote inventory"
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
 	}
 	if eventType != "release.added" && eventType != "release.updated" && eventType != "release.removed" {
 		result.Status = "ignored"

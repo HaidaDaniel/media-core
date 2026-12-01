@@ -126,20 +126,23 @@ func (s *Store) GetAcquisitionPolicy(ctx context.Context, provider, sourceID str
 }
 
 // UpsertRemoteChapters applies one event's observed chapter set
-// idempotently. Removed chapters keep a tombstone; an addition clears it.
-func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID string, updates []RemoteChapterUpdate) error {
+// idempotently. Removed chapters keep a tombstone; an addition clears it. It
+// returns the number of rows actually advanced by the event, so an older
+// out-of-order observation is not reconciled into a duplicate job.
+func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID string, updates []RemoteChapterUpdate) (int, error) {
 	if !validSourceID(provider) || !validSourceID(sourceID) {
-		return fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
+		return 0, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
 	}
 	now := nowUTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
+	applied := 0
 	for _, u := range updates {
 		if u.Number < 1 {
-			return fmt.Errorf("%w: chapter numbers must be positive", ErrInvalidInput)
+			return 0, fmt.Errorf("%w: chapter numbers must be positive", ErrInvalidInput)
 		}
 		removed := ""
 		if u.Removed {
@@ -153,7 +156,7 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 		if observed == "" {
 			observed = now
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO acquisition_remote_chapters
+		res, err := tx.ExecContext(ctx, `INSERT INTO acquisition_remote_chapters
 			(provider, source_id, number, release_id, title, url, dirty, removed_at, observed_at, updated_at)
 			VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), ?, ?)
 			ON CONFLICT (provider, source_id, number) DO UPDATE SET
@@ -165,11 +168,20 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 				observed_at = excluded.observed_at,
 				updated_at = excluded.updated_at
 			WHERE excluded.observed_at >= acquisition_remote_chapters.observed_at`,
-			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, observed, now); err != nil {
-			return fmt.Errorf("library: upsert remote chapter: %w", err)
+			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, observed, now)
+		if err != nil {
+			return 0, fmt.Errorf("library: upsert remote chapter: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return 0, err
+		} else {
+			applied += int(n)
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return applied, nil
 }
 
 // ListRemoteChapters lists observed chapters in number order.
