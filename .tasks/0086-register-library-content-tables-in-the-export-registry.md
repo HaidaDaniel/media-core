@@ -1,7 +1,7 @@
 # Task 0086 - Register library content tables in the export registry
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-unified-20261201
 Mode: mvp
 Lane: reliability
 Scope: export,storage,tests,docs
