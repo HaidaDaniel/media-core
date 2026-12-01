@@ -1,7 +1,7 @@
 # Task 0084 - Build immutable source revision store and library root
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-unified-20261201
 Mode: mvp
 Lane: implementation
 Scope: storage,content,config,tests,docs
