@@ -1,6 +1,6 @@
 # Task 0087 - Implement typed Narou acquisition engine and bounded result transport
 
-State: doing
+State: done
 Owner: opencode-unified-20261201
 Mode: mvp
 Lane: implementation
