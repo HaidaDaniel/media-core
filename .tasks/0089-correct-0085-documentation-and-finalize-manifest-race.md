@@ -1,6 +1,6 @@
 # Task 0089 - Correct 0085 documentation and finalize manifest race
 
-State: doing
+State: done
 Owner: opencode-unified-20261201
 Mode: mvp
 Lane: implementation
