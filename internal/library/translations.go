@@ -476,9 +476,8 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 		}
 	}
 	now := nowUTC()
-	// Write the derived manifest before the authoritative transaction so a
-	// filesystem failure (including a symlinked version directory) leaves the
-	// version in draft, not half-approved.
+	// A filesystem failure (including a symlinked version directory) must
+	// leave the version in draft before any transaction starts.
 	dir, err := s.layout.ensureTranslationDir(v.EditionID, v.ID)
 	if err != nil {
 		return TranslationVersion{}, err
@@ -487,38 +486,28 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 	approved.Status = "approved"
 	approved.UpdatedAt = now
 	approved.FinalizedAt = now
-	if err := s.writeTranslationManifest(dir, approved); err != nil {
-		return TranslationVersion{}, err
-	}
-	restoreManifest := func() {
-		_ = s.writeTranslationManifest(dir, v)
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE translation_versions SET status = 'approved', finalized_at = ?, updated_at = ?
 		WHERE id = ? AND status = 'draft'`, now, now, v.ID)
 	if err != nil {
-		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
-		restoreManifest()
 		return TranslationVersion{}, err
 	}
 	if affected == 0 {
-		// A concurrent finalize won; an approved version is idempotent.
+		// A concurrent finalize won. Only the winner owns the manifest; this
+		// path is an idempotent read and never rewrites it.
 		var status string
 		if err := tx.QueryRowContext(ctx, `SELECT status FROM translation_versions WHERE id = ?`, v.ID).Scan(&status); err != nil {
-			restoreManifest()
 			return TranslationVersion{}, err
 		}
 		if status != "approved" && status != "published" {
-			restoreManifest()
 			return TranslationVersion{}, fmt.Errorf("%w: version is %s", ErrTranslationConflict, status)
 		}
 		if err := tx.Commit(); err != nil {
@@ -528,11 +517,15 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE translation_chapters SET status = 'approved', updated_at = ?
 		WHERE version_id = ? AND status = 'draft'`, now, v.ID); err != nil {
-		restoreManifest()
+		return TranslationVersion{}, err
+	}
+	if err := s.writeTranslationManifest(dir, approved); err != nil {
 		return TranslationVersion{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		restoreManifest()
+		// Only this winner wrote the approved manifest, so restoring draft is
+		// safe and cannot revert another finalizer's approval.
+		_ = s.writeTranslationManifest(dir, v)
 		return TranslationVersion{}, err
 	}
 	return s.translationVersionByID(ctx, v.ID)

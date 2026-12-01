@@ -172,7 +172,7 @@ writes a file or row directly.
 | Read source chapter | Verified `inventory.json` and blob; the response carries `X-Content-SHA256`. Missing or corrupt files fail closed as needs-reconcile. |
 | Create translation version | `translation_versions` row (draft) and `translations/<edition-id>/<version-id>/` with `translation.json`. A repeated identical create returns the same version. |
 | PUT translated chapter | Translated bytes in the shared content-addressed blob store; `translation_chapters` row with the bound `source_sha256`. The write is rejected once the source's current revision moved past the version's bound revision or the supplied hash differs. |
-| Finalize translation | One transaction flips the version and its chapters to approved; an incomplete version is `not_ready`, an already-approved finalize is idempotent. |
+| Finalize translation | One transaction flips the version and its chapters to approved; an incomplete version is `not_ready`, an already-approved finalize is idempotent. Only the finalizer that wins the draft-to-approved compare-and-swap writes `translation.json`; a losing or failed finalizer never rewrites an approved manifest, and a failed winner restores draft. |
 | Download job create/result | `download_jobs` stores only `{provider, source_id, missing_chapters}` plus the validated result manifest (numbers, canonical filenames and hashes). Chapter text is hashed and discarded, never stored in SQLite. |
 
 API credentials live in `api_keys` (hashed token, scopes, revocation) and each

@@ -106,6 +106,6 @@ Expose the machine-facing Library API v1 on top of task 0084: scoped bearer auth
 
 ## Notes
 
-- Milestone: M1. Builds on task 0084; release-watcher translation into download jobs is a later M3 task.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Milestone: M1. Builds on task 0084; Release Watcher acquisition integration was subsequently implemented by tasks 0087/0088.
+- Completed M1 Library API contract. The historical registration note said the tests/commands were not yet runnable; final implementation, regression tests, independent review and APK gate passed at candidate commits `a1cc511`, `a70481d` (schema later advanced by 0016+ migrations).
 - No built-in reader or remote translation job queue is added.

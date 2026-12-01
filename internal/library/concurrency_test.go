@@ -2,7 +2,10 @@ package library
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -62,7 +65,7 @@ func TestConcurrentDifferentPublishesHaveOneWinner(t *testing.T) {
 }
 
 func TestConcurrentFinalizeIsIdempotent(t *testing.T) {
-	st, _, _ := newTestStore(t)
+	st, _, root := newTestStore(t)
 	ctx := context.Background()
 	if _, err := st.BindSource(ctx, "narou", "nfin", "e1", "ja", "t"); err != nil {
 		t.Fatalf("bind: %v", err)
@@ -115,6 +118,19 @@ func TestConcurrentFinalizeIsIdempotent(t *testing.T) {
 	}
 	if final.Status != "approved" {
 		t.Fatalf("status = %q, want approved", final.Status)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "translations", "e1", version.ID, "translation.json"))
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var manifest struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if manifest.Status != "approved" {
+		t.Fatalf("manifest status = %q, want approved", manifest.Status)
 	}
 }
 
