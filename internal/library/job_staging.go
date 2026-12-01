@@ -64,6 +64,22 @@ func (s *Store) StageJobChapter(ctx context.Context, jobID string, number int, d
 	if !allowed {
 		return "", fmt.Errorf("%w: chapter %d was not requested", ErrDownloadJobConflict, number)
 	}
+	dir, err := s.jobStageDir(jobID)
+	if err != nil {
+		return "", err
+	}
+	basePath := filepath.Join(dir, "base-revision")
+	if _, statErr := os.Lstat(basePath); errors.Is(statErr, os.ErrNotExist) {
+		src, srcErr := s.Source(ctx, job.Provider, job.SourceID)
+		if srcErr != nil {
+			return "", srcErr
+		}
+		if err := writeFileAtomic(basePath, []byte(src.CurrentRevision+"\n")); err != nil {
+			return "", err
+		}
+	} else if statErr != nil {
+		return "", statErr
+	}
 	path, err := s.jobChapterPath(jobID, number)
 	if err != nil {
 		return "", err
@@ -96,6 +112,31 @@ func (s *Store) ReadStagedJobChapter(jobID string, number int) ([]byte, string, 
 		return nil, "", err
 	}
 	return data, SHA256(data), nil
+}
+
+// StagedJobBase returns the source revision captured before the first
+// uploaded chapter, so completion can compare-and-swap against it.
+func (s *Store) StagedJobBase(ctx context.Context, jobID string) (string, error) {
+	dir, err := s.jobStageDir(jobID)
+	if err != nil {
+		return "", err
+	}
+	raw, err := s.secureReadFile(filepath.Join(dir, "base-revision"))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			job, jobErr := s.GetDownloadJob(ctx, jobID)
+			if jobErr != nil {
+				return "", jobErr
+			}
+			src, srcErr := s.Source(ctx, job.Provider, job.SourceID)
+			if srcErr != nil {
+				return "", srcErr
+			}
+			return src.CurrentRevision, nil
+		}
+		return "", err
+	}
+	return string(raw[:len(raw)-1]), nil
 }
 
 // ClearJobStaging removes one job's uploaded chapter files. Publication has

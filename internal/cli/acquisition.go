@@ -286,6 +286,8 @@ func acqTyped(err error) *app.AppError {
 		return app.NewAppError(app.ErrConflict, "an acquisition is already running for this source")
 	case errors.Is(err, library.ErrJobExhausted):
 		return app.NewAppError(app.ErrConflict, "the acquisition attempt bound is exhausted")
+	case errors.Is(err, library.ErrRunStale):
+		return app.NewAppError(app.ErrConflict, "the acquisition run is stale")
 	case errors.Is(err, library.ErrUnsafePath):
 		return app.NewAppError(app.ErrUnsafePath, "the request names an unsafe path or identity")
 	case errors.Is(err, library.ErrRevisionConflict):

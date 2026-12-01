@@ -72,6 +72,14 @@ func ValidateCompletion(manifest CompletionManifest, expectedHash, provider, sou
 	if manifest.OutputDir != absOut {
 		return nil, &CompletionError{Reason: "output_dir does not match the acquisition staging directory"}
 	}
+	outInfo, err := os.Lstat(absOut)
+	if err != nil || outInfo.Mode()&os.ModeSymlink != 0 || !outInfo.IsDir() {
+		return nil, &CompletionError{Reason: "output_dir is not a real directory"}
+	}
+	resolvedOut, err := filepath.EvalSymlinks(absOut)
+	if err != nil || resolvedOut != absOut {
+		return nil, &CompletionError{Reason: "output_dir follows a symlink"}
+	}
 	want := map[int]bool{}
 	for _, n := range expectedNumbers {
 		if n < 1 {
@@ -102,6 +110,13 @@ func ValidateCompletion(manifest CompletionManifest, expectedHash, provider, sou
 		rel, err := filepath.Rel(absOut, path)
 		if err != nil || rel == ".." || len(rel) > 0 && rel[0] == '.' {
 			return nil, &CompletionError{Reason: "chapter path escapes the output directory"}
+		}
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return nil, &CompletionError{Reason: fmt.Sprintf("chapter %d is missing", number)}
+		}
+		if filepath.Dir(resolved) != resolvedOut {
+			return nil, &CompletionError{Reason: fmt.Sprintf("chapter %d escapes the output directory", number)}
 		}
 		info, err := os.Lstat(path)
 		if err != nil {

@@ -408,3 +408,119 @@ func TestPartialDownloadFailureDoesNotPublish(t *testing.T) {
 		t.Fatalf("job after failure = %+v %v", updated, err)
 	}
 }
+
+func TestInitialAcquisitionCASRejectsConcurrentRevision(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "ncas0")
+	job, err := lib.CreateAcquisitionJob(context.Background(), library.DownloadJobInput{
+		Provider: "narou", SourceID: "ncas0", MissingChapters: []int{1}, RequestedBy: "test", Trigger: "event",
+	})
+	if err != nil {
+		t.Fatalf("job: %v", err)
+	}
+	dl.before = func() {
+		_, _ = lib.PublishRevision(context.Background(), library.PublishRequest{
+			Provider: "narou", SourceID: "ncas0", Language: "ja", Title: "作品",
+			Chapters: []library.InputChapter{{Number: 1, Text: []byte("concurrent\n")}},
+		})
+	}
+	if _, err := engine.RunJob(context.Background(), job.ID); !errors.Is(err, library.ErrRevisionConflict) {
+		t.Fatalf("run error = %v, want revision conflict", err)
+	}
+	src, _ := lib.Source(context.Background(), "narou", "ncas0")
+	data, _, err := lib.ReadChapter(context.Background(), "narou", "ncas0", src.CurrentRevision, 1)
+	if err != nil || string(data) != "concurrent\n" {
+		t.Fatalf("concurrent revision overwritten: %q %v", data, err)
+	}
+}
+
+func TestStagedCompletionCASRejectsSourceAdvance(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, nil)
+	seedSource(t, lib, "nstagecas")
+	publishChapters(t, lib, "nstagecas", map[int]string{1: "one\n"})
+	job, err := lib.CreateAcquisitionJob(context.Background(), library.DownloadJobInput{
+		Provider: "narou", SourceID: "nstagecas", MissingChapters: []int{2}, RequestedBy: "test", Trigger: "event",
+	})
+	if err != nil {
+		t.Fatalf("job: %v", err)
+	}
+	text := []byte("stale client\n")
+	hash, err := engine.UploadChapter(context.Background(), job.ID, 2, text, "")
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	// Advance the source after staging but before completion.
+	publishChapters(t, lib, "nstagecas", map[int]string{1: "one\n", 2: "newer server\n"})
+	manifest := CompletionManifest{
+		Version: 1, RequestSHA256: job.RequestSHA256, Status: "complete",
+		Source: SourceRef{Provider: "narou", ID: "nstagecas"}, ExpectedChapters: []int{2},
+		Chapters: []ManifestChapter{{Number: 2, Filename: "0002.txt", SHA256: hash}},
+	}
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, manifest); !errors.Is(err, library.ErrRevisionConflict) {
+		t.Fatalf("complete error = %v, want revision conflict", err)
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nstagecas")
+	data, _, err := lib.ReadChapter(context.Background(), "narou", "nstagecas", src.CurrentRevision, 2)
+	if err != nil || string(data) != "newer server\n" {
+		t.Fatalf("concurrent staged revision overwritten: %q %v", data, err)
+	}
+}
+
+func TestCompletedStagedJobRejectsDifferentManifest(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, nil)
+	seedSource(t, lib, "nstageidem")
+	job, err := lib.CreateAcquisitionJob(context.Background(), library.DownloadJobInput{
+		Provider: "narou", SourceID: "nstageidem", MissingChapters: []int{1}, RequestedBy: "test", Trigger: "event",
+	})
+	if err != nil {
+		t.Fatalf("job: %v", err)
+	}
+	hash, err := engine.UploadChapter(context.Background(), job.ID, 1, []byte("one\n"), "")
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	manifest := CompletionManifest{
+		Version: 1, RequestSHA256: job.RequestSHA256, Status: "complete",
+		Source: SourceRef{Provider: "narou", ID: "nstageidem"}, ExpectedChapters: []int{1},
+		Chapters: []ManifestChapter{{Number: 1, Filename: "0001.txt", SHA256: hash}},
+	}
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, manifest); err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	manifest.Version = 999
+	if _, err := engine.CompleteStagedJob(context.Background(), job.ID, manifest); !errors.Is(err, library.ErrDownloadJobConflict) {
+		t.Fatalf("different completed manifest error = %v, want conflict", err)
+	}
+}
+
+func TestCompletionRejectsSymlinkedOutputDir(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(root, "outside")
+	if err := os.MkdirAll(outside, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	text := []byte("one\n")
+	sum := sha256.Sum256(text)
+	if err := os.WriteFile(filepath.Join(outside, "0001.txt"), text, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	stage := filepath.Join(root, "stage")
+	if err := os.MkdirAll(stage, 0o700); err != nil {
+		t.Fatalf("mkdir stage: %v", err)
+	}
+	link := filepath.Join(stage, "out")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	hash := hex.EncodeToString(sum[:])
+	manifest := CompletionManifest{
+		Version: 1, RequestSHA256: "abc", Status: "complete",
+		Source: SourceRef{Provider: "narou", ID: "nsym"}, OutputDir: link,
+		ExpectedChapters: []int{1},
+		Chapters:         []ManifestChapter{{Number: 1, Filename: "0001.txt", SHA256: hash}},
+	}
+	if _, err := ValidateCompletion(manifest, "abc", "narou", "nsym", link, []int{1}); err == nil {
+		t.Fatal("symlinked output_dir was accepted")
+	}
+}

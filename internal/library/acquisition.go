@@ -274,10 +274,18 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = ?, finished_at = ?, error = NULLIF(?, ''),
+	res, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = ?, finished_at = ?, error = NULLIF(?, ''),
 		manifest_json = NULLIF(?, ''), diagnostics_json = NULLIF(?, ''), published_revision = NULLIF(?, '')
-		WHERE id = ?`, status, now, errText, manifestJSON, diagnosticsJSON, publishedRevision, run.ID); err != nil {
+		WHERE id = ? AND status = 'running'`, status, now, errText, manifestJSON, diagnosticsJSON, publishedRevision, run.ID)
+	if err != nil {
 		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return ErrRunStale
 	}
 	switch status {
 	case "completed":
@@ -288,10 +296,16 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'completed', result_sha256 = COALESCE(NULLIF(?, ''), result_sha256),
+		jobRes, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'completed', result_sha256 = COALESCE(NULLIF(?, ''), result_sha256),
 			result_json = ?, published_revision = NULLIF(?, ''), lease_until = NULL, last_error = NULL, updated_at = ?, completed_at = ?
-			WHERE id = ?`, resultHash, raw, publishedRevision, now, now, run.JobID); err != nil {
+			WHERE id = ? AND status = 'queued'`, resultHash, raw, publishedRevision, now, now, run.JobID)
+		if err != nil {
 			return err
+		}
+		if n, err := jobRes.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrRunStale
 		}
 	case "failed", "interrupted":
 		var attempts, maxAttempts int
@@ -300,12 +314,12 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		}
 		if attempts >= maxAttempts {
 			if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', lease_until = NULL, last_error = ?, updated_at = ?
-				WHERE id = ?`, errText, now, run.JobID); err != nil {
+				WHERE id = ? AND status = 'queued'`, errText, now, run.JobID); err != nil {
 				return err
 			}
 		} else {
 			if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', lease_until = NULL, last_error = ?, updated_at = ?
-				WHERE id = ?`, errText, now, run.JobID); err != nil {
+				WHERE id = ? AND status = 'queued'`, errText, now, run.JobID); err != nil {
 				return err
 			}
 		}
@@ -504,7 +518,7 @@ func (s *Store) PublishAcquisitionRevision(ctx context.Context, provider, source
 	if err != nil {
 		return PublishResult{}, err
 	}
-	if expected != "" && expected != current {
+	if expected != current {
 		return PublishResult{}, fmt.Errorf("%w: source moved from %q to %q", ErrRevisionConflict, expected, current)
 	}
 	byNumber := map[int]InputChapter{}
@@ -541,7 +555,7 @@ func (s *Store) PublishAcquisitionRevision(ctx context.Context, provider, source
 	if prov.Downloader == "" {
 		prov.Downloader = "narou-text-downloader"
 	}
-	base := current
+	base := expected
 	return s.PublishRevision(ctx, PublishRequest{
 		Provider: provider, SourceID: sourceID, Language: src.Language, Title: src.Title,
 		Chapters: chapters, ExpectedRevision: &base, Provenance: prov,

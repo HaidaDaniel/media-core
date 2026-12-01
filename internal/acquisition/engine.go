@@ -195,6 +195,9 @@ func (e *Engine) CompleteStagedJob(ctx context.Context, jobID string, manifest C
 		return RunResult{}, err
 	}
 	if job.Status == "completed" {
+		if !completedManifestMatches(job, manifest) {
+			return RunResult{}, fmt.Errorf("%w: job already completed with a different manifest", library.ErrDownloadJobConflict)
+		}
 		return RunResult{Job: job, Revision: job.PublishedRevision}, nil
 	}
 	if job.Status != "queued" {
@@ -205,7 +208,14 @@ func (e *Engine) CompleteStagedJob(ctx context.Context, jobID string, manifest C
 		return RunResult{}, err
 	}
 	expected := expectedNumbers(job)
+	if len(expected) == 0 {
+		return RunResult{}, fmt.Errorf("%w: staged completion requires at least one chapter", library.ErrNotReady)
+	}
 	downloaded, err := validateStagedManifest(e.lib, job, manifest, expected)
+	if err != nil {
+		return RunResult{}, err
+	}
+	base, err := e.lib.StagedJobBase(ctx, job.ID)
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -213,7 +223,49 @@ func (e *Engine) CompleteStagedJob(ctx context.Context, jobID string, manifest C
 	if err != nil {
 		return RunResult{}, err
 	}
-	return e.publish(ctx, job, run, src, downloaded, src.CurrentRevision, nil, nil)
+	return e.publish(ctx, job, run, src, downloaded, base, nil, nil)
+}
+
+func completedManifestMatches(job library.DownloadJob, manifest CompletionManifest) bool {
+	if manifest.Version != 1 || manifest.Status != "complete" {
+		return false
+	}
+	if manifest.RequestSHA256 != "" && manifest.RequestSHA256 != job.RequestSHA256 {
+		return false
+	}
+	if manifest.Source.Provider != job.Provider || manifest.Source.ID != job.SourceID {
+		return false
+	}
+	if job.Result == nil {
+		return false
+	}
+	expected := expectedNumbers(job)
+	if len(manifest.ExpectedChapters) != len(expected) {
+		return false
+	}
+	wantExpected := map[int]bool{}
+	for _, n := range expected {
+		wantExpected[n] = true
+	}
+	for _, n := range manifest.ExpectedChapters {
+		if !wantExpected[n] {
+			return false
+		}
+	}
+	if len(manifest.Chapters) != len(job.Result.Chapters) {
+		return false
+	}
+	byNumber := map[int]ManifestChapter{}
+	for _, c := range manifest.Chapters {
+		byNumber[c.Number] = c
+	}
+	for _, c := range job.Result.Chapters {
+		got, ok := byNumber[c.Number]
+		if !ok || got.Filename != c.Filename || got.SHA256 != c.SourceSHA256 {
+			return false
+		}
+	}
+	return true
 }
 
 func validateStagedManifest(lib *library.Store, job library.DownloadJob, manifest CompletionManifest, expected []int) ([]DownloadedChapter, error) {

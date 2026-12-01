@@ -150,14 +150,16 @@ func runServe(args []string, out io.Writer) error {
 	}
 	defer db.Close()
 	appOptions := []app.Option{app.WithArtworkServing(cfg.Artwork), app.WithLibraryRoot(cfg.LibraryRoot)}
-	if cfg.LibraryRoot != "" && cfg.NarouDownloaderScript != "" {
+	if cfg.LibraryRoot != "" {
 		libStore, err := library.New(db.DB(), cfg.LibraryRoot)
 		if err != nil {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}
-		engine := acquisition.New(libStore, acquisition.Config{
-			Downloader: acquisition.NewNarouDownloader(cfg.NarouNodeBin, cfg.NarouDownloaderScript, 0),
-		})
+		var downloader acquisition.Downloader
+		if cfg.NarouDownloaderScript != "" {
+			downloader = acquisition.NewNarouDownloader(cfg.NarouNodeBin, cfg.NarouDownloaderScript, 0)
+		}
+		engine := acquisition.New(libStore, acquisition.Config{Downloader: downloader})
 		if _, err := engine.Recover(context.Background()); err != nil {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}

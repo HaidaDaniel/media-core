@@ -31,4 +31,6 @@ var (
 	ErrJobBusy = errors.New("library: acquisition already running")
 	// ErrJobExhausted reports a job whose retry bound is spent.
 	ErrJobExhausted = errors.New("library: acquisition attempts exhausted")
+	// ErrRunStale reports a completion for a run that is no longer running.
+	ErrRunStale = errors.New("library: acquisition run is stale")
 )

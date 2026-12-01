@@ -3,10 +3,10 @@ package acquisition
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // canonicalJSON renders the request hash input the downloader protocol
@@ -16,8 +16,7 @@ func canonicalJSON(value any) (string, error) {
 	case nil:
 		return "null", nil
 	case string:
-		raw, err := json.Marshal(v)
-		return string(raw), err
+		return jsonString(v), nil
 	case bool:
 		if v {
 			return "true", nil
@@ -36,11 +35,7 @@ func canonicalJSON(value any) (string, error) {
 	case []string:
 		items := make([]string, len(v))
 		for i, s := range v {
-			raw, err := json.Marshal(s)
-			if err != nil {
-				return "", err
-			}
-			items[i] = string(raw)
+			items[i] = jsonString(s)
 		}
 		return "[" + join(items) + "]", nil
 	case []any:
@@ -65,11 +60,7 @@ func canonicalJSON(value any) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			key, err := json.Marshal(k)
-			if err != nil {
-				return "", err
-			}
-			parts = append(parts, string(key)+":"+raw)
+			parts = append(parts, jsonString(k)+":"+raw)
 		}
 		return "{" + join(parts) + "}", nil
 	default:
@@ -104,4 +95,40 @@ func requestHash(object map[string]any) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// jsonString mirrors JSON.stringify for strings: quote, backslash and control
+// escapes only, with no HTML escaping and no U+2028/U+2029 rewrite. The
+// maintained downloader uses the JavaScript rule, so encoding/json would
+// produce a different request hash for titles containing &, <, > or those
+// separators.
+func jsonString(value string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range value {
+		switch r {
+		case '"':
+			b.WriteString("\\\"")
+		case '\\':
+			b.WriteString("\\\\")
+		case '\b':
+			b.WriteString("\\b")
+		case '\f':
+			b.WriteString("\\f")
+		case '\n':
+			b.WriteString("\\n")
+		case '\r':
+			b.WriteString("\\r")
+		case '\t':
+			b.WriteString("\\t")
+		default:
+			if r < 0x20 {
+				b.WriteString(fmt.Sprintf("\\u%04x", r))
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }

@@ -586,6 +586,8 @@ func mapAcquisitionError(err error) error {
 		return NewAppError(ErrConflict, "an acquisition is already running for this source")
 	case errors.Is(err, library.ErrJobExhausted):
 		return NewAppError(ErrConflict, "the acquisition attempt bound is exhausted")
+	case errors.Is(err, library.ErrRunStale):
+		return NewAppError(ErrConflict, "the acquisition run is stale")
 	default:
 		return mapLibraryError(err)
 	}

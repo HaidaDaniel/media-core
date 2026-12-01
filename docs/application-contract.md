@@ -77,7 +77,7 @@ HTTPS public origin; plaintext LAN mode rejects it.
 | GET | `/library/editions/{editionId}/translation-progress` | Aggregate `{total, translated, missing, stale, approved}`. |
 | POST | `/library/download-jobs` | Create `{provider, source_id, missing_chapters[]}`; idempotent per canonical request. |
 | GET | `/library/download-jobs/{jobId}` | Job status and validated result. |
-| POST | `/library/download-jobs/{jobId}/result` | Submit a validated completion/failure manifest; duplicate identical results replay. Legacy inline chapter bodies remain bounded at 32 MiB. |
+| POST | `/library/download-jobs/{jobId}/result` | Submit a validated completion/failure manifest; duplicate identical results replay. Legacy inline chapter bodies keep the 1 MiB request bound; use the bounded upload path for larger chapters. |
 | PUT | `/library/download-jobs/{jobId}/chapters/{number}` | Upload one chapter body (raw text, `X-Content-SHA256`) to bounded staging; repeated identical bytes are idempotent. |
 | POST | `/library/download-jobs/{jobId}/complete` | Submit the bounded completion manifest for previously uploaded chapters; validates and publishes through the acquisition engine. |
 | POST | `/library/download-jobs/{jobId}/run` | Execute one queued job through the configured fixed local adapter. |
