@@ -1,7 +1,7 @@
 # Task 0085 - Expose authenticated Library API and translation versions
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-unified-20261201
 Mode: mvp
 Lane: implementation
 Scope: api,security,content,translations,tests,docs

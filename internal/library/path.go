@@ -74,7 +74,7 @@ func (l rootLayout) ensureLayout() error {
 			return fmt.Errorf("library: stat %q: %w", dir, err)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("library: %q must not be a symlink", dir)
+			return fmt.Errorf("%w: %q must not be a symlink", ErrUnsafePath, dir)
 		}
 		if !info.IsDir() {
 			return fmt.Errorf("library: %q is not a directory", dir)
@@ -102,7 +102,7 @@ func sameFilesystem(a, b string) error {
 // sourceDir returns the canonical source directory after validating identity.
 func (l rootLayout) sourceDir(provider, sourceID string) (string, error) {
 	if !validSourceID(provider) || !validSourceID(sourceID) {
-		return "", fmt.Errorf("library: unsafe source identity %q/%q", provider, sourceID)
+		return "", fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
 	}
 	return filepath.Join(l.sources, provider, sourceID), nil
 }
@@ -110,7 +110,7 @@ func (l rootLayout) sourceDir(provider, sourceID string) (string, error) {
 // blobPath returns the content-addressed blob path for a validated hash.
 func (l rootLayout) blobPath(digest string) (string, error) {
 	if !validSHA(digest) {
-		return "", fmt.Errorf("library: invalid blob hash %q", digest)
+		return "", fmt.Errorf("%w: invalid blob hash %q", ErrUnsafePath, digest)
 	}
 	return filepath.Join(l.blobs, digest[:2], digest), nil
 }
@@ -123,11 +123,11 @@ func (l rootLayout) secureMkdirAll(target string) error {
 		return err
 	}
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("library: %q escapes the library root", target)
+		return fmt.Errorf("%w: %q escapes the library root", ErrUnsafePath, target)
 	}
 	cur := l.root
 	if info, err := os.Lstat(cur); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("library: %q must not be a symlink", cur)
+		return fmt.Errorf("%w: %q must not be a symlink", ErrUnsafePath, cur)
 	}
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
 		if part == "" || part == "." {
@@ -138,7 +138,7 @@ func (l rootLayout) secureMkdirAll(target string) error {
 		switch {
 		case err == nil:
 			if info.Mode()&os.ModeSymlink != 0 {
-				return fmt.Errorf("library: %q must not be a symlink", cur)
+				return fmt.Errorf("%w: %q must not be a symlink", ErrUnsafePath, cur)
 			}
 			if !info.IsDir() {
 				return fmt.Errorf("library: %q is not a directory", cur)
@@ -148,7 +148,7 @@ func (l rootLayout) secureMkdirAll(target string) error {
 				return fmt.Errorf("library: create %q: %w", cur, err)
 			}
 			if info, err := os.Lstat(cur); err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-				return fmt.Errorf("library: %q changed while creating", cur)
+				return fmt.Errorf("%w: %q changed while creating", ErrUnsafePath, cur)
 			}
 		default:
 			return fmt.Errorf("library: stat %q: %w", cur, err)
@@ -179,4 +179,37 @@ func (l rootLayout) ensureBlobDir(digest string) (string, error) {
 		return "", err
 	}
 	return path, nil
+}
+
+// secureReadFile reads a regular file strictly below the library root without
+// following any symlink component. A path outside the root, a symlink at any
+// level, or a non-regular target is reported as ErrUnsafePath.
+func (s *Store) secureReadFile(path string) ([]byte, error) {
+	rel, err := filepath.Rel(s.layout.root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("%w: %q is outside the library root", ErrUnsafePath, path)
+	}
+	cur := s.layout.root
+	parts := strings.Split(rel, string(filepath.Separator))
+	for i, part := range parts {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%w: %q is a symlink", ErrUnsafePath, cur)
+		}
+		if i == len(parts)-1 {
+			if !info.Mode().IsRegular() {
+				return nil, fmt.Errorf("%w: %q is not a regular file", ErrUnsafePath, cur)
+			}
+		} else if !info.IsDir() {
+			return nil, fmt.Errorf("%w: %q is not a directory", ErrUnsafePath, cur)
+		}
+	}
+	return os.ReadFile(path)
 }

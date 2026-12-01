@@ -28,8 +28,8 @@ func TestMigrationLoadOrdersAndValidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(migs) != 15 {
-		t.Fatalf("embedded migrations = %d, want 15 (0001 baseline, 0002 works/titles, 0003 editions, 0004 identity, 0005 consumption, 0006 progress, 0007 intention/tags, 0008 notes, 0009 ratings, 0010 references, 0011 relations, 0012 imports, 0013 release bindings, 0014 artwork, 0015 library)", len(migs))
+	if len(migs) != 16 {
+		t.Fatalf("embedded migrations = %d, want 16 (0001 baseline, 0002 works/titles, 0003 editions, 0004 identity, 0005 consumption, 0006 progress, 0007 intention/tags, 0008 notes, 0009 ratings, 0010 references, 0011 relations, 0012 imports, 0013 release bindings, 0014 artwork, 0015 library, 0016 library api)", len(migs))
 	}
 	if migs[0].Version != 1 || migs[0].Name != "0001_schema.sql" {
 		t.Fatalf("migration 1 = %+v, want version 1 named 0001_schema.sql", migs[0])
@@ -76,6 +76,9 @@ func TestMigrationLoadOrdersAndValidates(t *testing.T) {
 	if migs[14].Version != 15 || migs[14].Name != "0015_library.sql" {
 		t.Fatalf("migration 15 = %+v, want version 15 named 0015_library.sql", migs[14])
 	}
+	if migs[15].Version != 16 || migs[15].Name != "0016_library_api.sql" {
+		t.Fatalf("migration 16 = %+v, want version 16 named 0016_library_api.sql", migs[15])
+	}
 	for _, m := range migs {
 		if strings.TrimSpace(m.SQL) == "" {
 			t.Fatalf("migration %s SQL is empty", m.Name)
@@ -114,8 +117,8 @@ func TestMigrationRunAppliesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunMigrations: %v", err)
 	}
-	if version != 15 {
-		t.Fatalf("schema version = %d, want 15", version)
+	if version != 16 {
+		t.Fatalf("schema version = %d, want 16", version)
 	}
 	for _, want := range []struct {
 		version int
@@ -136,6 +139,7 @@ func TestMigrationRunAppliesOnce(t *testing.T) {
 		{13, "0013_release_bindings.sql"},
 		{14, "0014_artwork.sql"},
 		{15, "0015_library.sql"},
+		{16, "0016_library_api.sql"},
 	} {
 		var name, appliedAt string
 		if err := db.QueryRow(`SELECT name, applied_at FROM schema_migrations WHERE version = ?`, want.version).Scan(&name, &appliedAt); err != nil {
@@ -161,15 +165,15 @@ func TestMigrationRunRepeatIsNoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second RunMigrations: %v", err)
 	}
-	if version != 15 {
-		t.Fatalf("schema version = %d, want 15", version)
+	if version != 16 {
+		t.Fatalf("schema version = %d, want 16", version)
 	}
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatalf("read ledger: %v", err)
 	}
-	if count != 15 {
-		t.Fatalf("ledger rows = %d, want 15", count)
+	if count != 16 {
+		t.Fatalf("ledger rows = %d, want 16", count)
 	}
 }
 
@@ -182,8 +186,8 @@ func TestMigrationRunRollsBackInvalid(t *testing.T) {
 		t.Fatalf("baseline RunMigrations: %v", err)
 	}
 	bad := migration{
-		Version: 15,
-		Name:    "0015_bad.sql",
+		Version: 17,
+		Name:    "0017_bad.sql",
 		SQL:     "CREATE TABLE rollback_probe (x INTEGER); INSERT INTO rollback_probe VALUES (1); SELECT * FROM no_such_table;",
 	}
 	if err := applyMigration(db, bad); err == nil {
@@ -200,8 +204,8 @@ func TestMigrationRunRollsBackInvalid(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatalf("read ledger: %v", err)
 	}
-	if count != 15 {
-		t.Fatalf("ledger rows = %d, want 15 (failed migration must not be recorded)", count)
+	if count != 16 {
+		t.Fatalf("ledger rows = %d, want 16 (failed migration must not be recorded)", count)
 	}
 }
 

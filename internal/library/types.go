@@ -64,13 +64,19 @@ type InputChapter struct {
 }
 
 // PublishRequest asks the store to publish an immutable source revision.
+// ExpectedRevision optionally pins the compare-and-swap base: when set, the
+// source's current revision must still equal it or the publication fails with
+// ErrRevisionConflict. When nil the revision observed at the start of the
+// call is used, so two concurrent different publications still yield exactly
+// one winner.
 type PublishRequest struct {
-	Provider   string
-	SourceID   string
-	Language   string
-	Title      string
-	Chapters   []InputChapter
-	Provenance Provenance
+	Provider         string
+	SourceID         string
+	Language         string
+	Title            string
+	Chapters         []InputChapter
+	Provenance       Provenance
+	ExpectedRevision *string
 }
 
 // PublishResult reports the outcome of a revision publication.

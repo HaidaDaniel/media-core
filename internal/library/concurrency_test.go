@@ -1,0 +1,147 @@
+package library
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+)
+
+func TestConcurrentDifferentPublishesHaveOneWinner(t *testing.T) {
+	st, _, _ := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "ncas", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	empty := ""
+	start := make(chan struct{})
+	type outcome struct {
+		err error
+	}
+	results := make(chan outcome, 2)
+	var wg sync.WaitGroup
+	texts := []string{"first\n", "second\n"}
+	for _, text := range texts {
+		text := text
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := st.PublishRevision(ctx, PublishRequest{
+				Provider: "narou", SourceID: "ncas", Language: "ja", Title: "t",
+				ExpectedRevision: &empty,
+				Chapters:         []InputChapter{chapter(1, text)},
+			})
+			results <- outcome{err: err}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(results)
+	success, conflicts := 0, 0
+	for result := range results {
+		switch {
+		case result.err == nil:
+			success++
+		case errors.Is(result.err, ErrRevisionConflict):
+			conflicts++
+		default:
+			t.Fatalf("unexpected publish error: %v", result.err)
+		}
+	}
+	if success != 1 || conflicts != 1 {
+		t.Fatalf("success=%d conflicts=%d, want 1/1", success, conflicts)
+	}
+	src, err := st.Source(ctx, "narou", "ncas")
+	if err != nil {
+		t.Fatalf("source: %v", err)
+	}
+	if src.CurrentRevision == "" {
+		t.Fatal("winner did not set a current revision")
+	}
+}
+
+func TestConcurrentFinalizeIsIdempotent(t *testing.T) {
+	st, _, _ := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "nfin", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	pub, err := st.PublishRevision(ctx, PublishRequest{
+		Provider: "narou", SourceID: "nfin", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "a\n"), chapter(2, "b\n")},
+	})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	version, err := st.CreateTranslationVersion(ctx, CreateTranslationRequest{
+		EditionID: "e1", Language: "ru", SourceRevision: pub.RevisionID,
+	})
+	if err != nil {
+		t.Fatalf("create version: %v", err)
+	}
+	for _, c := range []struct {
+		number int
+		hash   string
+	}{{1, SHA256([]byte("a\n"))}, {2, SHA256([]byte("b\n"))}} {
+		if _, err := st.PutTranslationChapter(ctx, version.ID, c.number, []byte("translated\n"), c.hash); err != nil {
+			t.Fatalf("put chapter: %v", err)
+		}
+	}
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, err := st.FinalizeTranslationVersion(ctx, "e1", version.ID)
+			errs <- err
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent finalize: %v", err)
+		}
+	}
+	final, err := st.translationVersionByID(ctx, version.ID)
+	if err != nil {
+		t.Fatalf("read version: %v", err)
+	}
+	if final.Status != "approved" {
+		t.Fatalf("status = %q, want approved", final.Status)
+	}
+}
+
+func TestTranslationWriteRejectsChangedSourceHash(t *testing.T) {
+	st, _, _ := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "nhash", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	pub, err := st.PublishRevision(ctx, PublishRequest{
+		Provider: "narou", SourceID: "nhash", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "source\n")},
+	})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	version, err := st.CreateTranslationVersion(ctx, CreateTranslationRequest{
+		EditionID: "e1", Language: "ru", SourceRevision: pub.RevisionID,
+	})
+	if err != nil {
+		t.Fatalf("create version: %v", err)
+	}
+	_, err = st.PutTranslationChapter(ctx, version.ID, 1, []byte("translated\n"), SHA256([]byte("different\n")))
+	if !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("error = %v, want revision conflict", err)
+	}
+	if _, err := st.FinalizeTranslationVersion(ctx, "e1", version.ID); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("finalize incomplete version error = %v, want not ready", err)
+	}
+}

@@ -129,6 +129,9 @@ func (s *Server) buildMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/session", s.securityMiddleware(http.HandlerFunc(s.sessionHandler)))
 	s.registerCatalogRoutes(mux)
+	if s.catalog != nil && s.catalog.LibraryEnabled() {
+		s.registerLibraryAPIRoutes(mux)
+	}
 	mux.Handle("/", s.securityMiddleware(http.HandlerFunc(s.notFoundHandler)))
 	s.mux = mux
 	return mux

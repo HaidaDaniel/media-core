@@ -35,6 +35,9 @@ const (
 	ErrStorageError       ErrorCode = "storage_error"
 	ErrConfigError        ErrorCode = "config_error"
 	ErrInternalError      ErrorCode = "internal_error"
+	ErrRevisionConflict   ErrorCode = "revision_conflict"
+	ErrNotReady           ErrorCode = "not_ready"
+	ErrUnsafePath         ErrorCode = "unsafe_path"
 )
 
 // Valid reports whether the code is a defined v1 error code.
@@ -43,7 +46,7 @@ func (c ErrorCode) Valid() bool {
 	case ErrInvalidArgument, ErrNotFound, ErrConflict, ErrIdentityConflict,
 		ErrDuplicateCandidate, ErrCycleDetected, ErrUnauthorized, ErrForbidden,
 		ErrRateLimited, ErrLocked, ErrSchemaMismatch, ErrStorageError,
-		ErrConfigError, ErrInternalError:
+		ErrConfigError, ErrInternalError, ErrRevisionConflict, ErrNotReady, ErrUnsafePath:
 		return true
 	}
 	return false
@@ -52,7 +55,7 @@ func (c ErrorCode) Valid() bool {
 // HTTPStatus is the status used by the HTTP adapter for the code.
 func (c ErrorCode) HTTPStatus() int {
 	switch c {
-	case ErrInvalidArgument:
+	case ErrInvalidArgument, ErrUnsafePath:
 		return 400
 	case ErrNotFound:
 		return 404
@@ -60,7 +63,7 @@ func (c ErrorCode) HTTPStatus() int {
 		return 401
 	case ErrForbidden:
 		return 403
-	case ErrConflict, ErrIdentityConflict, ErrDuplicateCandidate, ErrCycleDetected:
+	case ErrConflict, ErrIdentityConflict, ErrDuplicateCandidate, ErrCycleDetected, ErrRevisionConflict, ErrNotReady:
 		return 409
 	case ErrRateLimited:
 		return 429
@@ -78,7 +81,7 @@ func (c ErrorCode) HTTPStatus() int {
 func (c ErrorCode) CLIExit() int {
 	switch c {
 	case ErrInvalidArgument, ErrNotFound, ErrConflict, ErrIdentityConflict,
-		ErrDuplicateCandidate, ErrCycleDetected:
+		ErrDuplicateCandidate, ErrCycleDetected, ErrRevisionConflict, ErrNotReady, ErrUnsafePath:
 		return 2
 	case ErrLocked:
 		return 4

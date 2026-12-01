@@ -21,8 +21,12 @@ const CSRFHeader = "X-CSRF-Token"
 // SessionCookieName is the HttpOnly session cookie name.
 const SessionCookieName = "mc_session"
 
-// MaxRequestBody is the request body limit: 1 MiB.
+// MaxRequestBody is the catalog request body limit: 1 MiB.
 const MaxRequestBody = 1 << 20
+
+// MaxLibraryRequestBody is the Library API write limit. Chapter publication
+// is the only larger surface and stays explicitly bounded at 32 MiB.
+const MaxLibraryRequestBody = 32 << 20
 
 // acceptedHosts are the Host header values this server accepts. In remote
 // mode the single public origin host is the only valid host; in loopback
@@ -119,7 +123,11 @@ func (s *Server) securityMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBody)
+		limit := int64(MaxRequestBody)
+		if strings.HasPrefix(r.URL.Path, "/api/v1/library/") {
+			limit = MaxLibraryRequestBody
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -152,7 +160,7 @@ func decodeBody(r *http.Request, dst any) error {
 	if err := dec.Decode(dst); err != nil {
 		var mb *http.MaxBytesError
 		if errors.As(err, &mb) {
-			return fmt.Errorf("request body exceeds the %d byte limit", MaxRequestBody)
+			return fmt.Errorf("request body exceeds the allowed limit")
 		}
 		return err
 	}

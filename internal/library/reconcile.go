@@ -233,9 +233,9 @@ func (s *Store) chaptersInDir(dir string) []string {
 
 // readVerifiedInventory reads and validates a revision manifest without
 // touching chapter blobs. It is the cheap fail-closed gate for reads.
-func readVerifiedInventory(dir, digest string) (Inventory, error) {
+func (s *Store) readVerifiedInventory(dir, digest string) (Inventory, error) {
 	var inv Inventory
-	raw, err := os.ReadFile(filepath.Join(dir, "inventory.json"))
+	raw, err := s.secureReadFile(filepath.Join(dir, "inventory.json"))
 	if err != nil {
 		return inv, fmt.Errorf("read inventory: %w", err)
 	}
@@ -262,7 +262,7 @@ func inventoryContains(inv Inventory, number int, hash string) bool {
 }
 
 func (s *Store) checkRevisionDir(ctx context.Context, sourceID, dir, digest string) error {
-	inv, err := readVerifiedInventory(dir, digest)
+	inv, err := s.readVerifiedInventory(dir, digest)
 	if err != nil {
 		return err
 	}
@@ -299,7 +299,7 @@ func (s *Store) checkRevisionDir(ctx context.Context, sourceID, dir, digest stri
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(blob)
+		data, err := s.secureReadFile(blob)
 		if err != nil {
 			return fmt.Errorf("chapter %d blob missing: %w", c.Number, err)
 		}

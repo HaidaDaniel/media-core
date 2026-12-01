@@ -48,7 +48,7 @@ func (s *Store) Root() string { return s.layout.root }
 // BindSource explicitly binds a provider identity to an edition.
 func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID, language, title string) (Source, error) {
 	if !validSourceID(provider) || !validSourceID(externalID) {
-		return Source{}, fmt.Errorf("library: unsafe source identity %q/%q", provider, externalID)
+		return Source{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, externalID)
 	}
 	if editionID == "" || language == "" || title == "" {
 		return Source{}, fmt.Errorf("library: edition, language and title are required")
@@ -110,8 +110,12 @@ func (s *Store) sourceByID(ctx context.Context, id string) (Source, error) {
 	return src, nil
 }
 
-// Source looks up a bound source by identity.
+// Source looks up a bound source by identity. An unsafe identity is rejected
+// before any filesystem or database access.
 func (s *Store) Source(ctx context.Context, provider, externalID string) (Source, error) {
+	if !validSourceID(provider) || !validSourceID(externalID) {
+		return Source{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, externalID)
+	}
 	var id string
 	err := s.db.QueryRowContext(ctx, `SELECT id FROM content_sources WHERE provider = ? AND external_id = ?`, provider, externalID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -127,7 +131,7 @@ func (s *Store) Source(ctx context.Context, provider, externalID string) (Source
 // source revision. Unchanged chapter bytes are reused from the blob store.
 func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (PublishResult, error) {
 	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
-		return PublishResult{}, fmt.Errorf("library: unsafe source identity %q/%q", req.Provider, req.SourceID)
+		return PublishResult{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)
 	}
 	if req.Language == "" || req.Title == "" {
 		return PublishResult{}, fmt.Errorf("library: language and title are required")
@@ -179,6 +183,13 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 		result.Status = "already_present"
 		return result, nil
 	}
+	expected := src.CurrentRevision
+	if req.ExpectedRevision != nil {
+		expected = *req.ExpectedRevision
+	}
+	if expected != src.CurrentRevision {
+		return PublishResult{}, fmt.Errorf("%w: source %s/%s is at revision %q, not %q", ErrRevisionConflict, req.Provider, req.SourceID, src.CurrentRevision, expected)
+	}
 
 	srcDir, err := s.layout.ensureSourceDir(req.Provider, req.SourceID)
 	if err != nil {
@@ -186,6 +197,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	}
 	revisionsDir := filepath.Join(srcDir, "revisions")
 	revisionDir := filepath.Join(revisionsDir, digest)
+	createdRevision := false
 	if _, statErr := os.Stat(revisionDir); statErr == nil {
 		if err := s.validateRevisionDir(revisionDir, digest, chapters); err != nil {
 			return PublishResult{}, err
@@ -230,6 +242,8 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 			if err := s.validateRevisionDir(revisionDir, digest, chapters); err != nil {
 				return PublishResult{}, err
 			}
+		} else {
+			createdRevision = true
 		}
 	}
 	if err := syncDir(revisionsDir); err != nil {
@@ -246,8 +260,16 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	// `current` pointer is replaced. A crash or DB failure between the two
 	// leaves the previous pointer untouched; reconcile then reports the
 	// mismatch instead of serving a revision the database never accepted.
-	if err := s.recordRevision(ctx, src.SourceID, digest, inv, prov, chapters); err != nil {
+	alreadyPresent, err := s.recordRevision(ctx, src.SourceID, digest, expected, inv, prov, chapters)
+	if err != nil {
+		if createdRevision && errors.Is(err, ErrRevisionConflict) {
+			_ = os.RemoveAll(revisionDir)
+		}
 		return PublishResult{}, err
+	}
+	if alreadyPresent {
+		result.Status = "already_present"
+		return result, nil
 	}
 	if err := s.writeCurrent(srcDir, digest); err != nil {
 		return PublishResult{}, err
@@ -260,7 +282,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 // and the filesystem pointer move.
 func (s *Store) RollbackRevision(ctx context.Context, provider, externalID, revision string) (PublishResult, error) {
 	if !validSHA(revision) {
-		return PublishResult{}, fmt.Errorf("library: invalid revision id %q", revision)
+		return PublishResult{}, fmt.Errorf("%w: invalid revision id %q", ErrUnsafePath, revision)
 	}
 	src, err := s.Source(ctx, provider, externalID)
 	if err != nil {
@@ -297,7 +319,7 @@ func (s *Store) RollbackRevision(ctx context.Context, provider, externalID, revi
 
 func (s *Store) readRevisionManifests(dir string) (Inventory, Provenance, error) {
 	var inv Inventory
-	rawInv, err := os.ReadFile(filepath.Join(dir, "inventory.json"))
+	rawInv, err := s.secureReadFile(filepath.Join(dir, "inventory.json"))
 	if err != nil {
 		return inv, Provenance{}, err
 	}
@@ -305,7 +327,7 @@ func (s *Store) readRevisionManifests(dir string) (Inventory, Provenance, error)
 		return inv, Provenance{}, err
 	}
 	var prov Provenance
-	rawProv, err := os.ReadFile(filepath.Join(dir, "provenance.json"))
+	rawProv, err := s.secureReadFile(filepath.Join(dir, "provenance.json"))
 	if err != nil {
 		return inv, prov, err
 	}
@@ -327,18 +349,18 @@ func (s *Store) revisionExists(ctx context.Context, sourceID, revision string) (
 	return stored, true, nil
 }
 
-func (s *Store) recordRevision(ctx context.Context, sourceID, revision string, inv Inventory, prov Provenance, chapters []Chapter) error {
+func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected string, inv Inventory, prov Provenance, chapters []Chapter) (bool, error) {
 	invJSON, err := json.Marshal(inv)
 	if err != nil {
-		return err
+		return false, err
 	}
 	provJSON, err := json.Marshal(prov)
 	if err != nil {
-		return err
+		return false, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
 	now := nowUTC()
@@ -346,26 +368,46 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision string, i
 		(source_id, revision_id, inventory_sha256, chapter_count, inventory_json, provenance_json, published_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_id, revision_id) DO NOTHING`,
 		sourceID, revision, inv.InventorySHA256, len(chapters), string(invJSON), string(provJSON), now); err != nil {
-		return err
+		return false, err
 	}
 	for _, c := range chapters {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO content_chapters
 			(source_id, revision_id, number, filename, source_sha256, title)
 			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (source_id, revision_id, number) DO NOTHING`,
 			sourceID, revision, c.Number, c.Filename, c.SourceSHA256, c.Title); err != nil {
-			return err
+			return false, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE content_sources SET current_revision = ?, updated_at = ? WHERE id = ?`, revision, now, sourceID); err != nil {
-		return err
+	res, err := tx.ExecContext(ctx, `UPDATE content_sources SET current_revision = ?, updated_at = ?
+		WHERE id = ? AND COALESCE(current_revision, '') = ?`, revision, now, sourceID, expected)
+	if err != nil {
+		return false, err
 	}
-	return tx.Commit()
+	if affected, err := res.RowsAffected(); err != nil {
+		return false, err
+	} else if affected == 0 {
+		var current sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT current_revision FROM content_sources WHERE id = ?`, sourceID).Scan(&current); err != nil {
+			return false, err
+		}
+		if current.Valid && current.String == revision {
+			if err := tx.Commit(); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
+		return false, fmt.Errorf("%w: source is now at revision %q", ErrRevisionConflict, current.String)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return false, nil
 }
 
 // ReadChapter returns the verified bytes of one chapter in a revision.
 func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision string, number int) ([]byte, Chapter, error) {
 	if !validSHA(revision) {
-		return nil, Chapter{}, fmt.Errorf("library: invalid revision id %q", revision)
+		return nil, Chapter{}, fmt.Errorf("%w: invalid revision id %q", ErrUnsafePath, revision)
 	}
 	src, err := s.Source(ctx, provider, externalID)
 	if err != nil {
@@ -375,7 +417,7 @@ func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision 
 	if err != nil {
 		return nil, Chapter{}, err
 	}
-	inv, err := readVerifiedInventory(filepath.Join(srcDir, "revisions", revision), revision)
+	inv, err := s.readVerifiedInventory(filepath.Join(srcDir, "revisions", revision), revision)
 	if err != nil {
 		return nil, Chapter{}, fmt.Errorf("library: source needs reconcile: %w", err)
 	}
@@ -396,7 +438,7 @@ func (s *Store) ReadChapter(ctx context.Context, provider, externalID, revision 
 	if err != nil {
 		return nil, Chapter{}, err
 	}
-	data, err := os.ReadFile(path)
+	data, err := s.secureReadFile(path)
 	if err != nil {
 		return nil, Chapter{}, fmt.Errorf("library: read blob for chapter %d: %w", number, err)
 	}
@@ -413,7 +455,7 @@ func (s *Store) putBlob(data []byte) error {
 	if err != nil {
 		return err
 	}
-	if existing, err := os.ReadFile(path); err == nil {
+	if existing, err := s.secureReadFile(path); err == nil {
 		if SHA256(existing) != digest {
 			return fmt.Errorf("library: existing blob is corrupt: %s", digest)
 		}
@@ -425,7 +467,7 @@ func (s *Store) putBlob(data []byte) error {
 }
 
 func (s *Store) validateRevisionDir(dir, digest string, chapters []Chapter) error {
-	raw, err := os.ReadFile(filepath.Join(dir, "inventory.json"))
+	raw, err := s.secureReadFile(filepath.Join(dir, "inventory.json"))
 	if err != nil {
 		return fmt.Errorf("library: read staged inventory: %w", err)
 	}

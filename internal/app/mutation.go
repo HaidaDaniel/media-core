@@ -20,6 +20,7 @@ type Service struct {
 	db             *store.Database
 	now            func() time.Time
 	artworkServing bool
+	libraryRoot    string
 }
 
 // Option configures one application service.
@@ -32,6 +33,15 @@ type Option func(*Service)
 func WithArtworkServing(enabled bool) Option {
 	return func(s *Service) { s.artworkServing = enabled }
 }
+
+// WithLibraryRoot enables the content-library use cases over the configured
+// canonical library root. Without it only the catalog surface exists.
+func WithLibraryRoot(root string) Option {
+	return func(s *Service) { s.libraryRoot = root }
+}
+
+// LibraryEnabled reports whether a canonical library root is configured.
+func (s *Service) LibraryEnabled() bool { return s.libraryRoot != "" }
 
 // NewService wires a service over the given store handle.
 func NewService(db *store.Database, options ...Option) *Service {

@@ -82,6 +82,9 @@ var exportTableRegistry = []struct {
 	{"content_chapters", "source_id, revision_id, number"},
 	{"translation_versions", "id"},
 	{"translation_chapters", "version_id, number"},
+	{"api_keys", "id"},
+	{"api_audit", "recorded_at, id"},
+	{"download_jobs", "id"},
 	{"schema_migrations", "version"},
 }
 

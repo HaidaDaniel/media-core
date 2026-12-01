@@ -107,6 +107,29 @@ historically addressable.
 - Migrating roots = copy, verify all hashes, then flip `MEDIA_CORE_LIBRARY_ROOT`. Never move the
   DB onto the network share.
 
+## Library API to storage mapping
+
+The machine namespace `/api/v1/library` is a thin transport over the same
+`internal/library` store and `internal/app` service the CLI uses; it never
+writes a file or row directly.
+
+| API operation | Persistent state |
+| --- | --- |
+| Bind source | `content_sources` row, `sources/<provider>/<source-id>/source.json`. |
+| Publish revision | `content_revisions`/`content_chapters` rows, blobs in `blobs/<aa>/<sha256>`, `revisions/<inventory_sha256>/{inventory.json,provenance.json}`, then the `current` pointer. The database compare-and-swap on `current_revision` is the single winner under concurrency; an identical inventory is an `already_present` no-op. |
+| Read source chapter | Verified `inventory.json` and blob; the response carries `X-Content-SHA256`. Missing or corrupt files fail closed as needs-reconcile. |
+| Create translation version | `translation_versions` row (draft) and `translations/<edition-id>/<version-id>/` with `translation.json`. A repeated identical create returns the same version. |
+| PUT translated chapter | Translated bytes in the shared content-addressed blob store; `translation_chapters` row with the bound `source_sha256`. The write is rejected once the source's current revision moved past the version's bound revision or the supplied hash differs. |
+| Finalize translation | One transaction flips the version and its chapters to approved; an incomplete version is `not_ready`, an already-approved finalize is idempotent. |
+| Download job create/result | `download_jobs` stores only `{provider, source_id, missing_chapters}` plus the validated result manifest (numbers, canonical filenames and hashes). Chapter text is hashed and discarded, never stored in SQLite. |
+
+API credentials live in `api_keys` (hashed token, scopes, revocation) and each
+request appends to `api_audit`. Both tables travel in the normal database
+backup/export; the immutable content root continues to be the coordinated
+content artifact described above. Restoring a database against the same
+verified content root keeps sources, revisions and translations readable; a
+missing or mismatched root fails closed until reconciled.
+
 ## Compatibility with translator-agent
 
 - translator-agent keeps its `original/` cache and existing `SourceImportRequest`/manifests.

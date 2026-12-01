@@ -14,7 +14,7 @@ IDs are opaque random UUID strings. Instants are UTC RFC3339; unknown values are
 {"schema_version":"1.0","ok":false,"error":{"code":"conflict","message":"Record changed; reload before retrying.","details":{"current_revision":8},"retryable":false}}
 ```
 
-Errors: `invalid_argument` (400), `not_found` (404), `conflict`, `identity_conflict`, `duplicate_candidate`, `cycle_detected` (409), `unauthorized` (401), `forbidden` (403), `rate_limited` (429), `locked` (503/retryable), `schema_mismatch`, `storage_error`, `config_error`, `internal_error` (500). CLI uses exits 0 success, 1 runtime/config/storage, 2 invalid input or conflict, 3 partial import, 4 locked. Logs go to stderr; stdout contains one JSON document or MCP protocol messages only. Expected domain failures in MCP are typed structured tool results marked isError, not disguised successful results; malformed MCP messages use protocol errors.
+Errors: `invalid_argument` (400), `not_found` (404), `conflict`, `identity_conflict`, `duplicate_candidate`, `cycle_detected`, `revision_conflict`, `not_ready` (409), `unauthorized` (401), `forbidden` (403), `rate_limited` (429), `locked` (503/retryable), `schema_mismatch`, `storage_error`, `config_error`, `internal_error` (500), and `unsafe_path` (400). The three Library API additions are frozen here: `revision_conflict` is a failed source compare-and-swap or a translation bound to a superseded source revision, `not_ready` is an incomplete source revision or translation version, and `unsafe_path` is a rejected traversal, absolute path, control character or symlink escape. CLI uses exits 0 success, 1 runtime/config/storage, 2 invalid input or conflict, 3 partial import, 4 locked. Logs go to stderr; stdout contains one JSON document or MCP protocol messages only. Expected domain failures in MCP are typed structured tool results marked isError, not disguised successful results; malformed MCP messages use protocol errors.
 
 Lists use opaque seek cursors tied to query/sort, default 30/max 100, stable ID tie-breaker, total counts before pagination. Reject cursor/query mismatch. Filters: query, kinds, consumption (including unknown), intention, tags, minimum rating and publication. AND between filter dimensions, OR within supplied values; edition-related predicates must match the same edition. Work tags OR that edition's tags can satisfy the tag predicate. Sort: title, updated_at, rating, created_at; missing ratings last. Activity is ordered recorded_at descending then ID, displaying observed_at separately. Initial filters use normalized text, no provider calls.
 
@@ -43,6 +43,47 @@ All paths below are relative to `/api/v1`. JSON-only request bodies, unknown mut
 | 0043 | POST `/imports/releases`, `/imports/{event_id}/bindings`; GET `/imports`, `/editions/{id}/releases` | ImportReleases, SetImportBinding, ListPending, ListReleases |
 
 Reference retirement is POST to `/editions/{id}/references/{reference_id}/retire` in 0028. Observation correction uses the same creation route with supersedes_id; retraction uses POST `/editions/{id}/history/{record_id}/retract` in 0027/0028 as each dimension lands. Titles include retirement/replacement; edition metadata includes explicit archive with reason/replacement reference, never purge. GET work/edition includes work-scoped notes/tags without leaking data from another edition.
+
+## Library API (machine namespace)
+
+The machine-facing Library API is additive under `/api/v1/library`. It is
+separate from the browser session/CSRF flow and every route requires an
+`Authorization: Bearer <api-key>` credential. Keys are stored only as a
+lower-case hex SHA-256; a key is displayed once at creation. Each key carries
+an explicit scope set, checked per route: `library:read` for reads,
+`library:write` for source binding, revision publication and translation
+lifecycle writes, and `downloader:write` for typed download jobs. A missing,
+unknown or revoked key is `unauthorized`; a live key without the route's scope
+is `forbidden`. Every request appends one audit row (key, scope, method, path,
+status, outcome, request id) and never stores chapter bytes. Off loopback,
+bearer authentication is accepted only over TLS or behind the configured
+HTTPS public origin; plaintext LAN mode rejects it.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/library/sources` | Bind `{provider, source_id, edition_id, language, title}` explicitly. |
+| GET | `/library/works/{workId}` | Work, editions, bound sources, current inventory and translations. |
+| GET | `/library/editions/{editionId}` | Edition, bound sources, revisions and translation progress. |
+| GET | `/library/sources/{provider}/{sourceId}` | Source, current inventory and revision summaries. |
+| GET | `/library/sources/{provider}/{sourceId}/revisions` | Revision ids and inventory hashes. |
+| GET | `/library/sources/{provider}/{sourceId}/revisions/{revisionId}/chapters/{number}` | Verified chapter bytes with `X-Content-SHA256`. |
+| POST | `/library/sources/{provider}/{sourceId}/revisions` | Publish an immutable revision; idempotent by inventory hash, compare-and-swap against `expected_current_revision` or the revision observed at request start. |
+| GET | `/library/editions/{editionId}/translations` | Translation versions. |
+| POST | `/library/editions/{editionId}/translations` | Create a draft translation version. |
+| GET | `/library/editions/{editionId}/translations/{versionId}` | Version manifest, chapters and progress. |
+| GET | `/library/editions/{editionId}/translations/{versionId}/chapters/{number}` | Verified translated bytes. |
+| PUT | `/library/editions/{editionId}/translations/{versionId}/chapters/{number}` | Publish one translated chapter; rejected when the bound source hash changed or the source advanced. |
+| POST | `/library/editions/{editionId}/translations/{versionId}/finalize` | Atomically approve a complete version; idempotent. |
+| GET | `/library/editions/{editionId}/translation-progress` | Aggregate `{total, translated, missing, stale, approved}`. |
+| POST | `/library/download-jobs` | Create `{provider, source_id, missing_chapters[]}`; idempotent per canonical request. |
+| GET | `/library/download-jobs/{jobId}` | Job status and validated result. |
+| POST | `/library/download-jobs/{jobId}/result` | Submit a validated completion/failure manifest; duplicate identical results replay. |
+
+Library API writes are strict JSON: unknown fields are rejected, so no
+caller-supplied command, argv, executable or path field exists. The namespace
+has a 32 MiB body bound for chapter publication; every other request keeps the
+1 MiB bound. Chapter responses are `text/plain`, `no-store`, `nosniff` and
+carry the verified content hash.
 
 ## CLI and MCP parity
 

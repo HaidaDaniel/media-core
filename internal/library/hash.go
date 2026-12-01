@@ -28,6 +28,10 @@ func CanonicalFileName(number int) string {
 // Canonical form is compact JSON with object keys sorted lexicographically;
 // encoding/json sorts map keys, and no struct-order dependence is allowed so
 // independent implementations derive the same revision identity.
+// InventoryDigest exposes the canonical revision identity to callers that
+// must validate a caller-supplied inventory hash before publication.
+func InventoryDigest(chapters []Chapter) (string, error) { return inventoryDigest(chapters) }
+
 func inventoryDigest(chapters []Chapter) (string, error) {
 	entries := make([]map[string]any, len(chapters))
 	for i, c := range chapters {

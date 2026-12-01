@@ -1,0 +1,423 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/app"
+	"github.com/HaidaDaniel/media-core/internal/config"
+	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/library"
+	"github.com/HaidaDaniel/media-core/internal/store"
+)
+
+func startLibraryServer(t *testing.T) (*Server, *app.Service, *store.Database) {
+	t.Helper()
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	root := filepath.Join(base, "library")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatalf("mkdir state: %v", err)
+	}
+	if _, err := GenerateOwnerSecret(state); err != nil {
+		t.Fatalf("generate owner secret: %v", err)
+	}
+	maint, err := store.OpenForMaintenance(state)
+	if err != nil {
+		t.Fatalf("OpenForMaintenance: %v", err)
+	}
+	if _, err := store.RunMigrations(maint.DB()); err != nil {
+		maint.Close()
+		t.Fatalf("RunMigrations: %v", err)
+	}
+	if err := maint.Close(); err != nil {
+		t.Fatalf("close maintenance: %v", err)
+	}
+	db, err := store.Open(state)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	svc := app.NewService(db, app.WithLibraryRoot(root))
+	srv, err := New(&config.Config{StateDir: state, ListenAddr: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv.WithCatalog(svc)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ctx) }()
+	var addr net.Addr
+	for addr == nil {
+		select {
+		case err := <-done:
+			t.Fatalf("Serve exited early: %v", err)
+		case <-time.After(5 * time.Millisecond):
+			addr = srv.Addr()
+		}
+	}
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	return srv, svc, db
+}
+
+func createKey(t *testing.T, svc *app.Service, scopes ...string) string {
+	t.Helper()
+	secret, err := svc.CreateAPIKey(context.Background(), "test-"+strings.Join(scopes, "-"), scopes)
+	if err != nil {
+		t.Fatalf("create api key: %v", err)
+	}
+	return secret.Key
+}
+
+func bearer(token string) map[string]string {
+	return map[string]string{"Authorization": "Bearer " + token}
+}
+
+func seedContent(t *testing.T, svc *app.Service, requestID, sourceID string, chapters map[int]string) (workID, editionID string, revisionID string) {
+	t.Helper()
+	workID, editionPtr := seedWork(t, svc, requestID, []store.TitleInput{titleInput("Content "+requestID, domain.TitleOriginal)}, appKind(domain.KindWebNovel))
+	if editionPtr == nil {
+		t.Fatal("seed content: no edition")
+	}
+	editionID = *editionPtr
+	if _, err := svc.BindLibrarySource(context.Background(), app.BindSourceRequest{
+		Provider: "narou", SourceID: sourceID, EditionID: editionID, Language: "ja", Title: "作品",
+	}); err != nil {
+		t.Fatalf("bind source: %v", err)
+	}
+	res, err := svc.PublishLibraryRevision(context.Background(), app.PublishRevisionRequest{
+		Provider: "narou", SourceID: sourceID, Language: "ja", Title: "作品",
+		Chapters: publishChapters(chapters),
+	})
+	if err != nil {
+		t.Fatalf("publish revision: %v", err)
+	}
+	return workID, editionID, res.RevisionID
+}
+
+func publishChapters(chapters map[int]string) []app.PublishChapter {
+	out := make([]app.PublishChapter, 0, len(chapters))
+	for number, text := range chapters {
+		out = append(out, app.PublishChapter{
+			Number: number, Filename: library.CanonicalFileName(number),
+			SourceSHA256: library.SHA256([]byte(text)), Text: text,
+		})
+	}
+	return out
+}
+
+func rawLibraryGet(t *testing.T, srv *Server, path, token string) (*http.Response, []byte) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, "http://"+srv.Addr().String()+path, nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatalf("GET %s: %v", path, err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	return resp, raw
+}
+
+func TestLibraryAPIAuthMatrix(t *testing.T) {
+	srv, svc, db := startLibraryServer(t)
+	workID, _, _ := seedContent(t, svc, "auth", "nauth", map[int]string{1: "a\n"})
+	readKey := createKey(t, svc, store.ScopeLibraryRead)
+	writeKey := createKey(t, svc, store.ScopeLibraryWrite)
+	downloadKey := createKey(t, svc, store.ScopeDownloaderWrite)
+	revokedSecret, err := svc.CreateAPIKey(context.Background(), "revoked", []string{store.ScopeLibraryRead})
+	if err != nil {
+		t.Fatalf("create revoked key: %v", err)
+	}
+	if _, err := svc.RevokeAPIKey(context.Background(), revokedSecret.ID); err != nil {
+		t.Fatalf("revoke key: %v", err)
+	}
+
+	readPath := "/api/v1/library/works/" + workID
+	for name, token := range map[string]string{
+		"missing": "",
+		"invalid": "mc_not-a-real-key",
+		"revoked": revokedSecret.Key,
+	} {
+		resp, raw := doJSON(t, srv, http.MethodGet, readPath, bearer(token), nil)
+		expectFailure(t, resp, raw, http.StatusUnauthorized, string(app.ErrUnauthorized))
+		_ = name
+	}
+	// Wrong scope is forbidden, not unauthorized.
+	resp, raw := doJSON(t, srv, http.MethodGet, readPath, bearer(writeKey), nil)
+	expectFailure(t, resp, raw, http.StatusForbidden, string(app.ErrForbidden))
+	resp, raw = doJSON(t, srv, http.MethodGet, readPath, bearer(downloadKey), nil)
+	expectFailure(t, resp, raw, http.StatusForbidden, string(app.ErrForbidden))
+
+	// A read key cannot bind a source.
+	bindBody := app.BindSourceRequest{Provider: "narou", SourceID: "nauth2", EditionID: workID, Language: "ja", Title: "t"}
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/sources", bearer(readKey), bindBody)
+	expectFailure(t, resp, raw, http.StatusForbidden, string(app.ErrForbidden))
+
+	// The matching scopes succeed.
+	resp, raw = doJSON(t, srv, http.MethodGet, readPath, bearer(readKey), nil)
+	expectSuccess(t, resp, raw)
+
+	var audits int
+	if err := db.DB().QueryRow(`SELECT COUNT(*) FROM api_audit`).Scan(&audits); err != nil {
+		t.Fatalf("count audits: %v", err)
+	}
+	if audits < 6 {
+		t.Fatalf("audit rows = %d, want at least 6", audits)
+	}
+}
+
+func TestLibraryAPIRevisionPublishReadAndCAS(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	readKey := createKey(t, svc, store.ScopeLibraryRead)
+	workID, editionID, _ := seedContent(t, svc, "rev", "nrev", map[int]string{1: "one\n", 2: "two\n"})
+	_ = workID
+
+	// Read the source summary and the chapter bytes with the content hash.
+	resp, raw := doJSON(t, srv, http.MethodGet, "/api/v1/library/sources/narou/nrev", bearer(readKey), nil)
+	data := expectSuccess(t, resp, raw)
+	if data["current_inventory"] == nil {
+		t.Fatalf("source summary missing inventory: %v", data)
+	}
+	rev, rawRev := doJSON(t, srv, http.MethodGet, "/api/v1/library/sources/narou/nrev/revisions", bearer(readKey), nil)
+	revData := expectSuccess(t, rev, rawRev)
+	if got := len(revData["revisions"].([]any)); got != 1 {
+		t.Fatalf("revision count = %d, want 1", got)
+	}
+	revisionID := revData["revisions"].([]any)[0].(map[string]any)["revision_id"].(string)
+	resp, raw = rawLibraryGet(t, srv, "/api/v1/library/sources/narou/nrev/revisions/"+revisionID+"/chapters/2", readKey)
+	if resp.StatusCode != http.StatusOK || string(raw) != "two\n" {
+		t.Fatalf("chapter = %d %q, want 200 %q", resp.StatusCode, raw, "two\n")
+	}
+	if got := resp.Header.Get("X-Content-SHA256"); got != library.SHA256([]byte("two\n")) {
+		t.Fatalf("X-Content-SHA256 = %q", got)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
+		t.Fatalf("chapter content type = %q", ct)
+	}
+
+	// Duplicate publication is idempotent.
+	dup, err := svc.PublishLibraryRevision(context.Background(), app.PublishRevisionRequest{
+		Provider: "narou", SourceID: "nrev", Language: "ja", Title: "作品",
+		Chapters: publishChapters(map[int]string{1: "one\n", 2: "two\n"}),
+	})
+	if err != nil {
+		t.Fatalf("duplicate publish: %v", err)
+	}
+	if dup.Status != "already_present" {
+		t.Fatalf("duplicate status = %q, want already_present", dup.Status)
+	}
+
+	// Advance the source with a matching compare-and-swap base, then retry
+	// the old base: only the first publication may win.
+	advanced := revisionID
+	next, err := svc.PublishLibraryRevision(context.Background(), app.PublishRevisionRequest{
+		Provider: "narou", SourceID: "nrev", Language: "ja", Title: "作品",
+		ExpectedCurrentRevision: &advanced,
+		Chapters:                publishChapters(map[int]string{1: "one\n", 2: "two\n", 4: "four\n"}),
+	})
+	if err != nil {
+		t.Fatalf("advance revision: %v", err)
+	}
+	_, err = svc.PublishLibraryRevision(context.Background(), app.PublishRevisionRequest{
+		Provider: "narou", SourceID: "nrev", Language: "ja", Title: "作品",
+		ExpectedCurrentRevision: &advanced,
+		Chapters:                publishChapters(map[int]string{1: "one\n", 2: "two\n", 5: "five\n"}),
+	})
+	if err == nil {
+		t.Fatalf("stale base did not conflict (current=%s)", next.RevisionID)
+	}
+	var appErr *app.AppError
+	if !errors.As(err, &appErr) || appErr.Code != app.ErrRevisionConflict {
+		t.Fatalf("stale base error = %v, want revision_conflict", err)
+	}
+	_ = editionID
+}
+
+func TestLibraryAPITranslationLifecycleAndStaleSource(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	writeKey := createKey(t, svc, store.ScopeLibraryWrite, store.ScopeLibraryRead)
+	readKey := createKey(t, svc, store.ScopeLibraryRead)
+	_, editionID, revisionID := seedContent(t, svc, "tr", "ntr", map[int]string{1: "源1\n", 2: "源2\n"})
+
+	// Create is idempotent.
+	createBody := app.CreateTranslationRequest{Language: "ru", SourceID: "", SourceRevision: revisionID, TranslatorRunID: "run-1"}
+	resp, raw := doJSON(t, srv, http.MethodPost, "/api/v1/library/editions/"+editionID+"/translations", bearer(writeKey), createBody)
+	data := expectSuccess(t, resp, raw)
+	versionID := data["id"].(string)
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/editions/"+editionID+"/translations", bearer(writeKey), createBody)
+	data = expectSuccess(t, resp, raw)
+	if data["id"].(string) != versionID {
+		t.Fatalf("duplicate create returned a different version")
+	}
+
+	put := func(number int, text, sha string) {
+		t.Helper()
+		body := app.PutTranslationChapterRequest{SourceSHA256: sha, Text: text}
+		resp, raw := doJSON(t, srv, http.MethodPut, "/api/v1/library/editions/"+editionID+"/translations/"+versionID+"/chapters/"+strconv.Itoa(number), bearer(writeKey), body)
+		expectSuccess(t, resp, raw)
+	}
+	put(1, "перевод 1\n", library.SHA256([]byte("源1\n")))
+	put(2, "перевод 2\n", library.SHA256([]byte("源2\n")))
+
+	resp, raw = doJSON(t, srv, http.MethodGet, "/api/v1/library/editions/"+editionID+"/translation-progress", bearer(readKey), nil)
+	progress := expectSuccess(t, resp, raw)
+	if progress["translated"].(float64) != 2 || progress["total"].(float64) != 2 {
+		t.Fatalf("progress = %v, want 2/2", progress)
+	}
+
+	// Finalize is idempotent.
+	for i := 0; i < 2; i++ {
+		resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/editions/"+editionID+"/translations/"+versionID+"/finalize", bearer(writeKey), nil)
+		data = expectSuccess(t, resp, raw)
+		if data["status"].(string) != "approved" {
+			t.Fatalf("finalize status = %v", data["status"])
+		}
+	}
+
+	// Read translated chapter bytes.
+	resp, raw = rawLibraryGet(t, srv, "/api/v1/library/editions/"+editionID+"/translations/"+versionID+"/chapters/1", readKey)
+	if resp.StatusCode != http.StatusOK || string(raw) != "перевод 1\n" {
+		t.Fatalf("translated chapter = %d %q", resp.StatusCode, raw)
+	}
+
+	// A source advance makes an old translation write stale.
+	base := revisionID
+	_, err := svc.PublishLibraryRevision(context.Background(), app.PublishRevisionRequest{
+		Provider: "narou", SourceID: "ntr", Language: "ja", Title: "作品",
+		ExpectedCurrentRevision: &base,
+		Chapters:                publishChapters(map[int]string{1: "源1 改\n", 2: "源2\n"}),
+	})
+	if err != nil {
+		t.Fatalf("advance source: %v", err)
+	}
+	secondBody := app.CreateTranslationRequest{Language: "ru", SourceRevision: revisionID, TranslatorRunID: "run-2"}
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/editions/"+editionID+"/translations", bearer(writeKey), secondBody)
+	data = expectSuccess(t, resp, raw)
+	staleVersion := data["id"].(string)
+	body := app.PutTranslationChapterRequest{SourceSHA256: library.SHA256([]byte("源1\n")), Text: "старый\n"}
+	resp, raw = doJSON(t, srv, http.MethodPut, "/api/v1/library/editions/"+editionID+"/translations/"+staleVersion+"/chapters/1", bearer(writeKey), body)
+	expectFailure(t, resp, raw, http.StatusConflict, string(app.ErrRevisionConflict))
+}
+
+func TestLibraryAPIPathContainment(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	readKey := createKey(t, svc, store.ScopeLibraryRead)
+	for _, path := range []string{
+		"/api/v1/library/sources/%2e%2e/n/etc",
+		"/api/v1/library/sources/narou/%2e%2e",
+		"/api/v1/library/sources/narou/n/chapters/0",
+	} {
+		resp, raw := doJSON(t, srv, http.MethodGet, path, bearer(readKey), nil)
+		if resp.StatusCode != http.StatusBadRequest && resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status = %d, want 400 or 404 (body %s)", path, resp.StatusCode, raw)
+		}
+		env := decodeEnvelope(t, raw)
+		if env.OK {
+			t.Fatalf("%s: unexpected success", path)
+		}
+	}
+	// The unsafe identity surfaces the dedicated unsafe_path code.
+	resp, raw := doJSON(t, srv, http.MethodGet, "/api/v1/library/sources/%2e%2e/n", bearer(readKey), nil)
+	expectFailure(t, resp, raw, http.StatusBadRequest, string(app.ErrUnsafePath))
+}
+
+func TestLibraryAPIDownloadJobs(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	downloadKey := createKey(t, svc, store.ScopeDownloaderWrite)
+	_, _, _ = seedContent(t, svc, "job", "njob", map[int]string{1: "one\n", 2: "two\n"})
+
+	create := app.CreateDownloadJobRequest{Provider: "narou", SourceID: "njob", MissingChapters: []int{2, 1, 2}}
+	resp, raw := doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs", bearer(downloadKey), create)
+	job := expectSuccess(t, resp, raw)
+	jobID := job["id"].(string)
+	if got := job["missing_chapters"].([]any); len(got) != 2 {
+		t.Fatalf("missing chapters = %v, want two unique", got)
+	}
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs", bearer(downloadKey), create)
+	again := expectSuccess(t, resp, raw)
+	if again["id"].(string) != jobID {
+		t.Fatalf("duplicate job create returned a different id")
+	}
+
+	// Arbitrary command fields are rejected by the strict decoder.
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs", bearer(downloadKey), map[string]any{
+		"provider": "narou", "source_id": "njob", "missing_chapters": []int{2}, "command": "rm -rf /",
+	})
+	expectFailure(t, resp, raw, http.StatusBadRequest, string(app.ErrInvalidArgument))
+
+	result := app.SubmitDownloadResultRequest{
+		Status: "completed",
+		Chapters: []app.DownloadChapterInput{
+			{Number: 1, Text: "one\n"},
+			{Number: 2, Text: "two\n"},
+		},
+	}
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs/"+jobID+"/result", bearer(downloadKey), result)
+	done := expectSuccess(t, resp, raw)
+	if done["status"].(string) != "completed" {
+		t.Fatalf("job status = %v, want completed", done["status"])
+	}
+	// Identical result replay is idempotent; a different one conflicts.
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs/"+jobID+"/result", bearer(downloadKey), result)
+	expectSuccess(t, resp, raw)
+	result.Chapters[0].Text = "different\n"
+	result.Chapters[0].SourceSHA256 = library.SHA256([]byte("different\n"))
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs/"+jobID+"/result", bearer(downloadKey), result)
+	expectFailure(t, resp, raw, http.StatusConflict, string(app.ErrConflict))
+}
+
+func TestLibraryAPIRejectsMalformedAndOversizedBodies(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	key := createKey(t, svc, store.ScopeLibraryWrite)
+	post := func(body string) (*http.Response, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, "http://"+srv.Addr().String()+"/api/v1/library/sources", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "http://"+srv.Addr().String())
+		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+		if err != nil {
+			t.Fatalf("POST: %v", err)
+		}
+		defer resp.Body.Close()
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		return resp, raw
+	}
+
+	resp, raw := post("{")
+	expectFailure(t, resp, raw, http.StatusBadRequest, string(app.ErrInvalidArgument))
+
+	resp, raw = post(strings.Repeat("x", MaxLibraryRequestBody+1))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("oversized status = %d, want 400 (body %.120s)", resp.StatusCode, raw)
+	}
+	env := decodeEnvelope(t, raw)
+	if env.OK || env.Error == nil || env.Error.Code != string(app.ErrInvalidArgument) {
+		t.Fatalf("oversized envelope = %+v", env)
+	}
+}
