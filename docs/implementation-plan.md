@@ -96,6 +96,12 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 
 | [0082](../.tasks/0082-fix-planning-contract-for-the-apk-upgrade-task.md) | Fix planning contract for the APK upgrade task | 0081 | low | M5 | todo |
 
+| [0083](../.tasks/0083-upgrade-agenticprojectkit-to-v063.md) | Upgrade AgenticProjectKit to v0.6.3 | none | medium | M5 | todo |
+
+| [0084](../.tasks/0084-build-immutable-source-revision-store-and-library-root.md) | Build immutable source revision store and library root | 0083 | high | M1 | todo |
+
+| [0085](../.tasks/0085-expose-authenticated-library-api-and-translation-versions.md) | Expose authenticated Library API and translation versions | 0084 | high | M1 | todo |
+
 ## Execution path and observable increments
 
 First five recommended implementation tasks: **0005 → 0006 → 0007 → 0008 → 0009**. After 0005, 0006 and 0007 may run in separate worktrees. Task 0004 must pass review/gate and be done before 0005 is claimable. Do not start 0003 implicitly or mark it done as part of this plan.
@@ -123,13 +129,13 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 
 | Requirement | Design document | Implementation task(s) | Acceptance scenario |
 | --- | --- | --- | --- |
-| R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082 | G |
-| R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039 | A, C |
+| R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082, 0083 | G |
+| R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084 | A, C |
 | R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038 | A, C |
 | R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040 | A, D, E |
 | R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054 | B |
 | R06 | [Domain](domain-model.md), [Web](web-ui.md) | 0016, 0017, 0018, 0021, 0028, 0035, 0036, 0041, 0046 | A, D |
-| R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041 | A, C |
+| R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
 | R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080 | A, B, C, D, G |

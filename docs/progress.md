@@ -220,3 +220,11 @@ No deployment, tag, push or publication has been performed. `scripts/build-relea
 - Details, timings and the upstream v0.6.2 validation caveat are in [APK tooling](engineering/apk-tooling.md). No deployment, tag, release or NAS change is part of this upgrade.
 - 0082 — the first push exposed a task-contract error: task 0081 was generated in maintenance mode without the repository-required Invariants, Review questions and Counterexample searches sections and without an implementation-plan inventory/requirement row, so hosted CI structural checks failed. 0082 completes the 0081 contract metadata and adds 0081/0082 to the plan; `scripts/check-planning.py` passes and 0081 stays done with its evidence unchanged.
 
+
+## Unified Media Library planning and contracts (2026-12-01)
+
+- ADR-0001 proposed in `docs/proposals/unified-media-library/` was reviewed and the operator approved the scope expansion (ADR-0023): media-core now owns canonical content inventory, a configurable library root, immutable source revisions, multi-version translations and a Library API. Translation execution, LLM inference, built-in reader and remote translation job queue remain outside media-core.
+- Canonical refined contract added in `docs/engineering/content-library.md`: stable `(source, number)` chapter identity with canonical `NNNN.txt` filenames, content-addressed `blobs/` so unchanged chapters are not duplicated across revisions, staged validated atomic publication, fail-closed DB/filesystem reconciliation, coordinated DB/content backup, and explicit per-path canonical writers.
+- Phase 0 review fixed the earlier filename/validator mismatch: the downloader completion-manifest v1 filename rule is refined to accept canonical `NNNN.txt`; the one-line translator-agent validator relaxation belongs to its M4 task.
+- Task graph registered: 0083 (APK v0.6.3 tooling), 0084 (M1 immutable revision store and library root), 0085 (M1 authenticated Library API and translation versions). Task IDs remain per-repository namespaces; no cross-repository collision.
+- No implementation, release, deployment or NAS change is claimed by this planning entry.

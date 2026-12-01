@@ -1,0 +1,122 @@
+# Content library contract
+
+Status: accepted architecture (ADR-0023); implementation is tracked by tasks 0084–0085 and is not
+yet deployed. This document is the canonical, refined form of the approved proposal in
+`docs/proposals/unified-media-library/`.
+
+## Responsibility boundary
+
+- media-core is the canonical catalog and the only writer of the library content store and of its
+  own SQLite database.
+- release-watcher detects publication updates and emits versioned events; it never writes content.
+- narou-text-downloader acquires source bytes into a media-core-provided staging location; it does
+  not write the canonical store.
+- translator-agent fetches source revisions into its own disposable cache and publishes approved
+  translation versions through the Library API; it never writes media-core's DB or canonical store.
+- No SQLite file is opened over a network filesystem. The DB stays on the host's local disk.
+
+## Configuration
+
+| Setting | Holds | Constraint |
+| --- | --- | --- |
+| `MEDIA_CORE_STATE_DIR` | DB, owner secret, maintenance lock, artwork cache | Local disk only. |
+| `MEDIA_CORE_LIBRARY_ROOT` | sources, translations, artwork, staging, inbox, quarantine, blobs | One root; may be a NAS mount when media-core runs on the NAS. |
+
+`staging/`, `blobs/` and the final targets must be on the same filesystem so publication uses an
+atomic `rename`. The library root and its parents must not be symlinks. Phase 1 uses an isolated
+DEV scratch root; no NAS path is claimed.
+
+## Identity
+
+- Work and Edition are the existing catalog entities. `Source` is `provider` + `source_id`
+  (canonical lowercase), bound explicitly to one Edition. No title-based binding.
+- Chapter identity is `(source_id, number)`, where `number` is a positive integer from the
+  producer external id (e.g. `N2166FE/211` → 211). The canonical filename is `NNNN.txt`
+  (zero-padded, width grows past 9999). The subtitle is metadata only and never changes identity
+  or filename.
+- Revision identity is `inventory_sha256` over canonical JSON of
+  `[{number, filename, source_sha256}]`, using `json` with sorted keys and compact separators.
+
+## Storage layout and de-duplication
+
+```
+<library-root>/
+  blobs/<aa>/<sha256>            # immutable chapter bytes, content-addressed
+  sources/<provider>/<source-id>/
+    source.json                  # identity, edition binding, language, title
+    current                      # file containing the current revision id (atomic replace)
+    revisions/<inventory_sha256>/
+      inventory.json             # version, chapters[{number,filename,source_sha256,title}], hash
+      provenance.json            # request_sha256, downloader, source url, fetched_at, event ids
+  translations/<edition-id>/<version-id>/{translation.json,chapters/,exports/}
+  artwork/<work-id>/<artwork-id>.img
+  staging/                        inbox/            quarantine/            snapshots/
+```
+
+Unchanged chapters are stored once as blobs and referenced by every revision that contains them,
+so a new revision with three added chapters does not duplicate the previous chapters. Chapter
+bytes are never edited in place; a changed chapter is a new blob. Revisions are immutable;
+rollback repoints `current` to an older revision (and updates the DB) without deleting history.
+Deleted chapters are omitted/tombstoned in the new revision; their blobs and translations remain
+historically addressable.
+
+## Canonical writer and ownership
+
+| Path | Writer | Notes |
+| --- | --- | --- |
+| `blobs/`, `sources/`, `translations/`, `artwork/`, `staging/`, `quarantine/`, `snapshots/` | media-core only | API/CLI-mediated; no external direct writes. |
+| `inbox/` | operator (optionally via SMB) | media-core ingests only on explicit command/request. |
+| media-core DB | media-core only | Authoritative for identity, bindings and current pointers. |
+| release-watcher DB | release-watcher only | Not opened by media-core. |
+| translator-agent cache/DB | translator-agent only | Source snapshots are disposable; translations publish via API. |
+
+## Publication protocol
+
+1. Validate request and write chapter bytes to `staging/<txn>/`.
+2. Compute per-chapter and inventory hashes; write `inventory.json`/`provenance.json`; fsync.
+3. Move chapter bytes into content-addressed `blobs/` (idempotent: existing blob with matching
+   hash is reused).
+4. Re-validate the staged inventory against the request.
+5. `rename` `staging/<txn>` to `revisions/<inventory_sha256>` (fails if it exists; identical
+   content is idempotent).
+6. Atomically replace `current` (temp + fsync + rename).
+7. Update the DB in one transaction. If step 7 fails, the filesystem revision is not `current`
+   and is reconciled on retry; never serve a partial revision.
+8. On any failure before step 6, discard staging; the previous `current` is untouched.
+
+## Filesystem/DB reconciliation
+
+- DB is authoritative for identity and the intended current revision; revision directories are
+  immutable and self-describing.
+- If the DB points at a revision whose directory or blobs are missing, the source is marked
+  `needs_reconcile`; reads fail closed until rollback or repair.
+- If revision directories or blobs exist without a DB row, they are reported as untrusted
+  orphans; they are not auto-adopted. `library reconcile --dry-run` reports both directions.
+- A `current` pointer that disagrees with the DB is reported, never silently followed.
+
+## Backup and migration
+
+- Back up the DB (existing `VACUUM INTO` flow) and the immutable content (`blobs/`, `sources/`,
+  `translations/`, `artwork/`, `snapshots/`) as two coordinated artifacts with matching time.
+- Restore validates every blob hash and inventory hash before repointing; never restore a DB
+  against a mismatched content root.
+- Migrating roots = copy, verify all hashes, then flip `MEDIA_CORE_LIBRARY_ROOT`. Never move the
+  DB onto the network share.
+
+## Compatibility with translator-agent
+
+- translator-agent keeps its `original/` cache and existing `SourceImportRequest`/manifests.
+- It fetches a media-core source revision over the Library API into a fresh local directory in the
+  flat `NNNN.txt` format its importer validates, records the snapshot (`inventory_sha256`,
+  `request_sha256`), translates locally, and publishes approved chapters as a new
+  `TranslationVersion`.
+- New chapters of an existing N-code become a new source revision instead of a conflict-only
+  import. Changed chapters mark affected translations stale; nothing is silently overwritten.
+- The downloader completion-manifest v1 contract is reused. Its chapter filename rule is refined
+  to accept the canonical `NNNN.txt` (the current translator-agent validator expects `NNNN_`; the
+  one-line relaxation is part of the translator-agent M4 task).
+
+## Non-goals
+
+LLM inference, translation pipelines, arbitrary command execution, built-in reader and remote
+translation job queue are not part of media-core. They remain separate milestones.

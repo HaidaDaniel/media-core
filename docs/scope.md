@@ -15,9 +15,9 @@
 
 ## Deferred
 
-Provider-specific title normalization, vector search, full graph visualization, content acquisition/rendering/delivery, translation execution, OCR/inpainting, hosted sync, social features and recommendation engines. Native remote Streamable HTTP MCP is implemented as an opt-in, authenticated transport for clients that cannot launch SSH/stdio; SSH remains the recommended NAS connection.
+Provider-specific title normalization, vector search, full graph visualization, content acquisition execution inside media-core (acquisition remains the separate downloader's job), built-in reader/rendering/delivery, translation execution, OCR/inpainting, hosted sync, social features and recommendation engines. Native remote Streamable HTTP MCP is implemented as an opt-in, authenticated transport for clients that cannot launch SSH/stdio; SSH remains the recommended NAS connection.
 
-`ContentReference`, `ContentAsset`, `ContentProvider` and `DeliveryTarget` remain documented extension concepts. No tables or plugin framework are required for unused future concepts. A source or translation-project reference can already be an ExternalReference.
+Per ADR-0023 the operator approved adding canonical content inventory and a Library API to media-core: original/translation content, a configurable library root, immutable source revisions, multi-version translations and download orchestration. See [content library](engineering/content-library.md). Content acquisition execution, LLM inference, translation pipelines, the built-in reader and a remote translation job queue stay outside media-core. `ContentProvider` and `DeliveryTarget` remain documented extension concepts; a source or translation-project reference can still be an ExternalReference.
 
 Explicit cover discovery is limited to the four verified providers in [artwork providers](engineering/artwork-providers.md), only on user action, with provenance, a hard bounded cache and selected bytes in v2 backups; metadata enrichment beyond covers remains deferred. No microservices, event sourcing, CQRS, graph database, Redis, PostgreSQL, broker, Kubernetes or mandatory Docker. No shared SQLite file with Release Watcher or Translator Agent. No deletion of history as an incidental effect of pausing, dropping or removing an external watch. Destructive purge and automatic merge are outside the MVP.
 
