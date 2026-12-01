@@ -2,6 +2,7 @@ package acquisition
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/HaidaDaniel/media-core/internal/importer"
@@ -253,5 +254,86 @@ func TestSyncClearsDirtyAfterRefresh(t *testing.T) {
 	requests := dl.requested()
 	if len(requests) != 2 || len(requests[1]) != 1 || requests[1][0] != 4 {
 		t.Fatalf("dirty chapter refetched on the next event: %v", requests)
+	}
+}
+
+func TestQueuedRemovalSupersededByReAdd(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, &fakeDownloader{})
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyManual, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	publishChapters(t, lib, "nsync", map[int]string{1: "a\n", 2: "b\n", 3: "c\n"})
+	for _, ev := range []importer.Event{
+		watchEvent("evt-remove3", "release.removed", 3),
+		watchEvent("evt-readd3", "release.added", 3),
+	} {
+		if _, err := engine.SyncEvents(context.Background(), []importer.Event{ev}); err != nil {
+			t.Fatalf("sync %s: %v", ev.EventID, err)
+		}
+	}
+	jobs, err := lib.ListDownloadJobs(context.Background(), "queued", 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("queued jobs = %+v %v", jobs, err)
+	}
+	if _, err := engine.RunJob(context.Background(), jobs[0].ID); err != nil {
+		t.Fatalf("run removal: %v", err)
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nsync")
+	if data, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", src.CurrentRevision, 3); err != nil || string(data) != "c\n" {
+		t.Fatalf("chapter re-added after queued removal was deleted: %q %v", data, err)
+	}
+}
+
+func TestConcurrentSyncOfOneEventCreatesOneJob(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyManual, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	ev := watchEvent("evt-concurrent", "release.added", 1, 2)
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	wg.Add(2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			defer wg.Done()
+			_, err := engine.SyncEvents(context.Background(), []importer.Event{ev})
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent sync: %v", err)
+		}
+	}
+	jobs, err := lib.ListDownloadJobs(context.Background(), "queued", 10)
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("concurrent sync jobs = %+v %v, want one", jobs, err)
+	}
+}
+
+func TestFlatLegacyEventReconciles(t *testing.T) {
+	engine, lib, _ := newEngineTest(t, &fakeDownloader{})
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	ref := "ncode:NSYNC"
+	number := "7"
+	releaseID := "NSYNC/7"
+	ev := importer.Event{
+		SchemaVersion: "1.0", EventID: "evt-flat", EventType: "release.added",
+		ExternalWorkRef: &ref, ReleaseNumber: &number, ReleaseID: &releaseID,
+	}
+	if _, err := engine.SyncEvents(context.Background(), []importer.Event{ev}); err != nil {
+		t.Fatalf("flat sync: %v", err)
+	}
+	src, _ := lib.Source(context.Background(), "narou", "nsync")
+	if _, _, err := lib.ReadChapter(context.Background(), "narou", "nsync", src.CurrentRevision, 7); err != nil {
+		t.Fatalf("flat legacy chapter not acquired: %v", err)
 	}
 }

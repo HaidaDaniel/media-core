@@ -131,14 +131,38 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 }
 
 func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run library.AcquisitionRun, src library.Source, downloaded []DownloadedChapter, expected string, manifestJSON []byte, diagnostics []string) (RunResult, error) {
+	// A queued job can be superseded by later remote inventory events. Apply
+	// only additions/refreshes that are still active and removals that are
+	// still tombstoned at publication time.
+	remote, _ := e.lib.ListRemoteChapters(ctx, job.Provider, job.SourceID, true)
+	remoteState := map[int]library.RemoteChapter{}
+	for _, c := range remote {
+		remoteState[c.Number] = c
+	}
+	removeSet := map[int]bool{}
+	for _, n := range job.RemoveChapters {
+		if c, ok := remoteState[n]; ok && c.RemovedAt == "" {
+			continue
+		}
+		removeSet[n] = true
+	}
 	inputs := make([]library.InputChapter, 0, len(downloaded))
 	manifestChapters := make([]ManifestChapter, 0, len(downloaded))
 	for _, c := range downloaded {
+		if state, ok := remoteState[c.Number]; ok && state.RemovedAt != "" {
+			removeSet[c.Number] = true
+			continue
+		}
 		inputs = append(inputs, library.InputChapter{Number: c.Number, Text: c.Text})
 		manifestChapters = append(manifestChapters, ManifestChapter{Number: c.Number, Filename: c.Filename, SHA256: c.SHA256})
 	}
+	remove := make([]int, 0, len(removeSet))
+	for n := range removeSet {
+		remove = append(remove, n)
+	}
+	sort.Ints(remove)
 	sort.Slice(manifestChapters, func(i, j int) bool { return manifestChapters[i].Number < manifestChapters[j].Number })
-	pub, err := e.lib.PublishAcquisitionRevision(ctx, job.Provider, job.SourceID, inputs, job.RemoveChapters, expected, library.Provenance{
+	pub, err := e.lib.PublishAcquisitionRevision(ctx, job.Provider, job.SourceID, inputs, remove, expected, library.Provenance{
 		RequestSHA256: job.RequestSHA256, Downloader: "narou-text-downloader",
 		SourceURL: narouURL(src), FetchedAt: e.now().UTC().Format(time.RFC3339), Publisher: "media-core-acquisition",
 	})
@@ -155,9 +179,9 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 	if err := e.lib.FinishAcquisitionRun(ctx, run, "completed", "", string(manifestJSON), strings.Join(diagnostics, "\n"), pub.RevisionID, view, hex.EncodeToString(resultHash[:])); err != nil {
 		return RunResult{}, err
 	}
-	if len(downloaded) > 0 {
-		numbers := make([]int, 0, len(downloaded))
-		for _, c := range downloaded {
+	if len(inputs) > 0 {
+		numbers := make([]int, 0, len(inputs))
+		for _, c := range inputs {
 			numbers = append(numbers, c.Number)
 		}
 		_ = e.lib.ClearRemoteDirty(ctx, job.Provider, job.SourceID, numbers, job.CreatedAt)

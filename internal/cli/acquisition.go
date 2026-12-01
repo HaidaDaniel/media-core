@@ -251,7 +251,12 @@ func acquireSync(ctx context.Context, engine *acquisition.Engine, args []string,
 	if from == "-" {
 		raw, err = io.ReadAll(io.LimitReader(os.Stdin, importer.DefaultEnvelopeBytes+1))
 	} else {
-		raw, err = os.ReadFile(from)
+		f, openErr := os.Open(from)
+		if openErr != nil {
+			return &runtime.ExitCodeError{Exit: ExitError, Err: openErr}
+		}
+		raw, err = io.ReadAll(io.LimitReader(f, importer.DefaultEnvelopeBytes+1))
+		_ = f.Close()
 	}
 	if err != nil {
 		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
