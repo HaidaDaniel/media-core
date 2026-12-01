@@ -93,4 +93,4 @@ Close the two release-readiness follow-ups left after task 0085: remove stale li
 ## Notes
 
 - Milestone: M1. Follow-up to 0085; independent of M3 acquisition behavior.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Completed follow-up to 0085; the final manifest ownership rule and the corrected 0085 notes are its entire scope.

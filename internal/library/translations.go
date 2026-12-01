@@ -523,12 +523,34 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 		return TranslationVersion{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		// Only this winner wrote the approved manifest, so restoring draft is
-		// safe and cannot revert another finalizer's approval.
-		_ = s.writeTranslationManifest(dir, v)
+		s.restoreDraftManifestIfDraft(ctx, dir, v)
 		return TranslationVersion{}, err
 	}
 	return s.translationVersionByID(ctx, v.ID)
+}
+
+// restoreDraftManifestIfDraft acquires the database write lock, re-checks
+// that the version is still draft, and only then rewrites the derived draft
+// manifest. A concurrent winner that already approved the version (including
+// one racing this failed commit) is never reverted.
+func (s *Store) restoreDraftManifestIfDraft(ctx context.Context, dir string, v TranslationVersion) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE translation_versions SET updated_at = updated_at
+		WHERE id = ? AND status = 'draft'`, v.ID)
+	if err != nil {
+		return
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return
+	}
+	if err := s.writeTranslationManifest(dir, v); err != nil {
+		return
+	}
+	_ = tx.Commit()
 }
 
 // writeTranslationManifest writes the self-describing version manifest.

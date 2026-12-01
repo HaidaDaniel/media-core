@@ -215,3 +215,60 @@ func TestConcurrentIdenticalTranslationCreatesOneVersion(t *testing.T) {
 		t.Fatalf("translation version rows = %d, want 1", count)
 	}
 }
+
+func TestRestoreDraftManifestOnlyWhenStillDraft(t *testing.T) {
+	st, _, _ := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "nrestore", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	pub, err := st.PublishRevision(ctx, PublishRequest{
+		Provider: "narou", SourceID: "nrestore", Language: "ja", Title: "t",
+		Chapters: []InputChapter{chapter(1, "a\n")},
+	})
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	approved, err := st.CreateTranslationVersion(ctx, CreateTranslationRequest{EditionID: "e1", Language: "ru", SourceRevision: pub.RevisionID, TranslatorRunID: "run-a"})
+	if err != nil {
+		t.Fatalf("version: %v", err)
+	}
+	if _, err := st.PutTranslationChapter(ctx, approved.ID, 1, []byte("x\n"), SHA256([]byte("a\n"))); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+	if _, err := st.FinalizeTranslationVersion(ctx, "e1", approved.ID); err != nil {
+		t.Fatalf("finalize: %v", err)
+	}
+	dir, _ := st.layout.translationDir("e1", approved.ID)
+	before, err := os.ReadFile(filepath.Join(dir, "translation.json"))
+	if err != nil {
+		t.Fatalf("read approved manifest: %v", err)
+	}
+	st.restoreDraftManifestIfDraft(ctx, dir, approved)
+	after, err := os.ReadFile(filepath.Join(dir, "translation.json"))
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("approved manifest was reverted: %v", err)
+	}
+
+	draft, err := st.CreateTranslationVersion(ctx, CreateTranslationRequest{EditionID: "e1", Language: "ru", SourceRevision: pub.RevisionID, TranslatorRunID: "run-b"})
+	if err != nil {
+		t.Fatalf("draft version: %v", err)
+	}
+	draftDir, _ := st.layout.translationDir("e1", draft.ID)
+	approvedView := draft
+	approvedView.Status = "approved"
+	if err := st.writeTranslationManifest(draftDir, approvedView); err != nil {
+		t.Fatalf("write approved manifest: %v", err)
+	}
+	st.restoreDraftManifestIfDraft(ctx, draftDir, draft)
+	raw, err := os.ReadFile(filepath.Join(draftDir, "translation.json"))
+	if err != nil {
+		t.Fatalf("read restored manifest: %v", err)
+	}
+	var manifest struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil || manifest.Status != "draft" {
+		t.Fatalf("draft manifest not restored: %+v %v", manifest, err)
+	}
+}
