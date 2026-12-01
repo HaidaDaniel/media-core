@@ -240,3 +240,7 @@ No deployment, tag, push or publication has been performed. `scripts/build-relea
 - 0084 adds migration `0015_library.sql` (content sources, revisions, chapters, translation versions/chapters) and the `internal/library` package: explicit source binding, stable `(source, number)` chapter identity with canonical `NNNN.txt` filenames, content-addressed `blobs/<aa>/<sha256>`, immutable `revisions/<inventory_sha256>` manifests, staged publication with atomic rename and `current` pointer replace, DB transaction last, idempotent republication, and rollback-by-repoint history.
 - Unchanged chapters are stored once and reused across revisions; a changed chapter creates a new blob; deleted chapters remain historically addressable. Reconcile is read-only and reports missing pointers, missing/ invalid revisions, missing blobs, and orphan revision directories without adopting untrusted state.
 - Added `MEDIA_CORE_LIBRARY_ROOT` (opt-in; absolute, non-symlink; state DB stays local) and the `media-core library reconcile --dry-run` CLI. No real user books were read or migrated; tests use synthetic fixtures and temporary databases.
+
+## Export registry follow-up for library tables (2026-12-01)
+
+- 0086 registers `content_sources`, `content_revisions`, `content_chapters`, `translation_versions` and `translation_chapters` in the readable export registry with deterministic row order, restoring the full-table export coverage check after migration 0015. No migration or restore semantics changed.
