@@ -111,3 +111,25 @@ this upgrade.
 - `apk sync --write` updated only generated `AGENTS.md` to the v0.6.3 managed-workspace wording; the project-specific gates and rules were preserved. `apk sync` then reported in-sync.
 - `apk doctor` passes; `apk lint --json` reports zero errors/findings after the sync.
 - Upstream v0.6.3 is a workspace-correctness release; no runtime, web, Go-module, deploy or release file changed. The earlier v0.6.2 note about pending upstream validation is historical and not a blocker.
+
+## Upgrade to v0.6.4 (2026-12-02, task 0090)
+
+- `package.json` now declares `agentic-project-kit` as `github:HaidaDaniel/AgenticProjectKit#v0.6.4`.
+  The tag `v0.6.4` is annotated object `2e8785fb2961b6c9565c80f1b038cada6337cc5f` and peels to commit
+  `f52d3d63afef8f54eaafe8b488e6ad298a30861a`; `pnpm-lock.yaml` resolves that exact codeload commit. The
+  tag is unsigned; upstream lists v0.6.3 as the validated sentinel at tag time, so the release note is
+  the authority for behavior and v0.6.4 validation is local to this repository.
+- Install command: `pnpm add -D "agentic-project-kit@git+https://github.com/HaidaDaniel/AgenticProjectKit.git#v0.6.4"`.
+  The repository-local `apk --version` reports `0.6.4`; two `pnpm install --frozen-lockfile` runs left
+  the lockfile unchanged.
+- Upstream v0.6.4 is a verification-reliability and evidence-integrity release: verification commands
+  use a spawned process with bounded output and a per-command timeout; `apk task verify --resume` reuses
+  a matching current-owner PASS only when the contract, candidate subject, check id, exact command and
+  artifact reference all agree; completion-gate evidence must come from the current owner. The public
+  workflow model and completion gate are unchanged. New options (`--command-timeout-ms`,
+  `--max-output-bytes`, `--output-log`) are opt-in and were not enabled here.
+- `apk adopt --preview` proposed no changes (config gated v2, 90 parseable tasks, complete coverage).
+  `apk sync` reported all three generated files in sync; no generated file was written.
+- `apk doctor` passes; `apk lint --json` reports zero findings; `python3 scripts/check-planning.py` and
+  `go build ./... && go vet ./... && go test ./...` pass. No runtime, web, Go-module, deploy, scripts
+  or release file changed, and no historical task evidence was reset.

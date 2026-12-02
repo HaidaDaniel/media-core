@@ -110,6 +110,8 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 
 | [0089](../.tasks/0089-correct-0085-documentation-and-finalize-manifest-race.md) | Correct 0085 documentation and finalize manifest race | 0085 | medium | M1 | todo |
 
+| [0090](../.tasks/0090-upgrade-agenticprojectkit-to-v064.md) | Upgrade AgenticProjectKit to v0.6.4 | none | medium | M5 | todo |
+
 ## Execution path and observable increments
 
 First five recommended implementation tasks: **0005 → 0006 → 0007 → 0008 → 0009**. After 0005, 0006 and 0007 may run in separate worktrees. Task 0004 must pass review/gate and be done before 0005 is claimable. Do not start 0003 implicitly or mark it done as part of this plan.
@@ -137,7 +139,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 
 | Requirement | Design document | Implementation task(s) | Acceptance scenario |
 | --- | --- | --- | --- |
-| R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082, 0083 | G |
+| R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082, 0083, 0090 | G |
 | R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084 | A, C |
 | R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038 | A, C |
 | R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040 | A, D, E |
