@@ -18,5 +18,9 @@ Target mitigations are planned, not verified runtime properties.
 | NAS Hermes cannot launch SSH subprocess | Remote workflow unavailable | Verify client config in 0048; native remote MCP requires a separate approved transport/auth task, local MCP remains usable |
 | No license selected | Unclear redistribution rights | Operator choice remains open; packaging docs must flag it, no agent invents license |
 | Interrupted archive/insufficient disk | Corrupt backup or overwritten data | Temp paths, bounds/hash/integrity, atomic publish and rollback; 0022/0023 |
+| Stale acquisition run or expired lease under timer execution | Duplicate download or stuck queued job | Unique active run per source, lease recovery on each tick, CAS publication, stale-event fencing; 0087/0088/0092 |
+| Event-sync cursor replay or out-of-order observation | Duplicate jobs or reverted inventory | Persistent cursor advanced only after success, event-id dedupe, producer-time ordering, `stale` observations create no job; 0088/0092 |
+| Browser library mutation surface growth | Unauthorized write or bearer-credential leakage | Live session, exact Origin and CSRF on every browser mutation, strict decode, shared service idempotency, machine API stays bearer-only; 0095/0096 |
+| Manual inbox import path handling | Read outside inbox or publish untrusted bytes | Name-only resolution inside `inbox`, symlink/traversal rejection, quarantine with reason, immutable staged publication; 0095 |
 
 Recommended defaults are documented, not left to coding agents: same-owner auth, SSH bridge, no metadata provider, local-disk DB, confirmed explicit graph. Exact dependency versions, TLS certificate provisioning and client-specific Hermes config are implementation-time environment checks; they do not block the documentation graph. No actual NAS deployment is authorized by these tasks.

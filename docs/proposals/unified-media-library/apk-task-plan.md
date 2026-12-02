@@ -31,6 +31,34 @@ parallel mutable task; release the current doing/review task before claiming ano
 
 Later (explicitly out of this milestone): MC-00xx/TA-05xx remote translation job queue and DEV-worker auto-assignment.
 
+## Reconciliation to filed media-core tasks (2026-12-02, PROPOSED mapping record)
+
+The task IDs above are the original proposal's identifiers, not the IDs actually filed in the
+media-core task system. The verified mapping is:
+
+| Proposal ID | Proposal intent | Actual media-core task | Status |
+| --- | --- | --- | --- |
+| MC-0083 | Library domain, schema, identity, library-root config | 0084 (together with MC-0084) | done |
+| MC-0084 | Staged atomic source-revision publication | 0084 | done |
+| MC-0085 | Authenticated Library read API | 0085 | done |
+| MC-0086 | Authenticated Library write API | 0085 (folded in) | done |
+| MC-0087 | Manual inbox import + quarantine | open: 0095 | not started |
+| MC-0088 | Release-Watcher chapter-event consumer | 0088 (event reconciliation) | done |
+| MC-0089 | Cross-repository acceptance harness | open: 0094 | not started |
+| MC-0090 | Clean post-0079/0080 release | not filed | operator decision |
+| MC-0091 | Deployment packaging + operator runbook | not filed | NAS work remains prohibited |
+| (unnumbered) | Typed Narou acquisition engine + bounded result transport | 0087 | done |
+| (unnumbered) | 0085 documentation correction + finalize manifest race | 0089 | done |
+| (unnumbered) | Bounded non-resident acquire tick + opt-in systemd units | open: 0092 | not started |
+| (unnumbered) | Local Narou downloader packaging | open: 0093 | not started |
+| (unnumbered) | Browser-session library reads and mutations | open: 0096 | not started |
+
+This proposal remains PROPOSED; the canonical contract is `docs/engineering/content-library.md` and
+the canonical decisions are in `docs/decisions.md`. Tasks 0092–0096 implement the remaining local,
+unpublished work; no NAS access, SSH, deployment, release tag or external repository change is
+authorized. See ADR-0024 (bounded non-resident scheduler) and ADR-0025 (browser-facing library
+mutations) for the operator-approved decisions.
+
 ## Task specifications
 
 ### MC-0083 — Library domain, schema, identity, library-root config
