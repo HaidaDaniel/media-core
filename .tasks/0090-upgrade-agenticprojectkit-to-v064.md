@@ -1,6 +1,6 @@
 # Task 0090 - Upgrade AgenticProjectKit to v0.6.4
 
-State: doing
+State: done
 Owner: opencode-media-core-20261202
 Mode: mvp
 Lane: maintenance
@@ -111,5 +111,6 @@ Upgrade the development tooling dependency AgenticProjectKit from the validated 
 ## Notes
 
 - Milestone: M5. Tooling upgrade; no runtime change.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate commit 0ffa3b3279797c35baea30da75c394da1a36f1c3. All six required checks passed on that candidate in verification run verify-1796237215792-e7g2kb (go build/vet/test, planning, apk lint/doctor/sync/status).
+- Independent review of the candidate found no tooling defect; F1 (stale registration note in these Notes) is corrected in this lifecycle bookkeeping commit, not by amending the evidence-bound candidate.
 - Keep the tooling migration commit separate from later runtime tasks.
