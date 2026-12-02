@@ -1,7 +1,7 @@
 # Task 0091 - Remediate M3 residual risks and reconcile contracts
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-media-core-20261202
 Mode: mvp
 Lane: implementation
 Scope: docs,contracts
@@ -59,22 +59,20 @@ Fix verified documentation drift after tasks 0084-0089 and reconcile the proposa
 4. Update the docs/architecture.md "No scheduler" sentence to name the bounded non-resident tick as the only scheduling mechanism while keeping the no-resident-daemon rule.
 5. Mark the 0085 watch item "the downloader result upload keeps the 1 MiB bound until M3 defines its transport" as resolved by the 0087 bounded manifest plus per-chapter upload in docs/progress.md, and add the M3 residual-risk reconciliation entry.
 6. Update docs/engineering/risk-register.md with rows for stale-run and lease recovery under timer execution, event-sync cursor replay and the browser mutation surface growth; keep every existing row.
-
-Proposal-to-actual mapping (verified against the task files):
-
-| Proposal ID | Proposal intent | Actual media-core task | Status |
-| --- | --- | --- | --- |
-| MC-0083 | Library domain, schema, identity, library-root config | 0084 | done (merged with MC-0084) |
-| MC-0084 | Staged atomic source-revision publication | 0084 | done |
-| MC-0085 | Authenticated Library read API | 0085 | done |
-| MC-0086 | Authenticated Library write API | 0085 | done (folded into 0085) |
-| MC-0087 | Manual inbox import + quarantine | open: 0095 | not started |
-| MC-0088 | Release-Watcher event consumer | 0088 | done (event reconciliation) |
-| MC-0089 | Cross-repository acceptance harness | open: 0094 | not started |
-| (unnumbered) | Typed Narou acquisition engine + bounded transport | 0087 | done |
-| (unnumbered) | 0085 documentation correction + manifest race | 0089 | done |
-| (unnumbered) | Bounded non-resident acquire tick + systemd units | open: 0092 | not started |
-| (unnumbered) | Browser-session library read/mutation UI | open: 0096 | not started |
+7. Proposal-to-actual mapping (verified against the task files):
+8. | Proposal ID | Proposal intent | Actual media-core task | Status |
+9. | --- | --- | --- | --- |
+10. | MC-0083 | Library domain, schema, identity, library-root config | 0084 | done (merged with MC-0084) |
+11. | MC-0084 | Staged atomic source-revision publication | 0084 | done |
+12. | MC-0085 | Authenticated Library read API | 0085 | done |
+13. | MC-0086 | Authenticated Library write API | 0085 | done (folded into 0085) |
+14. | MC-0087 | Manual inbox import + quarantine | open: 0095 | not started |
+15. | MC-0088 | Release-Watcher event consumer | 0088 | done (event reconciliation) |
+16. | MC-0089 | Cross-repository acceptance harness | open: 0094 | not started |
+17. | (unnumbered) | Typed Narou acquisition engine + bounded transport | 0087 | done |
+18. | (unnumbered) | 0085 documentation correction + manifest race | 0089 | done |
+19. | (unnumbered) | Bounded non-resident acquire tick + systemd units | open: 0092 | not started |
+20. | (unnumbered) | Browser-session library read/mutation UI | open: 0096 | not started |
 
 ## Acceptance criteria
 
@@ -124,5 +122,5 @@ Proposal-to-actual mapping (verified against the task files):
 ## Notes
 
 - Milestone: M3. Documentation and contract reconciliation after 0084-0089; no runtime change.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate commit c892403dbf387f3548a4c3ef9a87e3b95da5e931. All three required documentation checks passed in verification run verify-1796239761984-zbd54d.
 - Keep this reconciliation commit separate from the 0092-0096 implementation work.
