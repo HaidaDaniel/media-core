@@ -421,3 +421,64 @@ func TestLibraryRootMustDifferFromStateDir(t *testing.T) {
 		t.Fatal("expected state/library overlap rejection")
 	}
 }
+
+func TestAcquireTickConfig(t *testing.T) {
+	state := t.TempDir()
+	source := filepath.Join(t.TempDir(), "events.json")
+	if err := os.WriteFile(source, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := isolatedEnv(t, map[string]string{
+		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m",
+		"MEDIA_CORE_ACQUIRE_SYNC_SOURCE":   source,
+	})
+	cfg := mustResolve(t, Options{StateDir: state, Env: env})
+	if cfg.AcquireTickInterval.String() != "15m0s" {
+		t.Fatalf("interval = %s", cfg.AcquireTickInterval)
+	}
+	if cfg.AcquireSyncSource != source {
+		t.Fatalf("source = %q", cfg.AcquireSyncSource)
+	}
+	wantCursor := filepath.Join(state, "acquire-cursor.json")
+	if cfg.AcquireCursor != wantCursor {
+		t.Fatalf("cursor = %q, want %q", cfg.AcquireCursor, wantCursor)
+	}
+}
+
+func TestAcquireTickDisabledByDefault(t *testing.T) {
+	cfg := mustResolve(t, Options{Env: isolatedEnv(t, nil)})
+	if cfg.AcquireTickInterval != 0 || cfg.AcquireSyncSource != "" {
+		t.Fatalf("tick must be disabled by default: %+v", cfg)
+	}
+}
+
+func TestAcquireTickRejectsInvalidValues(t *testing.T) {
+	state := t.TempDir()
+	cases := []map[string]string{
+		{"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "10s", "MEDIA_CORE_ACQUIRE_SYNC_SOURCE": "x"},
+		{"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m", "MEDIA_CORE_ACQUIRE_SYNC_SOURCE": "relative.json"},
+		{"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m"},
+	}
+	for _, vars := range cases {
+		env := isolatedEnv(t, vars)
+		if _, err := Resolve(Options{StateDir: state, Env: env}); err == nil {
+			t.Fatalf("expected rejection for %v", vars)
+		}
+	}
+}
+
+func TestAcquireCursorMustBeInsideState(t *testing.T) {
+	state := t.TempDir()
+	source := filepath.Join(t.TempDir(), "events.json")
+	if err := os.WriteFile(source, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env := isolatedEnv(t, map[string]string{
+		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m",
+		"MEDIA_CORE_ACQUIRE_SYNC_SOURCE":   source,
+		"MEDIA_CORE_ACQUIRE_CURSOR":        filepath.Join(t.TempDir(), "outside.json"),
+	})
+	if _, err := Resolve(Options{StateDir: state, Env: env}); err == nil {
+		t.Fatal("cursor outside state dir must be rejected")
+	}
+}

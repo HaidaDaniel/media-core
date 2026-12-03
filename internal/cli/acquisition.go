@@ -2,12 +2,17 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/app"
@@ -21,7 +26,7 @@ func init() {
 	runtime.RegisterCommand("acquire", runAcquire)
 }
 
-const acquireUsage = "usage: media-core acquire policy <provider>/<source> --mode manual|automatic [--disabled] | policy-show <provider>/<source> | job <job-id> | sync --from <file|-> | run [--job <id>] [--limit N] | recover | baseline <provider>/<source> --count N --yes"
+const acquireUsage = "usage: media-core acquire policy <provider>/<source> --mode manual|automatic [--disabled] | policy-show <provider>/<source> | job <job-id> | sync --from <file|-> | tick [--limit N] | run [--job <id>] [--limit N] | recover | baseline <provider>/<source> --count N --yes"
 
 type acquireArgs struct {
 	stateDir    string
@@ -112,6 +117,8 @@ func runAcquire(args []string, out io.Writer) error {
 		return acquireRun(ctx, engine, a.rest[1:], out)
 	case "sync":
 		return acquireSync(ctx, engine, a.rest[1:], out)
+	case "tick":
+		return acquireTick(ctx, cfg, engine, a.rest[1:], out)
 	case "recover":
 		n, err := engine.Recover(ctx)
 		if err != nil {
@@ -270,6 +277,144 @@ func acquireSync(ctx context.Context, engine *acquisition.Engine, args []string,
 		return writeEnvelope(out, report, acqTyped(err))
 	}
 	return writeEnvelope(out, report, nil)
+}
+
+type acquireCursor struct {
+	LastEventID string `json:"last_event_id"`
+}
+
+func cursorString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return strings.TrimSpace(*p)
+}
+
+func readAcquireCursor(path string) (acquireCursor, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return acquireCursor{}, nil
+	}
+	if err != nil {
+		return acquireCursor{}, err
+	}
+	var cursor acquireCursor
+	if err := json.Unmarshal(raw, &cursor); err != nil {
+		return acquireCursor{}, fmt.Errorf("acquire cursor %q is invalid: %w", path, err)
+	}
+	return cursor, nil
+}
+
+func writeAcquireCursor(path string, cursor acquireCursor) error {
+	data, err := json.Marshal(cursor)
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func eventID(ev importer.Event) string {
+	return ev.EventID
+}
+
+func acquireTickEvents(ctx context.Context, cfg *config.Config, cursor acquireCursor) ([]importer.Event, string, error) {
+	if cfg.AcquireSyncSource == "release-watcher" {
+		args := []string{"events", "--json", "--after", cursor.LastEventID}
+		cmd := exec.CommandContext(ctx, "release-watcher", args...)
+		raw, err := cmd.Output()
+		if err != nil {
+			return nil, "", fmt.Errorf("release-watcher events: %w", err)
+		}
+		decoded, err := importer.DecodeBytes(raw, importer.DefaultEnvelopeBytes, importer.DefaultMaxEvents)
+		if err != nil {
+			return nil, "", fmt.Errorf("event decode: %w", err)
+		}
+		return decoded.Events, cursorString(decoded.NextCursor), nil
+	}
+	f, err := os.Open(cfg.AcquireSyncSource)
+	if err != nil {
+		return nil, "", err
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, importer.DefaultEnvelopeBytes+1))
+	_ = f.Close()
+	if err != nil {
+		return nil, "", err
+	}
+	decoded, err := importer.DecodeBytes(raw, importer.DefaultEnvelopeBytes, importer.DefaultMaxEvents)
+	if err != nil {
+		return nil, "", fmt.Errorf("event decode: %w", err)
+	}
+	return decoded.Events, cursorString(decoded.NextCursor), nil
+}
+
+func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.Engine, args []string, out io.Writer) error {
+	limit := 100
+	for i := 0; i < len(args); i++ {
+		if args[i] != "--limit" {
+			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("unknown argument %q", args[i])}
+		}
+		if i+1 >= len(args) {
+			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("--limit requires a value")}
+		}
+		i++
+		n, err := strconv.Atoi(args[i])
+		if err != nil || n < 1 || n > 500 {
+			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("--limit must be between 1 and 500")}
+		}
+		limit = n
+	}
+	if cfg.AcquireTickInterval <= 0 {
+		return writeEnvelope(out, map[string]any{"tick": "disabled"}, nil)
+	}
+	cursor, err := readAcquireCursor(cfg.AcquireCursor)
+	if err != nil {
+		return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
+	}
+	events, nextCursor, err := acquireTickEvents(ctx, cfg, cursor)
+	if err != nil {
+		return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
+	}
+	fresh := events[:0]
+	for _, ev := range events {
+		if cursor.LastEventID != "" && eventID(ev) == cursor.LastEventID {
+			continue
+		}
+		fresh = append(fresh, ev)
+	}
+	report, err := engine.SyncEvents(ctx, fresh)
+	if err != nil {
+		return writeEnvelope(out, report, acqTyped(err))
+	}
+	if nextCursor == "" && len(events) > 0 {
+		nextCursor = eventID(events[len(events)-1])
+	}
+	if nextCursor != "" {
+		if err := writeAcquireCursor(cfg.AcquireCursor, acquireCursor{LastEventID: nextCursor}); err != nil {
+			return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
+		}
+	}
+	recovered, err := engine.Recover(ctx)
+	if err != nil {
+		return writeEnvelope(out, nil, acqTyped(err))
+	}
+	runs, err := engine.RunQueued(ctx, limit)
+	if err != nil {
+		return writeEnvelope(out, map[string]any{"sync": report, "recovered": recovered, "runs": runs}, acqTyped(err))
+	}
+	sum := sha256.Sum256([]byte(nextCursor))
+	return writeEnvelope(out, map[string]any{
+		"sync": report, "recovered": recovered, "runs": runs,
+		"cursor": nextCursor, "cursor_sha256": hex.EncodeToString(sum[:]),
+		"completed_at": time.Now().UTC().Format(time.RFC3339),
+	}, nil)
 }
 
 func acquireBaseline(ctx context.Context, lib *library.Store, args []string, out io.Writer) error {

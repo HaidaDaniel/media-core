@@ -47,6 +47,18 @@ values.
 - Leaving the script unset disables automatic execution; manual job creation,
   policy and bounded upload remain available where the library is configured.
 
+## Bounded acquire tick (ADR-0024)
+
+`media-core acquire tick` is an opt-in, non-resident command: one invocation performs exactly one bounded cycle (recover stale runs, sync configured events, reconcile inventory, run eligible queued jobs up to `--limit`) and then exits. No ticker, daemon or background acquisition goroutine exists in `serve`.
+
+| Setting | Environment | Default |
+| --- | --- | --- |
+| Tick interval | `MEDIA_CORE_ACQUIRE_TICK_INTERVAL` | unset (tick disabled) |
+| Event source | `MEDIA_CORE_ACQUIRE_SYNC_SOURCE` | unset (required when the interval is set) |
+| Cursor path | `MEDIA_CORE_ACQUIRE_CURSOR` | `<state-dir>/acquire-cursor.json` |
+
+The interval must be between `1m` and `24h`. The source is either an absolute, regular, non-symlinked file of Release Watcher envelopes or the literal `release-watcher`, which invokes the fixed allowlisted argv `release-watcher events --json --after <cursor>` with no shell and no caller-supplied command. The cursor is an absolute path inside the state directory, mode 0600, advanced only after a successful sync; event-id dedupe makes replay idempotent. Invalid values fail configuration resolution before any state is touched.
+
 ## State directory
 
 - The value must be an absolute path; relative values are rejected.

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // DefaultListenAddr is the loopback listener used when none is provided.
@@ -45,6 +46,9 @@ type Options struct {
 	LibraryRoot           string
 	NarouDownloaderScript string
 	NarouNodeBin          string
+	AcquireTickInterval   string
+	AcquireSyncSource     string
+	AcquireCursor         string
 	Env                   map[string]string
 }
 
@@ -71,6 +75,9 @@ type Config struct {
 	LibraryRoot           string
 	NarouDownloaderScript string
 	NarouNodeBin          string
+	AcquireTickInterval   time.Duration
+	AcquireSyncSource     string
+	AcquireCursor         string
 	OwnerSecret           Secret
 }
 
@@ -110,6 +117,9 @@ func Resolve(opts Options) (*Config, error) {
 		return nil, err
 	}
 	if err := cfg.resolveNarouDownloader(opts.NarouDownloaderScript, opts.NarouNodeBin, opts.lookup); err != nil {
+		return nil, err
+	}
+	if err := cfg.resolveAcquireTick(opts, cfg.StateDir, opts.lookup); err != nil {
 		return nil, err
 	}
 	if cfg.LibraryRoot != "" && pathsOverlap(cfg.LibraryRoot, cfg.StateDir) {
@@ -260,6 +270,77 @@ func (c *Config) resolveNarouDownloader(explicitScript, explicitNode string, loo
 	}
 	c.NarouDownloaderScript = abs
 	c.NarouNodeBin = node
+	return nil
+}
+
+// resolveAcquireTick configures the opt-in, non-resident acquire tick. An
+// unset interval leaves the tick disabled. The sync source is either an
+// absolute regular file of Release Watcher envelopes or the literal
+// "release-watcher", which selects the allowlisted fixed-argv event command.
+// The cursor is an absolute path inside the state directory and is never a
+// symlink.
+func (c *Config) resolveAcquireTick(opts Options, stateDir string, lookup func(string) string) error {
+	interval := strings.TrimSpace(opts.AcquireTickInterval)
+	if interval == "" {
+		interval = strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_TICK_INTERVAL"))
+	}
+	if interval != "" {
+		d, err := time.ParseDuration(interval)
+		if err != nil || d < time.Minute || d > 24*time.Hour {
+			return fmt.Errorf("MEDIA_CORE_ACQUIRE_TICK_INTERVAL %q must be between 1m and 24h", interval)
+		}
+		c.AcquireTickInterval = d
+	}
+	source := strings.TrimSpace(opts.AcquireSyncSource)
+	if source == "" {
+		source = strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_SYNC_SOURCE"))
+	}
+	if source != "" && source != "release-watcher" {
+		if !filepath.IsAbs(source) {
+			return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_SOURCE %q must be an absolute path or \"release-watcher\"", source)
+		}
+		abs, err := filepath.Abs(source)
+		if err != nil {
+			return fmt.Errorf("acquire sync source: %w", err)
+		}
+		info, err := os.Lstat(abs)
+		if err != nil {
+			return fmt.Errorf("acquire sync source %q: %w", abs, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return fmt.Errorf("acquire sync source %q must be a regular, non-symlinked file", abs)
+		}
+		source = abs
+	}
+	c.AcquireSyncSource = source
+	cursor := strings.TrimSpace(opts.AcquireCursor)
+	if cursor == "" {
+		cursor = strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_CURSOR"))
+	}
+	if cursor == "" {
+		cursor = filepath.Join(stateDir, "acquire-cursor.json")
+	}
+	if !filepath.IsAbs(cursor) {
+		return fmt.Errorf("MEDIA_CORE_ACQUIRE_CURSOR %q must be an absolute path", cursor)
+	}
+	abs, err := filepath.Abs(cursor)
+	if err != nil {
+		return fmt.Errorf("acquire cursor: %w", err)
+	}
+	if !pathsOverlap(abs, stateDir) {
+		return fmt.Errorf("MEDIA_CORE_ACQUIRE_CURSOR %q must be inside the state directory", cursor)
+	}
+	parent := filepath.Dir(abs)
+	if info, err := os.Lstat(parent); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("acquire cursor parent %q must not be a symlink", parent)
+	}
+	if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("acquire cursor %q must not be a symlink", abs)
+	}
+	c.AcquireCursor = abs
+	if c.AcquireTickInterval > 0 && c.AcquireSyncSource == "" {
+		return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_SOURCE is required when the tick interval is set")
+	}
 	return nil
 }
 

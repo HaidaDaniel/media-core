@@ -1,0 +1,27 @@
+[Unit]
+Description=MediaCore bounded acquisition tick (one cycle)
+Documentation=man:media-core(1)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/media-core/acquire.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/media-core/acquire.env
+ExecStart=/usr/bin/media-core acquire tick
+User=media-core
+Group=media-core
+TimeoutStartSec=15m
+TimeoutStopSec=30s
+CPUQuota=50%
+MemoryMax=512M
+IOWeight=50
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/media-core /srv/media-core-library
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+ProtectKernelTunables=true
+ProtectControlGroups=true

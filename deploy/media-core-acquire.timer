@@ -1,0 +1,13 @@
+[Unit]
+Description=Run MediaCore acquisition tick every 15 minutes
+Documentation=man:media-core(1)
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:0/15
+RandomizedDelaySec=60
+Persistent=true
+Unit=media-core-acquire.service
+
+[Install]
+WantedBy=timers.target

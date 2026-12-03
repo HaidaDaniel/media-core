@@ -1,0 +1,20 @@
+# Optional drop-in: /etc/systemd/system/media-core-acquire.timer.d/interval.conf
+# [Timer]
+# OnCalendar=hourly
+# RandomizedDelaySec=120
+# Persistent=true
+
+# Required environment for /etc/media-core/acquire.env (mode 0600, owner media-core):
+# MEDIA_CORE_STATE_DIR=/var/lib/media-core
+# MEDIA_CORE_LIBRARY_ROOT=/srv/media-core-library
+# MEDIA_CORE_ACQUIRE_TICK_INTERVAL=15m
+# MEDIA_CORE_ACQUIRE_SYNC_SOURCE=/var/lib/media-core/release-watcher-events.json
+# MEDIA_CORE_ACQUIRE_CURSOR=/var/lib/media-core/acquire-cursor.json
+# MEDIA_CORE_NAROU_DOWNLOADER=/opt/narou-text-downloader/dist/index.js
+# MEDIA_CORE_NODE=/usr/bin/node
+#
+# Use MEDIA_CORE_ACQUIRE_SYNC_SOURCE=release-watcher to invoke the allowlisted
+# fixed-argv event command `release-watcher events --json --after <cursor>`
+# instead of reading a file. All paths must be absolute and non-symlinked.
+# The timer is opt-in: enable it only with `systemctl enable --now media-core-acquire.timer`.
+# No resident daemon is started; each tick performs one bounded cycle and exits.
