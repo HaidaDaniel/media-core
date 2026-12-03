@@ -482,3 +482,30 @@ func TestAcquireCursorMustBeInsideState(t *testing.T) {
 		t.Fatal("cursor outside state dir must be rejected")
 	}
 }
+
+func TestAcquireSyncCommandMustBeAbsoluteExecutable(t *testing.T) {
+	state := t.TempDir()
+	source := filepath.Join(t.TempDir(), "events.json")
+	if err := os.WriteFile(source, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command := filepath.Join(t.TempDir(), "release-watcher")
+	if err := os.WriteFile(command, []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	env := isolatedEnv(t, map[string]string{
+		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m",
+		"MEDIA_CORE_ACQUIRE_SYNC_COMMAND":   command,
+	})
+	cfg := mustResolve(t, Options{StateDir: state, Env: env})
+	if cfg.AcquireSyncCommand != command {
+		t.Fatalf("command = %q", cfg.AcquireSyncCommand)
+	}
+	bad := isolatedEnv(t, map[string]string{
+		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m",
+		"MEDIA_CORE_ACQUIRE_SYNC_COMMAND":   "release-watcher",
+	})
+	if _, err := Resolve(Options{StateDir: state, Env: bad}); err == nil {
+		t.Fatal("relative command must be rejected")
+	}
+}

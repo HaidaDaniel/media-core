@@ -326,9 +326,9 @@ func eventID(ev importer.Event) string {
 }
 
 func acquireTickEvents(ctx context.Context, cfg *config.Config, cursor acquireCursor) ([]importer.Event, string, error) {
-	if cfg.AcquireSyncSource == "release-watcher" {
+	if cfg.AcquireSyncCommand != "" {
 		args := []string{"events", "--json", "--after", cursor.LastEventID}
-		cmd := exec.CommandContext(ctx, "release-watcher", args...)
+		cmd := exec.CommandContext(ctx, cfg.AcquireSyncCommand, args...)
 		raw, err := cmd.Output()
 		if err != nil {
 			return nil, "", fmt.Errorf("release-watcher events: %w", err)
@@ -393,14 +393,6 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 	if err != nil {
 		return writeEnvelope(out, report, acqTyped(err))
 	}
-	if nextCursor == "" && len(events) > 0 {
-		nextCursor = eventID(events[len(events)-1])
-	}
-	if nextCursor != "" {
-		if err := writeAcquireCursor(cfg.AcquireCursor, acquireCursor{LastEventID: nextCursor}); err != nil {
-			return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
-		}
-	}
 	recovered, err := engine.Recover(ctx)
 	if err != nil {
 		return writeEnvelope(out, nil, acqTyped(err))
@@ -408,6 +400,14 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 	runs, err := engine.RunQueued(ctx, limit)
 	if err != nil {
 		return writeEnvelope(out, map[string]any{"sync": report, "recovered": recovered, "runs": runs}, acqTyped(err))
+	}
+	if nextCursor == "" && len(events) > 0 {
+		nextCursor = eventID(events[len(events)-1])
+	}
+	if nextCursor != "" {
+		if err := writeAcquireCursor(cfg.AcquireCursor, acquireCursor{LastEventID: nextCursor}); err != nil {
+			return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
+		}
 	}
 	sum := sha256.Sum256([]byte(nextCursor))
 	return writeEnvelope(out, map[string]any{

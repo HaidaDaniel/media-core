@@ -13,8 +13,8 @@
 # MEDIA_CORE_NAROU_DOWNLOADER=/opt/narou-text-downloader/dist/index.js
 # MEDIA_CORE_NODE=/usr/bin/node
 #
-# Use MEDIA_CORE_ACQUIRE_SYNC_SOURCE=release-watcher to invoke the allowlisted
-# fixed-argv event command `release-watcher events --json --after <cursor>`
-# instead of reading a file. All paths must be absolute and non-symlinked.
+# Alternatively set MEDIA_CORE_ACQUIRE_SYNC_COMMAND=/absolute/path/to/release-watcher
+# to invoke the fixed-argv command `events --json --after <cursor>` instead of
+# reading a file. All paths must be absolute and non-symlinked.
 # The timer is opt-in: enable it only with `systemctl enable --now media-core-acquire.timer`.
 # No resident daemon is started; each tick performs one bounded cycle and exits.

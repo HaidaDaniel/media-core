@@ -54,10 +54,11 @@ values.
 | Setting | Environment | Default |
 | --- | --- | --- |
 | Tick interval | `MEDIA_CORE_ACQUIRE_TICK_INTERVAL` | unset (tick disabled) |
-| Event source | `MEDIA_CORE_ACQUIRE_SYNC_SOURCE` | unset (required when the interval is set) |
+| Event file | `MEDIA_CORE_ACQUIRE_SYNC_SOURCE` | unset (one of this or the command is required when the interval is set) |
+| Event command | `MEDIA_CORE_ACQUIRE_SYNC_COMMAND` | unset |
 | Cursor path | `MEDIA_CORE_ACQUIRE_CURSOR` | `<state-dir>/acquire-cursor.json` |
 
-The interval must be between `1m` and `24h`. The source is either an absolute, regular, non-symlinked file of Release Watcher envelopes or the literal `release-watcher`, which invokes the fixed allowlisted argv `release-watcher events --json --after <cursor>` with no shell and no caller-supplied command. The cursor is an absolute path inside the state directory, mode 0600, advanced only after a successful sync; event-id dedupe makes replay idempotent. Invalid values fail configuration resolution before any state is touched.
+The interval must be between `1m` and `24h`. The event file must be an absolute, regular, non-symlinked file of Release Watcher envelopes. Alternatively the event command is an absolute executable path invoked with the fixed allowlisted argv `events --json --after <cursor>`; no shell and no caller-supplied command is used. The cursor is an absolute path inside the state directory, mode 0600, advanced only after a successful sync; event-id dedupe makes replay idempotent. Invalid values fail configuration resolution before any state is touched.
 
 ## State directory
 

@@ -48,6 +48,7 @@ type Options struct {
 	NarouNodeBin          string
 	AcquireTickInterval   string
 	AcquireSyncSource     string
+	AcquireSyncCommand    string
 	AcquireCursor         string
 	Env                   map[string]string
 }
@@ -77,6 +78,7 @@ type Config struct {
 	NarouNodeBin          string
 	AcquireTickInterval   time.Duration
 	AcquireSyncSource     string
+	AcquireSyncCommand    string
 	AcquireCursor         string
 	OwnerSecret           Secret
 }
@@ -275,8 +277,10 @@ func (c *Config) resolveNarouDownloader(explicitScript, explicitNode string, loo
 
 // resolveAcquireTick configures the opt-in, non-resident acquire tick. An
 // unset interval leaves the tick disabled. The sync source is either an
-// absolute regular file of Release Watcher envelopes or the literal
-// "release-watcher", which selects the allowlisted fixed-argv event command.
+// absolute regular file of Release Watcher envelopes. Alternatively
+// MEDIA_CORE_ACQUIRE_SYNC_COMMAND is an absolute executable path invoked with
+// the fixed argv `events --json --after <cursor>`. No shell or caller-supplied
+// argv is used.
 // The cursor is an absolute path inside the state directory and is never a
 // symlink.
 func (c *Config) resolveAcquireTick(opts Options, stateDir string, lookup func(string) string) error {
@@ -295,9 +299,26 @@ func (c *Config) resolveAcquireTick(opts Options, stateDir string, lookup func(s
 	if source == "" {
 		source = strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_SYNC_SOURCE"))
 	}
-	if source != "" && source != "release-watcher" {
+	command := strings.TrimSpace(opts.AcquireSyncCommand)
+	if command == "" {
+		command = strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_SYNC_COMMAND"))
+	}
+	if command != "" {
+		if !filepath.IsAbs(command) {
+			return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_COMMAND %q must be an absolute path", command)
+		}
+		info, err := os.Lstat(command)
+		if err != nil {
+			return fmt.Errorf("acquire sync command %q: %w", command, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 || info.Mode()&0111 == 0 {
+			return fmt.Errorf("acquire sync command %q must be an executable, non-symlinked file", command)
+		}
+	}
+	c.AcquireSyncCommand = command
+	if source != "" {
 		if !filepath.IsAbs(source) {
-			return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_SOURCE %q must be an absolute path or \"release-watcher\"", source)
+			return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_SOURCE %q must be an absolute path", source)
 		}
 		abs, err := filepath.Abs(source)
 		if err != nil {
@@ -338,8 +359,8 @@ func (c *Config) resolveAcquireTick(opts Options, stateDir string, lookup func(s
 		return fmt.Errorf("acquire cursor %q must not be a symlink", abs)
 	}
 	c.AcquireCursor = abs
-	if c.AcquireTickInterval > 0 && c.AcquireSyncSource == "" {
-		return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_SOURCE is required when the tick interval is set")
+	if c.AcquireTickInterval > 0 && c.AcquireSyncSource == "" && c.AcquireSyncCommand == "" {
+		return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_SOURCE or MEDIA_CORE_ACQUIRE_SYNC_COMMAND is required when the tick interval is set")
 	}
 	return nil
 }
