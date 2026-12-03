@@ -53,12 +53,13 @@ func TestScenarioBaselineThenThreeChapters(t *testing.T) {
 	h.WriteEvents(t, "envelope_nested.json")
 	first := syncEvents(t, h)
 	data := envelopeData(t, first)
-	if data["queued"] == nil && data["ignored"] == nil {
-		t.Fatalf("unexpected sync result: %s", first)
+	if data["unbound"] != float64(1) || data["queued"] != float64(0) {
+		t.Fatalf("nested three-chapter event must be retained as unbound, not invent a job: %s", first)
 	}
 	repeat := syncEvents(t, h)
-	if strings.Contains(repeat, `"error"`) {
-		t.Fatalf("replay must be idempotent: %s", repeat)
+	replay := envelopeData(t, repeat)
+	if replay["replayed"] != float64(1) || replay["queued"] != float64(0) {
+		t.Fatalf("replay must be idempotent with one replayed event and no new job: %s", repeat)
 	}
 	if len(h.Hits()) != 0 {
 		t.Fatalf("fake server should not be hit by event sync alone: %v", h.Hits())
