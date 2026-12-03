@@ -58,7 +58,9 @@ func TestScenarioBaselineThenThreeChapters(t *testing.T) {
 	}
 	repeat := syncEvents(t, h)
 	replay := envelopeData(t, repeat)
-	if replay["queued"] != float64(0) || replay["replayed"]+replay["unbound"] != float64(1) {
+	replayed, _ := replay["replayed"].(float64)
+	unbound, _ := replay["unbound"].(float64)
+	if replay["queued"] != float64(0) || replayed+unbound != float64(1) {
 		t.Fatalf("replay must stay idempotent with no new job: %s", repeat)
 	}
 	if len(h.Hits()) != 0 {
