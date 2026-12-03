@@ -1,7 +1,7 @@
 # Task 0094 - Build isolated local cross-repository integration harness
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-media-core-harness-20261202
 Mode: mvp
 Lane: implementation
 Scope: tests,harness,fixtures
@@ -99,5 +99,5 @@ Implement the local-test-strategy acceptance scenario with a fake Narou HTTP ser
 ## Notes
 
 - Milestone: M6. Implements the harness called for by the unified-library proposal but never filed under the original MC-0089 ID.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate 48b2a441d3655835265bb2d0c682ec5e30331a8d: all required checks passed; independent review passed. See .agentic/evidence.jsonl for candidate-bound evidence.
 - No external repository is modified by this task.
