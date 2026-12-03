@@ -1,0 +1,207 @@
+// Package library gains explicit manual inbox import. The caller supplies
+// only a name; the service resolves it inside the library root's inbox and
+// never accepts a path, and never scans the directory implicitly.
+package library
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	maxInboxChapters = 10000
+	maxInboxBytes    = 64 << 20
+	maxReasonBytes   = 4096
+)
+
+// InboxImportRequest names one entry in the library root's inbox.
+type InboxImportRequest struct {
+	Name     string
+	Provider string
+	SourceID string
+	Language string
+	Title    string
+	DryRun   bool
+}
+
+// InboxImportResult reports a validated manual import.
+type InboxImportResult struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Chapters   int    `json:"chapters"`
+	RevisionID string `json:"revision_id,omitempty"`
+	Quarantine string `json:"quarantine,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+}
+
+// ImportInbox reads one named entry from inbox/, validates canonical
+// NNNN.txt chapters, and publishes it as an immutable source revision by
+// reusing PublishRevision. Invalid input moves the entry to quarantine with
+// a bounded reason file and leaves the database untouched.
+func (s *Store) ImportInbox(ctx context.Context, req InboxImportRequest) (InboxImportResult, error) {
+	result := InboxImportResult{Name: req.Name, Status: "imported"}
+	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
+		return result, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)
+	}
+	if req.Language == "" || req.Title == "" {
+		return result, fmt.Errorf("%w: language and title are required", ErrInvalidInput)
+	}
+	entry, err := s.inboxEntry(req.Name)
+	if err != nil {
+		return result, err
+	}
+	chapters, reason, err := s.readInboxEntry(entry)
+	if err != nil {
+		if q, qerr := s.quarantine(req.Name, entry, reason); qerr != nil {
+			return result, fmt.Errorf("import failed and quarantine failed: %v; %w", qerr, err)
+		} else {
+			result.Status = "quarantined"
+			result.Quarantine = q
+			result.Reason = reason
+			return result, err
+		}
+	}
+	if req.DryRun {
+		result.Status = "validated"
+		result.Chapters = len(chapters)
+		return result, nil
+	}
+	pub, err := s.PublishRevision(ctx, PublishRequest{
+		Provider: req.Provider, SourceID: req.SourceID,
+		Language: req.Language, Title: req.Title,
+		Chapters: chapters,
+		Provenance: Provenance{Version: 1, Publisher: "manual-inbox", PublishedAt: time.Now().UTC().Format(time.RFC3339)},
+	})
+	if err != nil {
+		return result, err
+	}
+	result.Chapters = len(chapters)
+	result.RevisionID = pub.RevisionID
+	if pub.Status == "unchanged" || pub.Status == "existing" {
+		result.Status = pub.Status
+	}
+	return result, nil
+}
+
+func (s *Store) inboxEntry(name string) (string, error) {
+	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+		return "", fmt.Errorf("%w: inbox name %q must be a single entry name", ErrUnsafePath, name)
+	}
+	root, err := filepath.Abs(s.Root())
+	if err != nil {
+		return "", err
+	}
+	inbox := filepath.Join(root, "inbox")
+	if info, err := os.Lstat(inbox); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%w: inbox must not be a symlink", ErrUnsafePath)
+	}
+	entry := filepath.Join(inbox, name)
+	info, err := os.Lstat(entry)
+	if err != nil {
+		return "", fmt.Errorf("inbox entry %q: %w", name, err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%w: inbox entry %q must not be a symlink", ErrUnsafePath, name)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%w: inbox entry %q must be a directory", ErrInvalidInput, name)
+	}
+	abs, err := filepath.Abs(entry)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Dir(abs) != inbox {
+		return "", fmt.Errorf("%w: inbox entry %q escapes the inbox", ErrUnsafePath, name)
+	}
+	return entry, nil
+}
+
+func (s *Store) readInboxEntry(entry string) ([]InputChapter, string, error) {
+	items, err := os.ReadDir(entry)
+	if err != nil {
+		return nil, "cannot read inbox entry", err
+	}
+	if len(items) == 0 {
+		return nil, "inbox entry is empty", fmt.Errorf("%w: inbox entry is empty", ErrInvalidInput)
+	}
+	if len(items) > maxInboxChapters+1 {
+		return nil, "inbox entry has too many files", fmt.Errorf("%w: too many files in inbox entry", ErrInvalidInput)
+	}
+	chapters := make([]InputChapter, 0, len(items))
+	total := int64(0)
+	for _, item := range items {
+		name := item.Name()
+		number, ok := parseCanonicalFileName(name)
+		if !ok {
+			return nil, fmt.Sprintf("unexpected file %q: expected canonical NNNN.txt", name),
+				fmt.Errorf("%w: unexpected file %q", ErrInvalidInput, name)
+		}
+		path := filepath.Join(entry, name)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return nil, "cannot inspect inbox file", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return nil, fmt.Sprintf("file %q must be a regular, non-symlinked file", name),
+				fmt.Errorf("%w: file %q must be a regular file", ErrUnsafePath, name)
+		}
+		total += info.Size()
+		if total > maxInboxBytes {
+			return nil, "inbox entry exceeds the byte limit", fmt.Errorf("%w: inbox entry is too large", ErrInvalidInput)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, "cannot read inbox file", err
+		}
+		if !utf8.Valid(raw) {
+			return nil, fmt.Sprintf("file %q is not valid UTF-8", name), fmt.Errorf("%w: file %q is not UTF-8", ErrInvalidInput, name)
+		}
+		chapters = append(chapters, InputChapter{Number: number, Text: raw})
+	}
+	sort.Slice(chapters, func(i, j int) bool { return chapters[i].Number < chapters[j].Number })
+	return chapters, "", nil
+}
+
+func parseCanonicalFileName(name string) (int, bool) {
+	if len(name) != 8 || !strings.HasSuffix(name, ".txt") {
+		return 0, false
+	}
+	for _, r := range name[:4] {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	number, err := strconv.Atoi(name[:4])
+	if err != nil || number < 1 {
+		return 0, false
+	}
+	return number, true
+}
+
+func (s *Store) quarantine(name, entry, reason string) (string, error) {
+	root, err := filepath.Abs(s.Root())
+	if err != nil {
+		return "", err
+	}
+	txn := time.Now().UTC().Format("20060102T150405.000000000Z")
+	dest := filepath.Join(root, "quarantine", txn)
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		return "", err
+	}
+	if err := os.Rename(entry, dest); err != nil {
+		return "", err
+	}
+	if len(reason) > maxReasonBytes {
+		reason = reason[:maxReasonBytes]
+	}
+	info := fmt.Sprintf("entry=%s\nreason=%s\nquarantined_at=%s\n", name, reason, time.Now().UTC().Format(time.RFC3339))
+	return dest, os.WriteFile(filepath.Join(dest, "reason.txt"), []byte(info), 0600)
+}
+

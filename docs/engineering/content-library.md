@@ -199,3 +199,31 @@ missing or mismatched root fails closed until reconciled.
 
 LLM inference, translation pipelines, arbitrary command execution, built-in reader and remote
 translation job queue are not part of media-core. They remain separate milestones.
+
+## Manual inbox import (task 0095)
+
+Operators may drop a named directory into `<library-root>/inbox/` and ingest it
+explicitly; media-core never scans the inbox on startup or on a timer.
+
+```sh
+media-core library import --name <entry> --source <provider>/<id> \
+  --language <bcp47> --title <title> --dry-run
+media-core library import --name <entry> --source <provider>/<id> \
+  --language <bcp47> --title <title> --apply
+```
+
+The `--name` is a single entry name: absolute paths, separators, `..`,
+symlinks and nested directories are rejected. An entry must contain one or
+more canonical `NNNN.txt` regular UTF-8 files and no other files. Validation
+reuses the immutable staged revision path from task 0084, so an unchanged
+replay is a no-op and unchanged chapter bytes are stored once in `blobs/`.
+The source must already be explicitly bound; nothing is inferred from a title
+or file name.
+
+Invalid entries are moved to `<library-root>/quarantine/<transaction-id>/`
+with a bounded `reason.txt`. Nothing is served from quarantine and the
+database is unchanged. No new migration was added: the revision manifest,
+event state and existing audit surfaces already record the publication, and
+adding a table would require editing `internal/app/export.go`, which is
+outside task 0095's file ownership. A future task may add a dedicated import
+audit table with its export registration.

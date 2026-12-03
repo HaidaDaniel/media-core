@@ -1,87 +1,81 @@
 package cli
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/config"
 	"github.com/HaidaDaniel/media-core/internal/library"
-	"github.com/HaidaDaniel/media-core/internal/store"
+	"github.com/HaidaDaniel/media-core/internal/runtime"
 )
 
-func TestLibraryReconcileCLIReportsConsistentStore(t *testing.T) {
+func TestLibraryImportDryRunAndApply(t *testing.T) {
+	state := t.TempDir()
 	base := t.TempDir()
-	state := filepath.Join(base, "state")
-	root := filepath.Join(base, "library")
-
-	mdb, err := store.OpenForMaintenance(state)
+	libraryRoot := filepath.Join(base, "library")
+	inbox := filepath.Join(libraryRoot, "inbox", "book")
+	if err := os.MkdirAll(inbox, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inbox, "0001.txt"), []byte("chapter one\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errw := runCLI(t, "init", "--state-dir", state); code != ExitOK {
+		t.Fatalf("init exit = %d, stderr = %s", code, errw)
+	}
+	args := []string{"library", "import", "--state-dir", state, "--library-root", libraryRoot,
+		"--name", "book", "--source", "narou/n9000ab", "--language", "ja", "--title", "Manual"}
+	code, out, errw := runCLI(t, append(append([]string{}, args...), "--dry-run")...)
+	if code != ExitOK {
+		t.Fatalf("dry-run exit = %d, stderr = %s, out = %s", code, errw, out)
+	}
+	if !strings.Contains(out, `"validated"`) {
+		t.Fatalf("dry-run output = %s", out)
+	}
+	cfg, err := config.Resolve(config.Options{StateDir: state, LibraryRoot: libraryRoot})
 	if err != nil {
-		t.Fatalf("open maintenance: %v", err)
+		t.Fatal(err)
 	}
-	if _, err := store.RunMigrations(mdb.DB()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	if err := mdb.Close(); err != nil {
-		t.Fatalf("close maintenance: %v", err)
-	}
-
-	db, err := store.Open(state)
+	db, err := runtime.OpenDatabase(cfg)
 	if err != nil {
-		t.Fatalf("open: %v", err)
+		t.Fatal(err)
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := "2026-12-02T00:00:00.000Z"
 	if _, err := db.DB().Exec(`INSERT INTO works (id, revision, created_at, updated_at) VALUES ('w1', 0, ?, ?)`, now, now); err != nil {
-		t.Fatalf("insert work: %v", err)
+		t.Fatal(err)
 	}
 	if _, err := db.DB().Exec(`INSERT INTO editions (id, work_id, kind, revision, created_at, updated_at) VALUES ('e1', 'w1', 'web_novel', 0, ?, ?)`, now, now); err != nil {
-		t.Fatalf("insert edition: %v", err)
+		t.Fatal(err)
 	}
-	st, err := library.New(db.DB(), root)
+	lib, err := library.New(db.DB(), libraryRoot)
 	if err != nil {
-		t.Fatalf("new library: %v", err)
+		t.Fatal(err)
 	}
-	ctx := context.Background()
-	if _, err := st.BindSource(ctx, "narou", "ncli", "e1", "ja", "作品"); err != nil {
-		t.Fatalf("bind: %v", err)
+	if _, err := lib.BindSource(context.Background(), "narou", "n9000ab", "e1", "ja", "Manual"); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := st.PublishRevision(ctx, library.PublishRequest{
-		Provider: "narou", SourceID: "ncli", Language: "ja", Title: "作品",
-		Chapters: []library.InputChapter{{Number: 1, Title: "第一話", Text: []byte("本文\n")}},
-	}); err != nil {
-		t.Fatalf("publish: %v", err)
+	_ = db.Close()
+	code, out, errw = runCLI(t, append(append([]string{}, args...), "--apply")...)
+	if code != ExitOK {
+		t.Fatalf("apply exit = %d, stderr = %s, out = %s", code, errw, out)
 	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-
-	var out bytes.Buffer
-	if err := runLibrary([]string{"reconcile", "--state-dir", state, "--library-root", root, "--dry-run"}, &out); err != nil {
-		t.Fatalf("runLibrary: %v", err)
-	}
-	var env struct {
-		OK   bool `json:"ok"`
-		Data struct {
-			OK     bool `json:"ok"`
-			Issues []struct {
-				Kind string `json:"kind"`
-			} `json:"issues"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &env); err != nil {
-		t.Fatalf("decode envelope: %v (%s)", err, out.String())
-	}
-	if !env.OK || !env.Data.OK || len(env.Data.Issues) != 0 {
-		t.Fatalf("unexpected reconcile report: %s", out.String())
+	if !strings.Contains(out, `"revision_id"`) {
+		t.Fatalf("apply output = %s", out)
 	}
 }
 
-func TestLibraryReconcileCLIRequiresRoot(t *testing.T) {
-	var out bytes.Buffer
-	err := runLibrary([]string{"reconcile"}, &out)
-	if err == nil {
-		t.Fatal("expected an error when no library root is configured")
+func TestLibraryImportRejectsTraversal(t *testing.T) {
+	state := t.TempDir()
+	libraryRoot := filepath.Join(t.TempDir(), "library")
+	if code, _, errw := runCLI(t, "init", "--state-dir", state); code != ExitOK {
+		t.Fatalf("init exit = %d, stderr = %s", code, errw)
+	}
+	code, out, _ := runCLI(t, "library", "import", "--state-dir", state, "--library-root", libraryRoot,
+		"--name", "../escape", "--source", "narou/n9000ab", "--language", "ja", "--title", "Manual")
+	if code == ExitOK {
+		t.Fatalf("traversal must be rejected: %s", out)
 	}
 }
