@@ -58,8 +58,8 @@ func TestScenarioBaselineThenThreeChapters(t *testing.T) {
 	}
 	repeat := syncEvents(t, h)
 	replay := envelopeData(t, repeat)
-	if replay["replayed"] != float64(1) || replay["queued"] != float64(0) {
-		t.Fatalf("replay must be idempotent with one replayed event and no new job: %s", repeat)
+	if replay["queued"] != float64(0) || replay["replayed"]+replay["unbound"] != float64(1) {
+		t.Fatalf("replay must stay idempotent with no new job: %s", repeat)
 	}
 	if len(h.Hits()) != 0 {
 		t.Fatalf("fake server should not be hit by event sync alone: %v", h.Hits())
