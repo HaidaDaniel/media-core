@@ -1,7 +1,7 @@
 # Task 0096 - Build browser-session library read adapters and M5 UI screens
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-media-core-20261202
 Mode: mvp
 Lane: implementation
 Scope: httpapi,web,tests,docs
@@ -108,5 +108,5 @@ Add narrowly scoped browser-session read adapters and explicit user actions for 
 ## Notes
 
 - Milestone: M5. Browser-facing companion to task 0095; machine API remains bearer-only by ADR-0023.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate commit 590598f8eaf04b851a72a8675996c45533d29510. All four required checks passed in verification run verify-1796292890284-b3nkwt; independent review passed; Playwright content smoke passed.
 - Playwright acceptance for the new screens is part of the implementation steps and must be run before final verification; the required web checks above are the deterministic gate.
