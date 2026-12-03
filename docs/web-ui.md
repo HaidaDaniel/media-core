@@ -34,3 +34,27 @@ Every screen provides loading, empty, not-found, unauthorized/session-expired, r
 Session login and logout are in task 0030. Keep secret and CSRF out of persisted browser storage and build files; see [architecture security](architecture.md). The API client is the sole fetch wrapper and translates common errors. It does not reimplement domain decisions.
 
 Implementation anchors: task 0030 creates `web/src/api/client.ts`; task 0033 creates `web/src/work/WorkPage.tsx`; task 0034 creates `web/src/edition/EditionPage.tsx`; task 0036 creates `web/src/activity/ActivityPage.tsx`. Task 0043 may edit the named work/activity parents and API release module to mount pending-import/release controls, with parent rendering tests. These are future file contracts, not files already implemented.
+
+## Content library screens (task 0096)
+
+The authenticated shell gains a **Content library** route at `/content`. It
+reuses the existing application services through narrow browser-session
+adapters under `/api/v1/library-browser`: source summaries, revisions,
+translation versions/progress and download-job status are read-only, while
+explicit user actions bind a source, request a download update, set automatic
+policy, create a translation draft and import a named inbox entry.
+
+Every browser route requires a live session; unsafe methods additionally
+require the exact Origin and the per-session CSRF token, and bodies are strict
+decoded. The machine Library API remains bearer-key and TLS/loopback scoped:
+no bearer credential is accepted from, stored in or exposed to the browser.
+There is no built-in reader, remote translation execution or arbitrary
+command/path input.
+
+The screen preserves the dark-first design system and cover grid, and shows
+an explicit unavailable state when `MEDIA_CORE_LIBRARY_ROOT` is unset rather
+than inventing source or chapter data. The typed web client includes the
+`revision_conflict`, `not_ready` and `unsafe_path` error codes. Coverage:
+Vitest component tests (`web/src/content/content.test.tsx`), HTTP auth and
+strict-decode tests (`internal/httpapi/browser_library_test.go`) and a
+Playwright smoke (`web/e2e/content.spec.ts`).

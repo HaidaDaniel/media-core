@@ -1057,3 +1057,14 @@ legend {
   font-size: 0.85rem;
   gap: var(--space-2);
 }
+
+/* Content library screen (task 0096): dark-first, consistent with the
+   existing shell and cover grid; no reader or new asset dependency. */
+.content-page { display: grid; gap: 1rem; max-width: 52rem; }
+.content-page h1 { margin: 0; }
+.content-page h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+.content-hint, .content-notice { color: var(--muted, #9aa4b2); margin: 0; }
+.content-notice { color: var(--accent, #7fd1ae); }
+.content-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.content-page ul { margin: 0.5rem 0; padding-left: 1.25rem; }
+.content-page li { font-size: 0.875rem; }

@@ -19,7 +19,10 @@ export type ErrorCode =
   | "schema_mismatch"
   | "storage_error"
   | "config_error"
-  | "internal_error";
+  | "internal_error"
+  | "revision_conflict"
+  | "not_ready"
+  | "unsafe_path";
 
 export interface ApiErrorBody {
   code: ErrorCode;

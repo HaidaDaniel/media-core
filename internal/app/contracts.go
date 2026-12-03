@@ -5,11 +5,13 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
@@ -440,4 +442,22 @@ type RecordProgressRequest struct {
 	ObservedAt   time.Time           `json:"observed_at"`
 	Reason       *string             `json:"reason"`
 	SupersedesID *string             `json:"supersedes_id"`
+}
+
+// BrowserImportInbox is the browser-session path to manual library import.
+// It delegates to the same library service as the CLI and adds no new
+// validation policy. The transport owns only session, Origin and CSRF checks.
+func (s *Service) BrowserImportInbox(ctx context.Context, req library.InboxImportRequest) (library.InboxImportResult, error) {
+	if s.libraryRoot == "" {
+		return library.InboxImportResult{}, NewAppError(ErrConfigError, "the content library is not configured")
+	}
+	st, err := library.New(s.db.DB(), s.libraryRoot)
+	if err != nil {
+		return library.InboxImportResult{}, err
+	}
+	res, err := st.ImportInbox(ctx, req)
+	if err != nil {
+		return res, mapLibraryError(err)
+	}
+	return res, nil
 }

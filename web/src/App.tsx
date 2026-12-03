@@ -8,6 +8,7 @@ import { QuickAddPage } from "./add/QuickAddPage";
 import { LoginPage } from "./auth/LoginPage";
 import { LibraryPage } from "./library/LibraryPage";
 import { ActivityPage } from "./activity/ActivityPage";
+import { ContentPage } from "./content/ContentPage";
 import { NotFoundPage } from "./shell/Placeholders";
 import { EditionPage } from "./edition/EditionPage";
 import { Shell } from "./shell/Shell";
@@ -44,6 +45,7 @@ export function App(): JSX.Element {
             <Route path="works/:id" element={<WorkPage />} />
             <Route path="editions/:id" element={<EditionPage />} />
             <Route path="activity" element={<ActivityPage />} />
+            <Route path="content" element={<ContentPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

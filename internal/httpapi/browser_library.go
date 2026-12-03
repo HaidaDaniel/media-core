@@ -1,0 +1,182 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/HaidaDaniel/media-core/internal/app"
+	"github.com/HaidaDaniel/media-core/internal/library"
+)
+
+// Browser-facing content-library routes reuse the same application services
+// as the machine Library API. They never accept a bearer key: every route is
+// behind the live-session boundary, and mutations additionally require the
+// exact Origin and per-session CSRF token. The machine namespace remains
+// bearer-only and is unchanged by these handlers.
+
+func (s *Server) registerBrowserLibraryRoutes(mux *http.ServeMux) {
+	if s.catalog == nil {
+		return
+	}
+	read := func(next http.HandlerFunc) http.Handler {
+		return s.securityMiddleware(s.requireSession(next))
+	}
+	write := func(next http.HandlerFunc) http.Handler {
+		return s.securityMiddleware(s.requireMutation(next))
+	}
+	mux.Handle("GET /api/v1/library-browser/status", read(s.handleBrowserLibraryStatus))
+	mux.Handle("GET /api/v1/library-browser/works/{id}", read(s.handleBrowserLibraryWork))
+	mux.Handle("GET /api/v1/library-browser/editions/{id}", read(s.handleBrowserLibraryEdition))
+	mux.Handle("GET /api/v1/library-browser/sources/{provider}/{sourceId}", read(s.handleBrowserLibrarySource))
+	mux.Handle("GET /api/v1/library-browser/editions/{id}/translations", read(s.handleBrowserLibraryTranslations))
+	mux.Handle("GET /api/v1/library-browser/editions/{id}/translation-progress", read(s.handleBrowserLibraryProgress))
+	mux.Handle("GET /api/v1/library-browser/download-jobs/{id}", read(s.handleBrowserLibraryJob))
+	mux.Handle("POST /api/v1/library-browser/sources", write(s.handleBrowserBindSource))
+	mux.Handle("POST /api/v1/library-browser/import", write(s.handleBrowserImport))
+	mux.Handle("POST /api/v1/library-browser/download-jobs", write(s.handleBrowserCreateJob))
+	mux.Handle("POST /api/v1/library-browser/acquisition/policies", write(s.handleBrowserSetPolicy))
+	mux.Handle("POST /api/v1/library-browser/translations", write(s.handleBrowserCreateTranslation))
+}
+
+func (s *Server) handleBrowserLibraryStatus(w http.ResponseWriter, r *http.Request) {
+	writeSuccess(w, map[string]any{"configured": s.catalog.LibraryEnabled(), "library_root_configured": s.catalog.LibraryEnabled()})
+}
+
+func (s *Server) handleBrowserLibraryWork(w http.ResponseWriter, r *http.Request) {
+	view, err := s.catalog.LibraryWork(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, view)
+}
+
+func (s *Server) handleBrowserLibraryEdition(w http.ResponseWriter, r *http.Request) {
+	view, err := s.catalog.LibraryEdition(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, view)
+}
+
+func (s *Server) handleBrowserLibrarySource(w http.ResponseWriter, r *http.Request) {
+	view, err := s.catalog.LibrarySource(r.Context(), r.PathValue("provider"), r.PathValue("sourceId"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, view)
+}
+
+func (s *Server) handleBrowserLibraryTranslations(w http.ResponseWriter, r *http.Request) {
+	view, err := s.catalog.LibraryTranslations(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, view)
+}
+
+func (s *Server) handleBrowserLibraryProgress(w http.ResponseWriter, r *http.Request) {
+	view, err := s.catalog.LibraryTranslationProgress(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, view)
+}
+
+func (s *Server) handleBrowserLibraryJob(w http.ResponseWriter, r *http.Request) {
+	job, err := s.catalog.LibraryDownloadJob(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, job)
+}
+
+func (s *Server) decodeBrowserBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, app.NewAppError(app.ErrInvalidArgument, "invalid request body"))
+		return false
+	}
+	return true
+}
+
+func (s *Server) handleBrowserBindSource(w http.ResponseWriter, r *http.Request) {
+	var req app.BindSourceRequest
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	src, err := s.catalog.BindLibrarySource(r.Context(), req)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, src)
+}
+
+func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name     string `json:"name"`
+		Provider string `json:"provider"`
+		SourceID string `json:"source_id"`
+		Language string `json:"language"`
+		Title    string `json:"title"`
+		DryRun   bool   `json:"dry_run"`
+	}
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	res, err := s.catalog.BrowserImportInbox(r.Context(), library.InboxImportRequest{
+		Name: req.Name, Provider: req.Provider, SourceID: req.SourceID,
+		Language: req.Language, Title: req.Title, DryRun: req.DryRun,
+	})
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, res)
+}
+
+func (s *Server) handleBrowserCreateJob(w http.ResponseWriter, r *http.Request) {
+	var req app.CreateDownloadJobRequest
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	job, err := s.catalog.CreateLibraryDownloadJob(r.Context(), req, "browser-owner")
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, job)
+}
+
+func (s *Server) handleBrowserSetPolicy(w http.ResponseWriter, r *http.Request) {
+	var req app.AcquisitionPolicyRequest
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	policy, err := s.catalog.SetAcquisitionPolicy(r.Context(), req)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, policy)
+}
+
+func (s *Server) handleBrowserCreateTranslation(w http.ResponseWriter, r *http.Request) {
+	var req app.CreateTranslationRequest
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	version, err := s.catalog.CreateLibraryTranslation(r.Context(), req)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, version)
+}

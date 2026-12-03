@@ -62,6 +62,7 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/v1/releases/bindings", write(s.handleRevokeRelease))
 	mux.Handle("GET /api/v1/releases/bindings", read(s.handleGetReleaseBinding))
 	mux.Handle("GET /api/v1/editions/{id}/releases", read(s.handleListReleases))
+	s.registerBrowserLibraryRoutes(mux)
 	if s.artwork != nil {
 		mux.Handle("GET /api/v1/artwork/providers", read(s.handleArtworkProviders))
 		mux.Handle("POST /api/v1/artwork/search", write(s.handleArtworkSearch))
