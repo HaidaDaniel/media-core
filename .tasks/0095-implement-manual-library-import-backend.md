@@ -1,6 +1,6 @@
 # Task 0095 - Implement manual library inbox import backend
 
-State: doing
+State: done
 Owner: opencode-media-core-import-20261202
 Mode: mvp
 Lane: implementation
@@ -108,5 +108,5 @@ Add an explicit manual library import command that ingests named entries from th
 
 - Milestone: M5. Backend half of the proposal's MC-0087, which was never filed under that ID.
 - No new migration was added: the immutable revision manifest and existing audit surfaces already record publication, and a new table would require editing internal/app/export.go, which is outside this task's allowed files. A dedicated import audit table is deferred to a future task with export-registration ownership.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate 96cf251bf4a5f5983315b33de8781d2c571d805e: all required checks passed; independent review passed. See .agentic/evidence.jsonl for candidate-bound evidence.
 - Browser-session routes and screens belong to task 0096 and are deliberately outside this contract.
