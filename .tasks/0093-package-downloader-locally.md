@@ -1,7 +1,7 @@
 # Task 0093 - Package maintained Narou downloader locally with reproducible artifacts
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-media-core-pack-20261202
 Mode: mvp
 Lane: implementation
 Scope: packaging,docs,tests
@@ -98,5 +98,5 @@ Create local, reproducible packaging for the maintained narou-text-downloader fo
 ## Notes
 
 - Milestone: M3. Local packaging only; no NAS installation, no fork publication, no license decision.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate 1e824d2c3fd6566c6fb348084aca72beae9da76f: all required checks passed; independent review passed. See .agentic/evidence.jsonl for candidate-bound evidence.
 - The external repository at /home/nodecall/projects/personal/narou-text-downloader is read-only for this task.
