@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "ok": true,
+  "data": {
+    "next_cursor": "evt_count_001",
+    "events": [
+      {
+        "schema_version": "1.0",
+        "event_id": "evt_count_001",
+        "event_type": "release.updated",
+        "publication_id": "pub_n2166fe",
+        "external_work_ref": "ncode:N2166FE",
+        "current_count": 12,
+        "detected_at": "2026-11-04T12:00:00Z"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "ok": true,
+  "data": {
+    "next_cursor": "evt_old_001",
+    "events": [
+      {
+        "schema_version": "1.0",
+        "event_id": "evt_old_001",
+        "event_type": "release.removed",
+        "source_id": "src_n2166fe",
+        "external_work_ref": "ncode:N2166FE",
+        "release_ids": ["N2166FE/210"],
+        "releases": [{"external_id": "N2166FE/210", "kind": "chapter", "number": "210", "title": "old", "url": "https://ncode.syosetu.com/n2166fe/210/"}],
+        "detected_at": "2026-11-01T00:00:00Z"
+      }
+    ]
+  }
+}
