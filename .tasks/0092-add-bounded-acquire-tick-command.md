@@ -1,7 +1,7 @@
 # Task 0092 - Add bounded non-resident acquire tick command and opt-in systemd units
 
-State: todo
-Owner: none
+State: done
+Owner: opencode-media-core-tick-20261202
 Mode: mvp
 Lane: implementation
 Scope: acquisition,cli,config,deploy,tests,docs
@@ -117,5 +117,5 @@ Add `media-core acquire tick`, a bounded, non-resident command that performs one
 ## Notes
 
 - Milestone: M3. Bounded non-resident scheduling per the ADR recorded in task 0091.
-- Unstarted implementation contract. Tests/commands above are to be made runnable by this task; none is claimed to pass today.
+- Candidate 00d385d71c1db10c8fff76b7f706499de0753bc4: all required checks passed; independent review passed. See .agentic/evidence.jsonl for candidate-bound evidence.
 - `systemd-analyze verify` is optional where available; the structural check above is the required gate.
