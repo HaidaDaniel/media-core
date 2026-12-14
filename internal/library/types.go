@@ -4,7 +4,10 @@
 // SQLite and never executes external commands.
 package library
 
-import "time"
+import (
+	"database/sql"
+	"time"
+)
 
 // SourceIdentity is a canonical external publication identity.
 type SourceIdentity struct {
@@ -78,6 +81,13 @@ type PublishRequest struct {
 	Chapters         []InputChapter
 	Provenance       Provenance
 	ExpectedRevision *string
+	// PostCASGuard, when set, runs inside the publication transaction after
+	// the revision compare-and-swap succeeds and before the commit. It
+	// re-verifies remote inventory state observed outside the transaction so
+	// a change committed after the caller's snapshot (for example a removal
+	// superseded by a re-add) aborts the publication instead of being
+	// published. A non-nil error rolls the transaction back.
+	PostCASGuard func(tx *sql.Tx) error
 }
 
 // PublishResult reports the outcome of a revision publication.
@@ -129,4 +139,20 @@ type TranslationChapter struct {
 	UpdatedAt    string `json:"updated_at"`
 }
 
-func nowUTC() string { return time.Now().UTC().Format(time.RFC3339) }
+// ValidSourceID reports whether a provider or source identity is a safe store
+// identity. Callers resolving identities from producer events validate with
+// it before lookup so a malformed identity settles as a terminal outcome
+// instead of reaching the store as an unsafe path.
+func ValidSourceID(id string) bool { return validSourceID(id) }
+
+// InstantLayout is the fixed-width millisecond RFC3339 form used for every
+// library acquisition instant and shared with internal/store, so instant
+// strings compared across the two never mix second and millisecond
+// precision (an update event within the same second must not compare older
+// than a job created in that second).
+const InstantLayout = "2006-01-02T15:04:05.000Z"
+
+// FormatInstant renders t in the canonical fixed-width instant form.
+func FormatInstant(t time.Time) string { return t.UTC().Format(InstantLayout) }
+
+func nowUTC() string { return FormatInstant(time.Now()) }

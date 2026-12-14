@@ -366,3 +366,81 @@ func TestOutOfOrderUpdateDoesNotCreateDuplicateJob(t *testing.T) {
 		t.Fatalf("queued jobs = %+v %v, want one", jobs, err)
 	}
 }
+
+// TestReleaseNCODE proves URL-shaped and malformed release external ids
+// resolve to a safe Narou identity or are rejected, never to a scheme
+// fragment such as "https:".
+func TestReleaseNCODE(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"NSYNC/1", "nsync"},
+		{"nsync", "nsync"},
+		{"https://ncode.syosetu.com/nbad01/1", "nbad01"},
+		{"https://ncode.syosetu.com/nbad01", "nbad01"},
+		{"HTTPS://NOVEL18.SYOSU.COM/N1234AB/12/", "n1234ab"},
+		{"https:", ""},
+		{"https://", ""},
+		{"", ""},
+		{"ncode:https:bad", ""},
+		{"/1", ""},
+	}
+	for _, c := range cases {
+		if got := releaseNCODE(c.in); got != c.want {
+			t.Errorf("releaseNCODE(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestEventObservedAtKeepsMilliseconds proves observed instants keep their
+// millisecond precision so an out-of-order same-second observation cannot
+// overwrite newer inventory.
+func TestEventObservedAtKeepsMilliseconds(t *testing.T) {
+	ts := "2026-12-14T10:00:05.900Z"
+	ev := importer.Event{DetectionTime: &ts}
+	if got := eventObservedAt(ev); got != "2026-12-14T10:00:05.900Z" {
+		t.Fatalf("eventObservedAt = %q, want millisecond precision preserved", got)
+	}
+	plain := "2026-12-14T10:00:05Z"
+	ev2 := importer.Event{DetectionTime: &plain}
+	if got := eventObservedAt(ev2); got != "2026-12-14T10:00:05.000Z" {
+		t.Fatalf("eventObservedAt = %q, want fixed-width millisecond form", got)
+	}
+}
+
+// TestSyncMalformedIdentityDoesNotAbortBatch proves one event with a
+// malformed source identity settles as a terminal outcome instead of
+// aborting the whole batch and blocking the tick cursor behind it.
+func TestSyncMalformedIdentityDoesNotAbortBatch(t *testing.T) {
+	dl := &fakeDownloader{}
+	engine, lib, _ := newEngineTest(t, dl)
+	seedSource(t, lib, "nsync")
+	if _, err := lib.SetAcquisitionPolicy(context.Background(), "narou", "nsync", library.PolicyManual, true); err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+
+	bad := watchEvent("evt-bad", "release.added", 1)
+	badRef := "ncode:HTTPS:BAD"
+	bad.ExternalWorkRef = &badRef
+	bad.Releases = []importer.Release{{ExternalID: "https:", Kind: "chapter", Number: itoaPtr(1)}}
+
+	report, err := engine.SyncEvents(context.Background(), []importer.Event{
+		bad,
+		watchEvent("evt-good", "release.added", 1, 2),
+	})
+	if err != nil {
+		t.Fatalf("sync must not abort the batch on a malformed identity: %v", err)
+	}
+	if len(report.Events) != 2 {
+		t.Fatalf("report events = %+v, want both events settled", report.Events)
+	}
+	if report.Events[0].Status != "ignored" {
+		t.Fatalf("malformed event status = %q (%s), want ignored", report.Events[0].Status, report.Events[0].Detail)
+	}
+	if report.Events[1].Status != "job_queued" {
+		t.Fatalf("later event status = %q, want it processed as job_queued", report.Events[1].Status)
+	}
+}
+
+func itoaPtr(n int) *string {
+	s := itoa(n)
+	return &s
+}

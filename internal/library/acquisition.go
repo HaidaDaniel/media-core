@@ -230,8 +230,8 @@ func (s *Store) ClaimAcquisitionRun(ctx context.Context, jobID string, lease tim
 		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: job is %s", ErrDownloadJobConflict, job.Status)
 	}
 	now := time.Now().UTC()
-	nowS := now.Format(time.RFC3339)
-	leaseUntil := now.Add(lease).Format(time.RFC3339)
+	nowS := FormatInstant(now)
+	leaseUntil := FormatInstant(now.Add(lease))
 	attempt := job.Attempts + 1
 	if attempt > job.MaxAttempts {
 		_, _ = s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?`,
@@ -583,9 +583,33 @@ func (s *Store) PublishAcquisitionRevision(ctx context.Context, provider, source
 		prov.Downloader = "narou-text-downloader"
 	}
 	base := expected
+	// The engine's remote-inventory snapshot predates this call. Re-verify
+	// inside the publication transaction that every chapter scheduled for
+	// removal is still tombstoned: a re-add committed after the snapshot
+	// aborts the publication with ErrRevisionConflict instead of deleting a
+	// chapter the remote inventory has resurrected. The job stays retryable;
+	// a re-run re-reads the fresh inventory and converges.
+	guard := func(tx *sql.Tx) error {
+		for _, n := range remove {
+			var removed sql.NullString
+			err := tx.QueryRowContext(ctx, `SELECT removed_at FROM acquisition_remote_chapters
+				WHERE provider = ? AND source_id = ? AND number = ?`, provider, sourceID, n).Scan(&removed)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if removed.Valid && removed.String != "" {
+				continue
+			}
+			return fmt.Errorf("%w: chapter %d was re-added remotely after the inventory snapshot", ErrRevisionConflict, n)
+		}
+		return nil
+	}
 	return s.PublishRevision(ctx, PublishRequest{
 		Provider: provider, SourceID: sourceID, Language: src.Language, Title: src.Title,
-		Chapters: chapters, ExpectedRevision: &base, Provenance: prov,
+		Chapters: chapters, ExpectedRevision: &base, Provenance: prov, PostCASGuard: guard,
 	})
 }
 

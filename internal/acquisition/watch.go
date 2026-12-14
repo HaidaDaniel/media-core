@@ -87,6 +87,14 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, 
 			result.Detail = "no bound content source"
 			return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
 		}
+		if errors.Is(err, library.ErrUnsafePath) {
+			// A malformed identity is terminal for this event: settle it so
+			// one bad event cannot abort the whole batch or block the tick
+			// cursor behind it.
+			result.Status = "ignored"
+			result.Detail = "event carries an unsafe source identity"
+			return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, "", result.Detail)
+		}
 		return result, err
 	}
 	_ = src
@@ -222,22 +230,45 @@ func eventSource(ev importer.Event) (string, string, bool) {
 		lower := strings.ToLower(ref)
 		if strings.HasPrefix(lower, "ncode:") {
 			id := strings.TrimSpace(lower[len("ncode:"):])
-			if id != "" {
+			if id != "" && library.ValidSourceID(id) {
 				return "narou", id, true
 			}
 		}
 	}
 	if provider == "narou" {
 		for _, rel := range ev.Releases {
-			if idx := strings.Index(rel.ExternalID, "/"); idx > 0 {
-				id := strings.ToLower(strings.TrimSpace(rel.ExternalID[:idx]))
-				if id != "" {
-					return "narou", id, true
-				}
+			if id := releaseNCODE(rel.ExternalID); id != "" {
+				return "narou", id, true
 			}
 		}
 	}
 	return "", "", false
+}
+
+// releaseNCODE extracts a safe Narou work identity from a release external
+// id. Producers emit "N1234AB/<chapter>"; URL-shaped ids (older producers,
+// or feed entries whose guid is a link) reduce to the URL's first path
+// segment. Anything that is not a safe source identity is rejected so it can
+// never resolve to a scheme fragment such as "https:".
+func releaseNCODE(raw string) string {
+	id := strings.ToLower(strings.TrimSpace(raw))
+	if strings.Contains(id, "://") {
+		u, err := url.Parse(id)
+		if err != nil {
+			return ""
+		}
+		segment := strings.Trim(u.Path, "/")
+		if slash := strings.Index(segment, "/"); slash >= 0 {
+			segment = segment[:slash]
+		}
+		id = segment
+	} else if idx := strings.Index(id, "/"); idx > 0 {
+		id = id[:idx]
+	}
+	if id == "" || !library.ValidSourceID(id) {
+		return ""
+	}
+	return id
 }
 
 func chapterUpdates(ev importer.Event) []library.RemoteChapterUpdate {
@@ -324,10 +355,10 @@ func eventObservedAt(ev importer.Event) string {
 			continue
 		}
 		if t, err := time.Parse(time.RFC3339, strings.TrimSpace(*value)); err == nil {
-			return t.UTC().Format(time.RFC3339)
+			return library.FormatInstant(t)
 		}
 	}
-	return time.Now().UTC().Format(time.RFC3339)
+	return library.FormatInstant(time.Now())
 }
 
 func setNarouSourceURL(ctx context.Context, lib *library.Store, provider, sourceID, raw string) {

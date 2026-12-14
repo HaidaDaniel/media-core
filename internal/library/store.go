@@ -262,7 +262,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	// `current` pointer is replaced. A crash or DB failure between the two
 	// leaves the previous pointer untouched; reconcile then reports the
 	// mismatch instead of serving a revision the database never accepted.
-	alreadyPresent, err := s.recordRevision(ctx, src.SourceID, digest, expected, inv, prov, chapters)
+	alreadyPresent, err := s.recordRevision(ctx, src.SourceID, digest, expected, inv, prov, chapters, req.PostCASGuard)
 	if err != nil {
 		if createdRevision && errors.Is(err, ErrRevisionConflict) {
 			_ = os.RemoveAll(revisionDir)
@@ -351,7 +351,7 @@ func (s *Store) revisionExists(ctx context.Context, sourceID, revision string) (
 	return stored, true, nil
 }
 
-func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected string, inv Inventory, prov Provenance, chapters []Chapter) (bool, error) {
+func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected string, inv Inventory, prov Provenance, chapters []Chapter, postCASGuard func(tx *sql.Tx) error) (bool, error) {
 	invJSON, err := json.Marshal(inv)
 	if err != nil {
 		return false, err
@@ -399,6 +399,15 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 			return true, nil
 		}
 		return false, fmt.Errorf("%w: source is now at revision %q", ErrRevisionConflict, current.String)
+	}
+	// The caller's snapshot of remote inventory predates this transaction.
+	// Re-verify it inside the same transaction as the compare-and-swap so a
+	// superseding change (for example a removal re-added by a later event)
+	// aborts the publication instead of being committed.
+	if postCASGuard != nil {
+		if err := postCASGuard(tx); err != nil {
+			return false, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return false, err

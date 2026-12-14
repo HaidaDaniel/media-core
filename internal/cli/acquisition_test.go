@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -35,19 +36,78 @@ func TestAcquireCursorRoundTrip(t *testing.T) {
 	if info.Mode().Perm()&0077 != 0 {
 		t.Fatalf("cursor mode = %v", info.Mode().Perm())
 	}
-	got, err := readAcquireCursor(path)
-	if err != nil || got.LastEventID != "evt_1" {
-		t.Fatalf("cursor = %+v, err = %v", got, err)
+	got, reset := readAcquireCursor(path)
+	if reset != "" || got.LastEventID != "evt_1" {
+		t.Fatalf("cursor = %+v, reset = %q", got, reset)
 	}
-	missing, err := readAcquireCursor(filepath.Join(t.TempDir(), "absent.json"))
-	if err != nil || missing.LastEventID != "" {
-		t.Fatalf("missing cursor = %+v, err = %v", missing, err)
+	missing, reset := readAcquireCursor(filepath.Join(t.TempDir(), "absent.json"))
+	if reset != "" || missing.LastEventID != "" {
+		t.Fatalf("missing cursor = %+v, reset = %q", missing, reset)
 	}
+}
+
+// A corrupt or unreadable cursor file must reset to an empty cursor with an
+// observable reason instead of failing every later tick.
+func TestAcquireCursorCorruptResets(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cursor.json")
 	if err := os.WriteFile(path, []byte("{bad"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readAcquireCursor(path); err == nil {
-		t.Fatal("invalid cursor must be rejected")
+	cursor, reset := readAcquireCursor(path)
+	if cursor.LastEventID != "" {
+		t.Fatalf("corrupt cursor must reset to empty, got %+v", cursor)
+	}
+	if !strings.Contains(reset, "invalid") {
+		t.Fatalf("corrupt cursor reset reason = %q, want an invalid marker", reset)
+	}
+	// The reset must be recoverable: the next successful write replaces it.
+	if err := writeAcquireCursor(path, acquireCursor{LastEventID: "evt_2"}); err != nil {
+		t.Fatal(err)
+	}
+	cursor, reset = readAcquireCursor(path)
+	if reset != "" || cursor.LastEventID != "evt_2" {
+		t.Fatalf("recovered cursor = %+v, reset = %q", cursor, reset)
+	}
+	// An unreadable cursor path (a directory) resets the same way.
+	_, reset = readAcquireCursor(dir)
+	if reset == "" {
+		t.Fatal("unreadable cursor must report a reset reason")
+	}
+}
+
+// Concurrent ticks must not interleave partial cursor content: writes go
+// through unique temporary names, so the cursor file is always valid JSON.
+func TestAcquireCursorConcurrentWritesStayValid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cursor.json")
+	const writers = 8
+	errs := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		go func(i int) {
+			errs <- writeAcquireCursor(path, acquireCursor{LastEventID: "evt_" + strings.Repeat("x", 40) + strconv.Itoa(i)})
+		}(i)
+	}
+	for i := 0; i < writers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cursor acquireCursor
+	if err := json.Unmarshal(raw, &cursor); err != nil {
+		t.Fatalf("cursor file is not valid JSON after concurrent writes: %v (%q)", err, raw)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".tmp-") {
+			t.Fatalf("concurrent write left a temporary file behind: %s", entry.Name())
+		}
 	}
 }
 

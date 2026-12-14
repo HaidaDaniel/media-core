@@ -538,7 +538,19 @@ func TestBackupConcurrentSameName(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := Create(context.Background(), Options{StateDir: dir, DestDir: dest, Name: "race"})
+			// The bounded publish-lock wait is intentional product behavior:
+			// under heavy aggregate test load a publisher may legitimately
+			// find the destination busy. Retry the bounded wait so the
+			// serialization invariant is what gets asserted, not the deadline.
+			var err error
+			deadline := time.Now().Add(30 * time.Second)
+			for {
+				_, err = Create(context.Background(), Options{StateDir: dir, DestDir: dest, Name: "race"})
+				if !errors.Is(err, ErrArchiveBusy) || time.Now().After(deadline) {
+					break
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
 			results <- err
 		}()
 	}

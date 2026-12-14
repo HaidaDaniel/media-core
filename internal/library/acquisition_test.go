@@ -81,3 +81,66 @@ func TestRecoveryDoesNotReopenCompletedJob(t *testing.T) {
 		t.Fatalf("job after recovery = %+v %v", final, err)
 	}
 }
+
+// TestPublishAcquisitionRemovalSupersededByReAdd proves the removal
+// tombstone is re-verified inside the publication transaction: a chapter
+// re-added remotely after the caller's inventory snapshot aborts the
+// publication with ErrRevisionConflict instead of deleting the re-added
+// chapter. Pre-fix, the stale snapshot published straight through.
+func TestPublishAcquisitionRemovalSupersededByReAdd(t *testing.T) {
+	st, _, _ := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "nsupe", "e1", "ja", "t"); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	base, err := st.PublishRevision(ctx, PublishRequest{
+		Provider: "narou", SourceID: "nsupe", Language: "ja", Title: "t",
+		Chapters: []InputChapter{
+			{Number: 1, Text: []byte("one")},
+			{Number: 2, Text: []byte("two")},
+		},
+	})
+	if err != nil {
+		t.Fatalf("base publish: %v", err)
+	}
+	// Chapter 1 is tombstoned remotely: the engine snapshots this state and
+	// schedules its removal...
+	if _, err := st.UpsertRemoteChapters(ctx, "narou", "nsupe", []RemoteChapterUpdate{
+		{Number: 1, Removed: true},
+	}); err != nil {
+		t.Fatalf("tombstone: %v", err)
+	}
+	// ...but a later event re-adds chapter 1 before the removal publishes.
+	if _, err := st.UpsertRemoteChapters(ctx, "narou", "nsupe", []RemoteChapterUpdate{
+		{Number: 1, Removed: false},
+	}); err != nil {
+		t.Fatalf("re-add: %v", err)
+	}
+	// The stale-snapshot removal must abort instead of dropping chapter 1.
+	_, err = st.PublishAcquisitionRevision(ctx, "narou", "nsupe",
+		[]InputChapter{{Number: 2, Text: []byte("two v2")}}, []int{1}, base.RevisionID, Provenance{})
+	if !errors.Is(err, ErrRevisionConflict) {
+		t.Fatalf("superseded removal publish err = %v, want ErrRevisionConflict", err)
+	}
+	src, err := st.Source(ctx, "narou", "nsupe")
+	if err != nil {
+		t.Fatalf("source: %v", err)
+	}
+	if src.CurrentRevision != base.RevisionID {
+		t.Fatalf("current revision moved to %q, want it held at %q", src.CurrentRevision, base.RevisionID)
+	}
+	// Chapter 1 survived the aborted publication.
+	if _, _, err := st.ReadChapter(ctx, "narou", "nsupe", src.CurrentRevision, 1); err != nil {
+		t.Fatalf("chapter 1 must survive the aborted publication: %v", err)
+	}
+	// A removal whose tombstone is still in force publishes normally.
+	if _, err := st.UpsertRemoteChapters(ctx, "narou", "nsupe", []RemoteChapterUpdate{
+		{Number: 1, Removed: true},
+	}); err != nil {
+		t.Fatalf("tombstone 2: %v", err)
+	}
+	if _, err := st.PublishAcquisitionRevision(ctx, "narou", "nsupe",
+		[]InputChapter{{Number: 2, Text: []byte("two")}}, []int{1}, base.RevisionID, Provenance{}); err != nil {
+		t.Fatalf("legitimate removal publish: %v", err)
+	}
+}

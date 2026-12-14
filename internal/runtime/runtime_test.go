@@ -168,11 +168,22 @@ func TestShutdownMCPHTTPTimedOutDrainExitsCleanly(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- serveMCPHTTP(ctx, cfg, mcp.New(nil, nil)) }()
 
+	// The listener binds inside the server goroutine. Under heavy aggregate
+	// test load that goroutine may take a while to be scheduled, so poll for
+	// acceptance with a generous budget instead of assuming a fixed window;
+	// the drain behavior under test is what must stay deterministic.
 	var conn net.Conn
-	for i := 0; i < 100 && conn == nil; i++ {
+	deadline := time.Now().Add(10 * time.Second)
+	for conn == nil && time.Now().Before(deadline) {
 		conn, err = net.DialTimeout("tcp", addr, 50*time.Millisecond)
 		if err != nil {
-			time.Sleep(5 * time.Millisecond)
+			select {
+			case serveErr := <-done:
+				cancel()
+				t.Fatalf("mcp http server exited before accepting on %s: %v", addr, serveErr)
+			default:
+				time.Sleep(10 * time.Millisecond)
+			}
 		}
 	}
 	if conn == nil {

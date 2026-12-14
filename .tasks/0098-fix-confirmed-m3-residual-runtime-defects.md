@@ -1,7 +1,7 @@
 # Task 0098 - Fix confirmed M3 residual runtime defects
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
 Scope: library,acquisition,cli,backup,runtime,tests,docs
@@ -131,4 +131,5 @@ Independently verify the five previously reported M3 residual risks against curr
 - Milestone: M3. Completion-sprint section B. Task 0091 was documentation-only; this task performs the runtime verification and fixes it deferred.
 - Pre-verification evidence (2026-12-14, HEAD f711ce2): the four declared M3 race packages pass; the aggregated `go test -race ./...` fails two tests under load (internal/backup TestBackupConcurrentSameName, internal/runtime TestShutdownMCPHTTPTimedOutDrainExitsCleanly) that pass with -count=3 in isolation.
 - Code-level findings driving the fixes: library nowUTC and eventObservedAt use second-precision RFC3339 while internal/store uses fixed-width milliseconds; eventSource can resolve "https:" from a URL-shaped external_id and Source() then returns ErrUnsafePath, which aborts the whole SyncEvents batch; engine.publish re-reads remote inventory outside the publication transaction; readAcquireCursor fails forever on a corrupt file and writeAcquireCursor shares one fixed .tmp path.
+- Per-risk verdicts (2026-12-14): (1) removal supersede — confirmed defect; fixed with a PostCASGuard re-verifying each removal tombstone inside the recordRevision transaction; TestPublishAcquisitionRemovalSupersededByReAdd fails at the pre-fix commit (verified by stashing the production change). (2) timestamps — confirmed defect; library.FormatInstant/InstantLayout now render fixed-width millisecond instants everywhere nowUTC, lease claim, eventObservedAt and provenance FetchedAt are produced; TestEventObservedAtKeepsMilliseconds pins the form. (3) source identity — confirmed defect; releaseNCODE resolves URL-shaped ids to the first path segment and validates with library.ValidSourceID, a malformed identity settles as terminal "ignored" instead of aborting the batch; TestReleaseNCODE and TestSyncMalformedIdentityDoesNotAbortBatch cover it (pre-fix the package cannot even compile these tests, and the pre-fix eventObservedAt truncated to second precision per the diff). (4) race flakes — harness timing defects, not product defects: the backup publish-lock 5s bounded wait is intentional behavior (test now retries the bounded wait while still asserting exactly-one-winner), and the runtime test only gave the server goroutine ~500ms to bind (now polls up to 10s and surfaces an early server exit). (5) cursor — confirmed defect; readAcquireCursor resets a corrupt/unreadable file to an empty cursor with an observable "cursor_reset" tick marker (full resync is safe because acquisition_event_state dedupes) and writeAcquireCursor uses unique os.CreateTemp names; TestAcquireCursorCorruptResets and TestAcquireCursorConcurrentWritesStayValid cover it.
 - Unstarted implementation contract: regression tests are to be created by this task; none is claimed to pass today.

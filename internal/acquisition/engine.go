@@ -168,7 +168,7 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 	sort.Slice(manifestChapters, func(i, j int) bool { return manifestChapters[i].Number < manifestChapters[j].Number })
 	pub, err := e.lib.PublishAcquisitionRevision(ctx, job.Provider, job.SourceID, inputs, remove, expected, library.Provenance{
 		RequestSHA256: job.RequestSHA256, Downloader: "narou-text-downloader",
-		SourceURL: narouURL(src), FetchedAt: e.now().UTC().Format(time.RFC3339), Publisher: "media-core-acquisition",
+		SourceURL: narouURL(src), FetchedAt: library.FormatInstant(e.now()), Publisher: "media-core-acquisition",
 	})
 	if err != nil {
 		_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), string(manifestJSON), strings.Join(diagnostics, "\n"), "", nil, "")

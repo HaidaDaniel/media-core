@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -290,19 +291,24 @@ func cursorString(p *string) string {
 	return strings.TrimSpace(*p)
 }
 
-func readAcquireCursor(path string) (acquireCursor, error) {
+// readAcquireCursor reads the tick cursor. A missing file is an empty
+// cursor. A corrupt or unreadable file resets to an empty cursor and
+// reports an observable reset reason instead of failing every later tick:
+// a full resync is safe because acquisition_event_state dedupes by event id,
+// and the next successful write replaces the corrupt content.
+func readAcquireCursor(path string) (acquireCursor, string) {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return acquireCursor{}, nil
+		return acquireCursor{}, ""
 	}
 	if err != nil {
-		return acquireCursor{}, err
+		return acquireCursor{}, fmt.Sprintf("cursor unreadable: %v", err)
 	}
 	var cursor acquireCursor
 	if err := json.Unmarshal(raw, &cursor); err != nil {
-		return acquireCursor{}, fmt.Errorf("acquire cursor %q is invalid: %w", path, err)
+		return acquireCursor{}, fmt.Sprintf("cursor invalid: %v", err)
 	}
-	return cursor, nil
+	return cursor, ""
 }
 
 func writeAcquireCursor(path string, cursor acquireCursor) error {
@@ -310,8 +316,20 @@ func writeAcquireCursor(path string, cursor acquireCursor) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0600); err != nil {
+	// A unique temporary name keeps concurrent ticks from interleaving
+	// partial content through one shared .tmp path.
+	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -374,10 +392,7 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 	if cfg.AcquireTickInterval <= 0 {
 		return writeEnvelope(out, map[string]any{"tick": "disabled"}, nil)
 	}
-	cursor, err := readAcquireCursor(cfg.AcquireCursor)
-	if err != nil {
-		return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
-	}
+	cursor, cursorReset := readAcquireCursor(cfg.AcquireCursor)
 	events, nextCursor, err := acquireTickEvents(ctx, cfg, cursor)
 	if err != nil {
 		return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, err.Error()))
@@ -410,11 +425,15 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 		}
 	}
 	sum := sha256.Sum256([]byte(nextCursor))
-	return writeEnvelope(out, map[string]any{
+	tick := map[string]any{
 		"sync": report, "recovered": recovered, "runs": runs,
 		"cursor": nextCursor, "cursor_sha256": hex.EncodeToString(sum[:]),
 		"completed_at": time.Now().UTC().Format(time.RFC3339),
-	}, nil)
+	}
+	if cursorReset != "" {
+		tick["cursor_reset"] = cursorReset
+	}
+	return writeEnvelope(out, tick, nil)
 }
 
 func acquireBaseline(ctx context.Context, lib *library.Store, args []string, out io.Writer) error {
