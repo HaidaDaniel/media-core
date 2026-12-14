@@ -1,7 +1,7 @@
 # Task 0099 - Extend manual import to external editions and translations
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
 Scope: library,cli,httpapi,web,store,tests,docs
@@ -45,6 +45,8 @@ Extend the manual ImportInbox so operators can import single-file works (EPUB, P
 - internal/httpapi/browser_library_test.go
 - internal/cli/library_content.go
 - internal/cli/library_content_test.go
+- internal/app/library_import.go
+- internal/app/library_import_test.go
 - web/src/content/
 - web/src/api/contentApi.ts
 - go.mod
@@ -112,12 +114,14 @@ Extend the manual ImportInbox so operators can import single-file works (EPUB, P
 - docs/decisions.md: record the PDF extraction dependency decision (only if a dependency is added).
 - docs/progress.md: record evidence when the task changes lifecycle.
 
-
 ## Notes
 
-
 - Milestone: M5. Extends the manual import path from the M2/M3 canonical chapter-text flow to the M5 external-edition and external-translation requirements.
-
-
+- Scope expansion (2026-12-14, recorded per the task-scope rule): internal/library/types.go joins the allowed files. TranslationVersion carries the new Origin field surfaced by migration 0020, and the library store types must expose it; the change is additive (one struct field plus its scan) and no consumer semantics change.
+- Scope expansion (2026-12-14, recorded per the task-scope rule): internal/app/library_import.go and its test join the allowed files. The browser routes delegate every service call through app.Service (the transport owns only session, Origin and CSRF per ADR-0025), so the new preview/import/external-translation services need a same-package app passthrough; contracts.go itself stays untouched and the passthrough lives in a new file.
 - Pre-verification baseline: translation_versions FK (source_id,source_revision) -> content_revisions per migration 0015; identity index with COALESCE(translator_run_id,'') per migration 0017; migrations auto-discover via go:embed migrations/*.sql and schema stands at 0019, so 0020 is free (0095 deferred its audit-table migration and had to defer registration in the explicit exportTableRegistry in internal/app/export.go). EPUB parsing is planned on stdlib archive/zip + encoding/xml.
 - Regression tests are to be created by this task; none is claimed to pass today.
+- Implementation record (2026-12-14): migration 0020 adds `translation_versions.origin` ('machine'|'imported', default 'machine') and rebuilds the identity index (migration 0017) to include origin, so a machine draft and an imported translation coexist on one revision. No new tables, so exportTableRegistry needs no new entry; exportTableRows uses SELECT * and the origin column exports automatically (pinned by TestExportRegistryCoversSchema). EPUB extraction uses stdlib archive/zip + encoding/xml with zip-bomb bounds; PDF extraction uses github.com/ledongthuc/pdf (ADR-0026, now a direct dependency after go mod tidy).
+- Duplicate detection keys on domain.SearchKey(title) against active work_titles joined to non-archived works, plus a bounded scan of other staged inbox entries (txt first line, EPUB metadata title). Imported translation chapters store an empty source_sha256 as the explicit no-source-alignment marker and bypass PutTranslationChapter (which requires an expected source hash) via a direct insert in ImportExternalTranslation; the binding requires an existing content revision.
+- InboxImportRequest gains OverrideDuplicates; single-file (.txt/.epub/.pdf) entries dispatch to the new importInboxSingleFile path while directory entries keep byte-identical canonical behavior (existing inbox tests pass untouched). Quarantine now supports single files by moving them into a timestamped quarantine directory with reason.txt. A missing inbox entry is classified ErrInvalidInput so the browser routes return 400/404 instead of 500.
+- Browser routes: POST /api/v1/library-browser/import-preview and POST /api/v1/library-browser/translations/import, both session+CSRF gated with strict decode, delegating through app.Service passthroughs in internal/app/library_import.go (ADR-0025); no machine bearer credentials involved. CLI gains `library import-preview` and `library import-translation` subcommands.

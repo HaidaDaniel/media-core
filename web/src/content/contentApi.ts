@@ -37,7 +37,8 @@ export interface TranslationVersionWire {
   edition_id: string;
   language: string;
   source_revision: string;
-  translator_run_id: string;
+  translator_run_id?: string;
+  origin: string;
   status: string;
 }
 
@@ -107,10 +108,46 @@ export interface ImportInput {
   language: string;
   title: string;
   dry_run: boolean;
+  override_duplicates: boolean;
 }
 
 export function importInbox(input: ImportInput): Promise<ImportResultWire> {
   return post<ImportResultWire>("/library-browser/import", input);
+}
+
+export interface DuplicateCandidateWire {
+  where: string;
+  work_id?: string;
+  name?: string;
+  title: string;
+}
+
+export interface InboxPreviewWire {
+  name: string;
+  format: string;
+  chapters: number;
+  title?: string;
+  creator?: string;
+  language?: string;
+  duplicates?: DuplicateCandidateWire[];
+  warnings?: string[];
+}
+
+export function previewInboxImport(name: string): Promise<InboxPreviewWire> {
+  return post<InboxPreviewWire>("/library-browser/import-preview", { name });
+}
+
+export interface ExternalTranslationInput {
+  edition_id: string;
+  provider: string;
+  source_id: string;
+  source_revision: string;
+  language: string;
+  chapters: Array<{ number: number; text: string }>;
+}
+
+export function importExternalTranslation(input: ExternalTranslationInput): Promise<TranslationVersionWire> {
+  return post<TranslationVersionWire>("/library-browser/translations/import", input);
 }
 
 export interface CreateJobInput {

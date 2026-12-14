@@ -1,0 +1,715 @@
+// Single-file manual import and imported external translations. The inbox
+// gains a single-file mode (.txt, .epub, .pdf) alongside the untouched
+// canonical NNNN.txt directory mode: preview, duplicate detection,
+// confirmation, quarantine and immutable publication. Imported external
+// translations bind only to an operator-confirmed existing source revision
+// and carry origin "imported", never fabricating per-chapter source
+// alignment.
+package library
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/ledongthuc/pdf"
+)
+
+const (
+	// maxInboxFileBytes bounds one staged single file. PDFs may be larger
+	// than the canonical chapter-text limit, but the bound stays explicit.
+	maxInboxFileBytes = 256 << 20
+	// maxEPUBUncompressedBytes bounds the total decompressed EPUB payload
+	// so a zip bomb cannot exhaust memory before publication.
+	maxEPUBUncompressedBytes = 256 << 20
+	// maxInboxStagedScan bounds how many other inbox entries the duplicate
+	// scan inspects, keeping preview bounded.
+	maxInboxStagedScan = 64
+)
+
+// InboxDuplicate is one candidate whose normalized title matches an
+// imported work's extracted title: either an existing library work or
+// another staged inbox entry. The operator must acknowledge or override
+// duplicates before publication.
+type InboxDuplicate struct {
+	// Where is "library" for an existing work or "staged" for another
+	// inbox entry.
+	Where  string `json:"where"`
+	WorkID string `json:"work_id,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Title  string `json:"title"`
+}
+
+// InboxPreview is the read-only inspection of one inbox entry. It never
+// publishes, quarantines or writes; confirmation is a separate import call.
+type InboxPreview struct {
+	Name       string           `json:"name"`
+	Format     string           `json:"format"`
+	Chapters   int              `json:"chapters"`
+	Title      string           `json:"title,omitempty"`
+	Creator    string           `json:"creator,omitempty"`
+	Language   string           `json:"language,omitempty"`
+	Duplicates []InboxDuplicate `json:"duplicates,omitempty"`
+	Warnings   []string         `json:"warnings,omitempty"`
+}
+
+// singleFileFormat maps an inbox file extension to its import format.
+func singleFileFormat(name string) (string, bool) {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".txt":
+		return "txt", true
+	case ".epub":
+		return "epub", true
+	case ".pdf":
+		return "pdf", true
+	}
+	return "", false
+}
+
+// extractedWork is one single file's extracted import content.
+type extractedWork struct {
+	Format   string
+	Title    string
+	Creator  string
+	Language string
+	Chapters []InputChapter
+}
+
+// extractInboxFile extracts one staged single file into import chapters.
+// Extraction failures return a bounded human reason for quarantine.
+func extractInboxFile(p string) (extractedWork, string, error) {
+	format, ok := singleFileFormat(p)
+	if !ok {
+		return extractedWork{}, fmt.Sprintf("unsupported file extension %q: expected .txt, .epub or .pdf", filepath.Ext(p)),
+			fmt.Errorf("%w: unsupported inbox file %q", ErrInvalidInput, filepath.Ext(p))
+	}
+	info, err := os.Lstat(p)
+	if err != nil {
+		return extractedWork{}, "cannot inspect inbox file", err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return extractedWork{}, fmt.Sprintf("file %q must be a regular, non-symlinked file", filepath.Base(p)),
+			fmt.Errorf("%w: inbox file is not regular", ErrUnsafePath)
+	}
+	if info.Size() > maxInboxFileBytes {
+		return extractedWork{}, "inbox file exceeds the byte limit", fmt.Errorf("%w: inbox file is too large", ErrInvalidInput)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return extractedWork{}, "cannot read inbox file", err
+	}
+	switch format {
+	case "txt":
+		if !utf8.Valid(raw) {
+			return extractedWork{}, "file is not valid UTF-8", fmt.Errorf("%w: inbox file is not UTF-8", ErrInvalidInput)
+		}
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return extractedWork{}, "file is empty", fmt.Errorf("%w: inbox file is empty", ErrInvalidInput)
+		}
+		// Plain text carries no metadata; its first line is the title
+		// candidate used for preview and duplicate detection only.
+		title := ""
+		for _, line := range strings.Split(string(raw), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				if len(line) > 200 {
+					line = line[:200]
+				}
+				title = line
+				break
+			}
+		}
+		return extractedWork{Format: "txt", Title: title, Chapters: []InputChapter{{Number: 1, Text: raw}}}, "", nil
+	case "epub":
+		content, reason, err := extractEPUB(raw)
+		if err != nil {
+			return extractedWork{}, reason, err
+		}
+		return extractedWork{
+			Format: "epub", Title: content.Title, Creator: content.Creator,
+			Language: content.Language, Chapters: content.Chapters,
+		}, "", nil
+	case "pdf":
+		text, err := extractPDFText(p)
+		if err != nil {
+			return extractedWork{}, "PDF text extraction failed (encrypted or corrupt?)", err
+		}
+		if len(bytes.TrimSpace([]byte(text))) == 0 {
+			return extractedWork{}, "PDF carries no extractable text", fmt.Errorf("%w: PDF has no extractable text", ErrInvalidInput)
+		}
+		return extractedWork{Format: "pdf", Chapters: []InputChapter{{Number: 1, Text: []byte(text)}}}, "", nil
+	}
+	return extractedWork{}, "unreachable format", fmt.Errorf("%w: unreachable format", ErrInvalidInput)
+}
+
+// PreviewInboxImport inspects one inbox entry without publishing or
+// quarantining anything. Directory entries preview in canonical mode;
+// single files preview their extracted metadata and duplicate candidates.
+func (s *Store) PreviewInboxImport(ctx context.Context, name string) (InboxPreview, error) {
+	entry, isDir, err := s.resolveInboxEntry(name)
+	if err != nil {
+		return InboxPreview{}, err
+	}
+	preview := InboxPreview{Name: name}
+	if isDir {
+		chapters, _, err := s.readInboxEntry(entry)
+		if err != nil {
+			return InboxPreview{}, fmt.Errorf("inbox entry %q: %w", name, err)
+		}
+		preview.Format = "chapters"
+		preview.Chapters = len(chapters)
+		return preview, nil
+	}
+	work, reason, err := extractInboxFile(entry)
+	if err != nil {
+		return InboxPreview{}, fmt.Errorf("inbox entry %q: %s: %w", name, reason, err)
+	}
+	preview.Format = work.Format
+	preview.Chapters = len(work.Chapters)
+	preview.Title = work.Title
+	preview.Creator = work.Creator
+	preview.Language = work.Language
+	preview.Duplicates, err = s.duplicateCandidates(ctx, name, work.Title)
+	if err != nil {
+		return InboxPreview{}, err
+	}
+	return preview, nil
+}
+
+// duplicateCandidates lists existing library works and other staged inbox
+// entries whose normalized title matches the given title, bounding both
+// scans so the preview stays bounded.
+func (s *Store) duplicateCandidates(ctx context.Context, excludeName, title string) ([]InboxDuplicate, error) {
+	key := domain.SearchKey(title)
+	out := []InboxDuplicate{}
+	if key == "" {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT w.id, t.text
+		FROM work_titles t JOIN works w ON w.id = t.work_id
+		WHERE t.search_key = ? AND t.retired_at IS NULL
+		ORDER BY t.text, t.id LIMIT 10`, key)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var d InboxDuplicate
+		if err := rows.Scan(&d.WorkID, &d.Title); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		d.Where = "library"
+		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	staged, err := s.stagedDuplicateCandidates(excludeName, key)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, staged...), nil
+}
+
+// stagedDuplicateCandidates extracts titles from other inbox entries and
+// reports the ones whose normalized title matches. Title-only extraction
+// keeps the scan cheap: plain text uses its first line, EPUB its metadata,
+// and PDFs and directories are skipped.
+func (s *Store) stagedDuplicateCandidates(excludeName, key string) ([]InboxDuplicate, error) {
+	root, err := filepath.Abs(s.Root())
+	if err != nil {
+		return nil, err
+	}
+	inbox := filepath.Join(root, "inbox")
+	entries, err := os.ReadDir(inbox)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	out := []InboxDuplicate{}
+	scanned := 0
+	for _, e := range entries {
+		if e.Name() == excludeName || scanned >= maxInboxStagedScan {
+			continue
+		}
+		scanned++
+		title, ok := stagedEntryTitle(filepath.Join(inbox, e.Name()), e.IsDir())
+		if !ok || domain.SearchKey(title) != key {
+			continue
+		}
+		out = append(out, InboxDuplicate{Where: "staged", Name: e.Name(), Title: title})
+	}
+	return out, nil
+}
+
+// stagedEntryTitle extracts a cheap title guess from one inbox entry.
+func stagedEntryTitle(p string, isDir bool) (string, bool) {
+	if isDir {
+		return "", false
+	}
+	format, ok := singleFileFormat(p)
+	if !ok {
+		return "", false
+	}
+	switch format {
+	case "txt":
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return "", false
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			line = strings.TrimSpace(line)
+			if line != "" {
+				if len(line) > 200 {
+					line = line[:200]
+				}
+				return line, true
+			}
+		}
+		return "", false
+	case "epub":
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return "", false
+		}
+		content, _, err := extractEPUB(raw)
+		if err != nil {
+			return "", false
+		}
+		return content.Title, content.Title != ""
+	}
+	return "", false
+}
+
+// ImportExternalTranslationRequest binds one imported external translation
+// to an operator-confirmed existing source revision.
+type ImportExternalTranslationRequest struct {
+	EditionID      string
+	Provider       string
+	SourceID       string
+	SourceRevision string
+	Language       string
+	Chapters       []InputChapter
+}
+
+// ImportExternalTranslation creates one imported translation version bound
+// to a confirmed existing source revision, with origin "imported". It never
+// fabricates per-chapter source alignment: stored chapters record an empty
+// source hash, and the version binds only through the (source_id,
+// source_revision) foreign key migrations 0015/0017 establish. A repeated
+// identical import returns the existing version instead of duplicating it.
+func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExternalTranslationRequest) (TranslationVersion, error) {
+	if req.EditionID == "" || req.Language == "" {
+		return TranslationVersion{}, fmt.Errorf("%w: edition id and language are required", ErrTranslationConflict)
+	}
+	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
+		return TranslationVersion{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)
+	}
+	if !validSHA(req.SourceRevision) {
+		return TranslationVersion{}, fmt.Errorf("%w: invalid source revision %q", ErrUnsafePath, req.SourceRevision)
+	}
+	if len(req.Chapters) == 0 {
+		return TranslationVersion{}, fmt.Errorf("%w: at least one translated chapter is required", ErrTranslationConflict)
+	}
+	for i, c := range req.Chapters {
+		if len(c.Text) == 0 {
+			return TranslationVersion{}, fmt.Errorf("%w: chapter %d text is empty", ErrTranslationConflict, i+1)
+		}
+	}
+	src, err := s.Source(ctx, req.Provider, req.SourceID)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	if src.EditionID != req.EditionID {
+		return TranslationVersion{}, fmt.Errorf("%w: source is bound to a different edition", ErrTranslationConflict)
+	}
+	if _, found, err := s.revisionExists(ctx, src.SourceID, req.SourceRevision); err != nil {
+		return TranslationVersion{}, err
+	} else if !found {
+		return TranslationVersion{}, ErrRevisionNotFound
+	}
+	// Idempotent identity: one imported version per edition, language,
+	// source, revision and origin (migration 0020 includes origin in the
+	// unique identity index), so a machine draft and an imported external
+	// translation can coexist on one revision without masking each other.
+	var existing TranslationVersion
+	var run sql.NullString
+	var finalized sql.NullString
+	err = s.db.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
+		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
+		FROM translation_versions
+		WHERE edition_id = ? AND language = ? AND source_id = ? AND source_revision = ?
+		  AND COALESCE(translator_run_id, '') = '' AND origin = 'imported'
+		ORDER BY created_at, id LIMIT 1`,
+		req.EditionID, req.Language, src.SourceID, req.SourceRevision).Scan(
+		&existing.ID, &existing.EditionID, &existing.Language, &existing.SourceID, &existing.SourceRevision,
+		&run, &existing.Origin, &existing.Status, &existing.CreatedAt, &existing.UpdatedAt, &finalized)
+	if err == nil {
+		existing.TranslatorRunID = run.String
+		if finalized.Valid {
+			existing.FinalizedAt = finalized.String
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return TranslationVersion{}, err
+	}
+	for i := range req.Chapters {
+		if err := s.putBlob(req.Chapters[i].Text); err != nil {
+			return TranslationVersion{}, err
+		}
+	}
+	id, err := domain.NewUUID()
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	now := nowUTC()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO translation_versions
+		(id, edition_id, language, source_id, source_revision, translator_run_id, origin, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, NULL, 'imported', 'draft', ?, ?)`,
+		id, req.EditionID, req.Language, src.SourceID, req.SourceRevision, now, now); err != nil {
+		return TranslationVersion{}, fmt.Errorf("library: insert imported translation version: %w", err)
+	}
+	for i, c := range req.Chapters {
+		number := c.Number
+		if number < 1 {
+			number = i + 1
+		}
+		// The empty source hash is the explicit "no source alignment"
+		// marker: an imported external translation is not claimed to align
+		// chapter-for-chapter with the bound source revision.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO translation_chapters
+			(version_id, number, source_sha256, blob_sha256, status, updated_at)
+			VALUES (?, ?, '', ?, 'draft', ?)
+			ON CONFLICT (version_id, number) DO UPDATE SET
+				blob_sha256 = excluded.blob_sha256, status = 'draft', updated_at = excluded.updated_at`,
+			id, number, SHA256(c.Text), now); err != nil {
+			return TranslationVersion{}, fmt.Errorf("library: store imported translation chapter: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return TranslationVersion{}, err
+	}
+	dir, err := s.layout.ensureTranslationDir(req.EditionID, id)
+	if err != nil {
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
+		return TranslationVersion{}, err
+	}
+	v := TranslationVersion{
+		ID: id, EditionID: req.EditionID, Language: req.Language, SourceID: src.SourceID,
+		SourceRevision: req.SourceRevision, Origin: "imported",
+		Status: "draft", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := s.writeTranslationManifest(dir, v); err != nil {
+		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
+		_ = os.RemoveAll(dir)
+		return TranslationVersion{}, err
+	}
+	return v, nil
+}
+
+// epubContent is one EPUB's extracted metadata and spine chapters.
+type epubContent struct {
+	Title    string
+	Creator  string
+	Language string
+	Chapters []InputChapter
+}
+
+type epubContainer struct {
+	Rootfiles struct {
+		Rootfile struct {
+			FilePath string `xml:"full-path,attr"`
+		} `xml:"rootfile"`
+	} `xml:"rootfiles"`
+}
+
+type epubOPF struct {
+	Metadata struct {
+		Title    string `xml:"title"`
+		Creator  string `xml:"creator"`
+		Language string `xml:"language"`
+	} `xml:"metadata"`
+	Manifest struct {
+		Items []struct {
+			ID        string `xml:"id,attr"`
+			Href      string `xml:"href,attr"`
+			MediaType string `xml:"media-type,attr"`
+		} `xml:"item"`
+	} `xml:"manifest"`
+	Spine struct {
+		ItemRefs []struct {
+			IDRef string `xml:"idref,attr"`
+		} `xml:"itemref"`
+	} `xml:"spine"`
+}
+
+// extractEPUB parses the container, OPF metadata and spine of an EPUB and
+// extracts each spine document's text. It is best-effort by design: an
+// unparseable EPUB quarantines with a reason instead of importing garbage.
+func extractEPUB(raw []byte) (epubContent, string, error) {
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return epubContent{}, "EPUB container is not a readable zip", fmt.Errorf("%w: epub container: %v", ErrInvalidInput, err)
+	}
+	var containerFile *zip.File
+	for _, f := range zr.File {
+		if f.Name == "META-INF/container.xml" {
+			containerFile = f
+			break
+		}
+	}
+	if containerFile == nil {
+		return epubContent{}, "EPUB lacks META-INF/container.xml", fmt.Errorf("%w: epub lacks container", ErrInvalidInput)
+	}
+	containerRaw, err := readBoundedZipFile(containerFile, maxEPUBUncompressedBytes)
+	if err != nil {
+		return epubContent{}, "EPUB container.xml is unreadable", err
+	}
+	var container epubContainer
+	if err := xml.Unmarshal(containerRaw, &container); err != nil {
+		return epubContent{}, "EPUB container.xml is not valid XML", fmt.Errorf("%w: epub container xml: %v", ErrInvalidInput, err)
+	}
+	byName := map[string]*zip.File{}
+	for _, f := range zr.File {
+		byName[strings.TrimPrefix(f.Name, "/")] = f
+	}
+	opfPath := strings.TrimSpace(container.Rootfiles.Rootfile.FilePath)
+	if opfPath == "" {
+		return epubContent{}, "EPUB container names no root file", fmt.Errorf("%w: epub has no rootfile", ErrInvalidInput)
+	}
+	opfFile := byName[strings.TrimPrefix(opfPath, "/")]
+	if opfFile == nil {
+		return epubContent{}, fmt.Sprintf("EPUB root file %q is missing", opfPath), fmt.Errorf("%w: epub rootfile missing", ErrInvalidInput)
+	}
+	opfRaw, err := readBoundedZipFile(opfFile, maxEPUBUncompressedBytes)
+	if err != nil {
+		return epubContent{}, "EPUB root file is unreadable", err
+	}
+	var opf epubOPF
+	if err := xml.Unmarshal(opfRaw, &opf); err != nil {
+		return epubContent{}, "EPUB root file is not valid XML", fmt.Errorf("%w: epub opf xml: %v", ErrInvalidInput, err)
+	}
+	content := epubContent{
+		Title:    strings.TrimSpace(opf.Metadata.Title),
+		Creator:  strings.TrimSpace(opf.Metadata.Creator),
+		Language: strings.TrimSpace(opf.Metadata.Language),
+	}
+	byID := map[string]string{}
+	for _, item := range opf.Manifest.Items {
+		byID[item.ID] = item.Href
+	}
+	opfDir := path.Dir(filepath.ToSlash(opfPath))
+	total := int64(0)
+	for _, ref := range opf.Spine.ItemRefs {
+		href, ok := byID[ref.IDRef]
+		if !ok || !safeEPUBHref(href) {
+			continue
+		}
+		joined := href
+		if opfDir != "." && opfDir != "" {
+			joined = opfDir + "/" + href
+		}
+		f := byName[strings.TrimPrefix(path.Clean("/"+joined), "/")]
+		if f == nil {
+			continue
+		}
+		data, err := readBoundedZipFile(f, maxEPUBUncompressedBytes)
+		if err != nil {
+			return epubContent{}, "an EPUB spine document is unreadable or the archive is too large", err
+		}
+		total += int64(len(data))
+		if total > maxEPUBUncompressedBytes {
+			return epubContent{}, "EPUB exceeds the decompressed byte limit", fmt.Errorf("%w: epub too large", ErrInvalidInput)
+		}
+		text := strings.TrimSpace(htmlToText(data))
+		if text == "" {
+			continue
+		}
+		content.Chapters = append(content.Chapters, InputChapter{Number: len(content.Chapters) + 1, Text: []byte(text)})
+	}
+	if len(content.Chapters) == 0 {
+		return epubContent{}, "EPUB spine yields no extractable text", fmt.Errorf("%w: epub has no text", ErrInvalidInput)
+	}
+	return content, "", nil
+}
+
+// safeEPUBHref rejects absolute and escaping hrefs inside the archive.
+func safeEPUBHref(href string) bool {
+	href = strings.TrimSpace(href)
+	if href == "" || strings.HasPrefix(href, "/") || strings.Contains(href, "\\") {
+		return false
+	}
+	for _, segment := range strings.Split(href, "/") {
+		if segment == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+func readBoundedZipFile(f *zip.File, limit int64) ([]byte, error) {
+	if f.UncompressedSize64 > uint64(limit) {
+		return nil, fmt.Errorf("%w: zip entry exceeds the decompressed limit", ErrInvalidInput)
+	}
+	rc, err := f.Open()
+	if err != nil {
+		return nil, fmt.Errorf("%w: zip entry: %v", ErrInvalidInput, err)
+	}
+	defer rc.Close()
+	return io.ReadAll(io.LimitReader(rc, limit+1))
+}
+
+// extractPDFText extracts a PDF's plain text through the recorded
+// pure-Go extractor (ADR-0026). Encrypted or corrupt PDFs fail here and
+// quarantine with a reason.
+func extractPDFText(p string) (string, error) {
+	file, reader, err := pdf.Open(p)
+	if err != nil {
+		return "", fmt.Errorf("%w: pdf open: %v", ErrInvalidInput, err)
+	}
+	defer file.Close()
+	plain, err := reader.GetPlainText()
+	if err != nil {
+		return "", fmt.Errorf("%w: pdf text: %v", ErrInvalidInput, err)
+	}
+	data, err := io.ReadAll(io.LimitReader(plain, maxInboxFileBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("%w: pdf read: %v", ErrInvalidInput, err)
+	}
+	if int64(len(data)) > maxInboxFileBytes {
+		return "", fmt.Errorf("%w: pdf text exceeds the limit", ErrInvalidInput)
+	}
+	return string(data), nil
+}
+
+// htmlToText is a best-effort XHTML-to-text reduction: it drops markup,
+// keeps paragraph breaks, skips style/script bodies and unescapes entities.
+// It is not a conforming HTML parser; imported text is operator-reviewed
+// through the preview flow before publication.
+func htmlToText(src []byte) string {
+	var b strings.Builder
+	skip := 0
+	for i := 0; i < len(src); {
+		if src[i] == '<' {
+			end := bytes.IndexByte(src[i:], '>')
+			if end < 0 {
+				break
+			}
+			tag := strings.ToLower(string(src[i : i+end+1]))
+			switch {
+			case strings.HasPrefix(tag, "<script"), strings.HasPrefix(tag, "<style"):
+				skip++
+			case strings.HasPrefix(tag, "</script"), strings.HasPrefix(tag, "</style"):
+				if skip > 0 {
+					skip--
+				}
+			case skip == 0:
+				if strings.HasPrefix(tag, "<p") || strings.HasPrefix(tag, "<div") ||
+					strings.HasPrefix(tag, "<br") || strings.HasPrefix(tag, "</p") ||
+					strings.HasPrefix(tag, "</div") || strings.HasPrefix(tag, "<h") {
+					b.WriteByte('\n')
+				}
+			}
+			i += end + 1
+			continue
+		}
+		if skip == 0 {
+			b.WriteByte(src[i])
+		}
+		i++
+	}
+	text := html.UnescapeString(b.String())
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// importInboxSingleFile imports one staged single file: extract, check
+// duplicates, quarantine rejects with a reason, or publish immutably. A
+// successful import leaves the inbox entry intact, matching the canonical
+// directory-mode replay behavior.
+func (s *Store) importInboxSingleFile(ctx context.Context, req InboxImportRequest, entry string, result InboxImportResult) (InboxImportResult, error) {
+	work, reason, err := extractInboxFile(entry)
+	if err != nil {
+		if req.DryRun {
+			return result, fmt.Errorf("inbox entry %q: %s: %w", req.Name, reason, err)
+		}
+		q, qerr := s.quarantine(req.Name, entry, reason)
+		if qerr != nil {
+			return result, fmt.Errorf("import failed and quarantine failed: %v; %w", qerr, err)
+		}
+		result.Status = "quarantined"
+		result.Quarantine = q
+		result.Reason = reason
+		return result, err
+	}
+	title := req.Title
+	if title == "" {
+		title = work.Title
+	}
+	if title == "" {
+		title = strings.TrimSuffix(filepath.Base(entry), filepath.Ext(entry))
+	}
+	duplicates, err := s.duplicateCandidates(ctx, req.Name, title)
+	if err != nil {
+		return result, err
+	}
+	if len(duplicates) > 0 && !req.OverrideDuplicates && !req.DryRun {
+		reason := fmt.Sprintf("duplicate title candidates found (%d); re-import with duplicate override to publish anyway", len(duplicates))
+		q, qerr := s.quarantine(req.Name, entry, reason)
+		if qerr != nil {
+			return result, fmt.Errorf("import failed and quarantine failed: %v", qerr)
+		}
+		result.Status = "quarantined"
+		result.Quarantine = q
+		result.Reason = reason
+		return result, fmt.Errorf("%w: %s", ErrInvalidInput, reason)
+	}
+	if req.DryRun {
+		result.Status = "validated"
+		result.Chapters = len(work.Chapters)
+		return result, nil
+	}
+	pub, err := s.PublishRevision(ctx, PublishRequest{
+		Provider: req.Provider, SourceID: req.SourceID,
+		Language: req.Language, Title: title,
+		Chapters: work.Chapters,
+		Provenance: Provenance{Version: 1, Publisher: "manual-inbox-file", PublishedAt: nowUTC()},
+	})
+	if err != nil {
+		return result, err
+	}
+	result.Chapters = len(work.Chapters)
+	result.RevisionID = pub.RevisionID
+	if pub.Status == "unchanged" || pub.Status == "existing" || pub.Status == "already_present" {
+		result.Status = pub.Status
+	}
+	return result, nil
+}

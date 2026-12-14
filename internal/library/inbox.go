@@ -5,6 +5,7 @@ package library
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,14 +22,19 @@ const (
 	maxReasonBytes   = 4096
 )
 
-// InboxImportRequest names one entry in the library root's inbox.
+// InboxImportRequest names one entry in the library root's inbox. A
+// directory entry imports in canonical NNNN.txt mode; a single .txt, .epub
+// or .pdf file imports in single-file mode. OverrideDuplicates publishes a
+// single-file import whose extracted title collides with the library or
+// another staged entry instead of quarantining it.
 type InboxImportRequest struct {
-	Name     string
-	Provider string
-	SourceID string
-	Language string
-	Title    string
-	DryRun   bool
+	Name               string
+	Provider           string
+	SourceID           string
+	Language           string
+	Title              string
+	DryRun             bool
+	OverrideDuplicates bool
 }
 
 // InboxImportResult reports a validated manual import.
@@ -44,18 +50,27 @@ type InboxImportResult struct {
 // ImportInbox reads one named entry from inbox/, validates canonical
 // NNNN.txt chapters, and publishes it as an immutable source revision by
 // reusing PublishRevision. Invalid input moves the entry to quarantine with
-// a bounded reason file and leaves the database untouched.
+// a bounded reason file and leaves the database untouched. A single .txt,
+// .epub or .pdf file entry imports through the single-file path in
+// import_external.go; directory entries keep the canonical behavior
+// unchanged.
 func (s *Store) ImportInbox(ctx context.Context, req InboxImportRequest) (InboxImportResult, error) {
 	result := InboxImportResult{Name: req.Name, Status: "imported"}
 	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
 		return result, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)
 	}
-	if req.Language == "" || req.Title == "" {
-		return result, fmt.Errorf("%w: language and title are required", ErrInvalidInput)
+	if req.Language == "" {
+		return result, fmt.Errorf("%w: language is required", ErrInvalidInput)
 	}
-	entry, err := s.inboxEntry(req.Name)
+	entry, isDir, err := s.resolveInboxEntry(req.Name)
 	if err != nil {
 		return result, err
+	}
+	if !isDir {
+		return s.importInboxSingleFile(ctx, req, entry, result)
+	}
+	if req.Title == "" {
+		return result, fmt.Errorf("%w: language and title are required", ErrInvalidInput)
 	}
 	chapters, reason, err := s.readInboxEntry(entry)
 	if err != nil {
@@ -91,36 +106,54 @@ func (s *Store) ImportInbox(ctx context.Context, req InboxImportRequest) (InboxI
 }
 
 func (s *Store) inboxEntry(name string) (string, error) {
-	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-		return "", fmt.Errorf("%w: inbox name %q must be a single entry name", ErrUnsafePath, name)
-	}
-	root, err := filepath.Abs(s.Root())
+	entry, isDir, err := s.resolveInboxEntry(name)
 	if err != nil {
 		return "", err
 	}
+	if !isDir {
+		return "", fmt.Errorf("%w: inbox entry %q must be a directory", ErrInvalidInput, name)
+	}
+	return entry, nil
+}
+
+// resolveInboxEntry resolves one inbox entry name to its absolute path,
+// rejecting traversal, symlinks and escapes exactly as before. It reports
+// whether the entry is a directory so callers can dispatch canonical
+// chapter-directory imports and single-file imports.
+func (s *Store) resolveInboxEntry(name string) (string, bool, error) {
+	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+		return "", false, fmt.Errorf("%w: inbox name %q must be a single entry name", ErrUnsafePath, name)
+	}
+	root, err := filepath.Abs(s.Root())
+	if err != nil {
+		return "", false, err
+	}
 	inbox := filepath.Join(root, "inbox")
 	if info, err := os.Lstat(inbox); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("%w: inbox must not be a symlink", ErrUnsafePath)
+		return "", false, fmt.Errorf("%w: inbox must not be a symlink", ErrUnsafePath)
 	}
 	entry := filepath.Join(inbox, name)
 	info, err := os.Lstat(entry)
 	if err != nil {
-		return "", fmt.Errorf("inbox entry %q: %w", name, err)
+		if errors.Is(err, os.ErrNotExist) {
+			return "", false, fmt.Errorf("%w: inbox entry %q does not exist", ErrInvalidInput, name)
+		}
+		return "", false, fmt.Errorf("inbox entry %q: %w", name, err)
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("%w: inbox entry %q must not be a symlink", ErrUnsafePath, name)
+		return "", false, fmt.Errorf("%w: inbox entry %q must not be a symlink", ErrUnsafePath, name)
 	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("%w: inbox entry %q must be a directory", ErrInvalidInput, name)
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return "", false, fmt.Errorf("%w: inbox entry %q must be a directory or a regular file", ErrInvalidInput, name)
 	}
 	abs, err := filepath.Abs(entry)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if filepath.Dir(abs) != inbox {
-		return "", fmt.Errorf("%w: inbox entry %q escapes the inbox", ErrUnsafePath, name)
+		return "", false, fmt.Errorf("%w: inbox entry %q escapes the inbox", ErrUnsafePath, name)
 	}
-	return entry, nil
+	return entry, info.IsDir(), nil
 }
 
 func (s *Store) readInboxEntry(entry string) ([]InputChapter, string, error) {
@@ -192,11 +225,26 @@ func (s *Store) quarantine(name, entry, reason string) (string, error) {
 	}
 	txn := time.Now().UTC().Format("20060102T150405.000000000Z")
 	dest := filepath.Join(root, "quarantine", txn)
-	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+	entryInfo, err := os.Lstat(entry)
+	if err != nil {
 		return "", err
 	}
-	if err := os.Rename(entry, dest); err != nil {
-		return "", err
+	if entryInfo.IsDir() {
+		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+			return "", err
+		}
+		if err := os.Rename(entry, dest); err != nil {
+			return "", err
+		}
+	} else {
+		// A single file lands in its own quarantine directory so the
+		// reason file can sit beside it, exactly like a directory entry.
+		if err := os.MkdirAll(dest, 0700); err != nil {
+			return "", err
+		}
+		if err := os.Rename(entry, filepath.Join(dest, filepath.Base(entry))); err != nil {
+			return "", err
+		}
 	}
 	if len(reason) > maxReasonBytes {
 		reason = reason[:maxReasonBytes]

@@ -9,12 +9,15 @@ import {
   bindLibrarySource,
   createDownloadJob,
   createTranslation,
+  importExternalTranslation,
   importInbox,
   librarySource,
   libraryStatus,
+  previewInboxImport,
   setPolicy,
   type DownloadJobWire,
   type ImportResultWire,
+  type InboxPreviewWire,
   type LibraryStatusWire,
   type SourceViewWire,
 } from "./contentApi";
@@ -33,6 +36,10 @@ export function ContentPage(): JSX.Element {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [importName, setImportName] = useState("");
+  const [preview, setPreview] = useState<InboxPreviewWire | null>(null);
+  const [overrideDuplicates, setOverrideDuplicates] = useState(false);
+  const [translationLanguage, setTranslationLanguage] = useState("ru");
+  const [translationText, setTranslationText] = useState("");
   const [editionID, setEditionID] = useState("");
 
   useEffect(() => {
@@ -129,20 +136,55 @@ export function ContentPage(): JSX.Element {
 
       <Card>
         <h2>Manual import</h2>
+        <p className="content-hint">Preview one staged inbox entry (single .txt, .epub, .pdf or a canonical chapter directory) before confirming. Duplicates are detected, not silently merged.</p>
         <form onSubmit={(event) => {
           event.preventDefault();
           if (importName.trim() === "") return;
           void run(async () => {
-            const result: ImportResultWire = await importInbox({
-              name: importName.trim(), provider: provider.trim(),
-              source_id: sourceID.trim(), language: "ja", title: importName.trim(), dry_run: false,
-            });
-            setNotice(result.revision_id !== null ? `Imported revision ${result.revision_id}` : `Import ${result.status}`);
-          }, "Import requested");
+            setPreview(await previewInboxImport(importName.trim()));
+          }, "Preview ready");
         }} className="content-form">
           <Input aria-label="Inbox entry name" placeholder="Inbox entry name" value={importName} onChange={(event) => setImportName(event.target.value)} />
-          <Button size="sm" type="submit">Import from inbox</Button>
+          <Button size="sm" type="submit">Preview entry</Button>
         </form>
+        {preview !== null && (
+          <div>
+            <p>{preview.format} · {preview.chapters} chapter(s){preview.title !== undefined && preview.title !== "" ? ` · "${preview.title}"` : ""}{preview.creator !== undefined && preview.creator !== "" ? ` · ${preview.creator}` : ""}{preview.language !== undefined && preview.language !== "" ? ` · ${preview.language}` : ""}</p>
+            {preview.duplicates !== undefined && preview.duplicates.length > 0 && (
+              <div>
+                <p className="content-hint">Duplicate title candidates:</p>
+                <ul>
+                  {preview.duplicates.map((d, i) => (
+                    <li key={i}>{d.title} ({d.where}{d.work_id !== undefined && d.work_id !== "" ? `, work ${d.work_id}` : ""}{d.name !== undefined && d.name !== "" ? `, entry ${d.name}` : ""})</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {preview.warnings !== undefined && preview.warnings.length > 0 && (
+              <ul>{preview.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
+            )}
+            <form onSubmit={(event) => {
+              event.preventDefault();
+              if (importName.trim() === "" || provider.trim() === "" || sourceID.trim() === "") return;
+              void run(async () => {
+                const result: ImportResultWire = await importInbox({
+                  name: importName.trim(), provider: provider.trim(),
+                  source_id: sourceID.trim(), language: "ja",
+                  title: preview.title ?? importName.trim(), dry_run: false,
+                  override_duplicates: overrideDuplicates,
+                });
+                setPreview(null);
+                setNotice(result.revision_id !== null ? `Imported revision ${result.revision_id}` : `Import ${result.status}`);
+              }, "Import requested");
+            }} className="content-form">
+              <label className="content-hint">
+                <input type="checkbox" checked={overrideDuplicates} onChange={(event) => setOverrideDuplicates(event.target.checked)} />
+                Override duplicate detection
+              </label>
+              <Button size="sm" type="submit">Confirm import</Button>
+            </form>
+          </div>
+        )}
       </Card>
 
       <Card>
@@ -160,6 +202,24 @@ export function ContentPage(): JSX.Element {
           <Input aria-label="Edition id" placeholder="Edition id" value={editionID} onChange={(event) => setEditionID(event.target.value)} />
           <Button size="sm" type="submit">Create translation draft</Button>
         </form>
+        <p className="content-hint">Imported external translations bind to a confirmed existing revision; they are recorded with origin "imported", never as a machine run.</p>
+        {view !== null && (
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (editionID.trim() === "" || view === null || view.source.current_revision === null) return;
+            void run(() => importExternalTranslation({
+              edition_id: editionID.trim(),
+              provider: view.source.provider, source_id: view.source.external_id,
+              source_revision: view.source.current_revision ?? "",
+              language: translationLanguage,
+              chapters: translationText.trim() === "" ? [] : [{ number: 1, text: translationText }],
+            }), "External translation imported");
+          }} className="content-form">
+            <Input aria-label="Translation language" placeholder="Translation language" value={translationLanguage} onChange={(event) => setTranslationLanguage(event.target.value)} />
+            <textarea aria-label="Translated text" value={translationText} onChange={(event) => setTranslationText(event.target.value)} />
+            <Button size="sm" type="submit">Import external translation</Button>
+          </form>
+        )}
       </Card>
 
       <Card>

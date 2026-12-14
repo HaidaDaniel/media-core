@@ -3,6 +3,7 @@ module github.com/HaidaDaniel/media-core
 go 1.26.0
 
 require (
+	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	github.com/modelcontextprotocol/go-sdk v1.7.0
 	golang.org/x/sys v0.49.0
 	golang.org/x/text v0.44.0

@@ -124,10 +124,13 @@ type TranslationVersion struct {
 	SourceID        string `json:"source_id"`
 	SourceRevision  string `json:"source_revision"`
 	TranslatorRunID string `json:"translator_run_id,omitempty"`
-	Status          string `json:"status"`
-	CreatedAt       string `json:"created_at"`
-	UpdatedAt       string `json:"updated_at"`
-	FinalizedAt     string `json:"finalized_at,omitempty"`
+	// Origin distinguishes machine-generated translation runs from external
+	// translations imported through the manual inbox (migration 0020).
+	Origin      string `json:"origin"`
+	Status      string `json:"status"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	FinalizedAt string `json:"finalized_at,omitempty"`
 }
 
 // TranslationChapter is one chapter inside a translation version.

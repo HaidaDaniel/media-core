@@ -120,8 +120,8 @@ func (s *Store) CreateTranslationVersion(ctx context.Context, req CreateTranslat
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO translation_versions
-		(id, edition_id, language, source_id, source_revision, translator_run_id, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), 'draft', ?, ?)`,
+		(id, edition_id, language, source_id, source_revision, translator_run_id, origin, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), 'machine', 'draft', ?, ?)`,
 		id, req.EditionID, req.Language, src.SourceID, req.SourceRevision, req.TranslatorRunID, now, now); err != nil {
 		_ = tx.Rollback()
 		// A concurrent identical create won the unique identity; return it
@@ -142,7 +142,7 @@ func (s *Store) CreateTranslationVersion(ctx context.Context, req CreateTranslat
 	v := TranslationVersion{
 		ID: id, EditionID: req.EditionID, Language: req.Language, SourceID: src.SourceID,
 		SourceRevision: req.SourceRevision, TranslatorRunID: req.TranslatorRunID,
-		Status: "draft", CreatedAt: now, UpdatedAt: now,
+		Origin: "machine", Status: "draft", CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.writeTranslationManifest(dir, v); err != nil {
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
@@ -156,12 +156,12 @@ func (s *Store) findTranslationVersion(ctx context.Context, req CreateTranslatio
 	var v TranslationVersion
 	var run, finalized sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
-		COALESCE(translator_run_id, ''), status, created_at, updated_at, finalized_at
+		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
 		FROM translation_versions
-		WHERE edition_id = ? AND language = ? AND source_id = ? AND source_revision = ? AND COALESCE(translator_run_id, '') = ?
+		WHERE edition_id = ? AND language = ? AND source_id = ? AND source_revision = ? AND COALESCE(translator_run_id, '') = ? AND origin = 'machine'
 		ORDER BY created_at, id LIMIT 1`,
 		req.EditionID, req.Language, sourceID, req.SourceRevision, req.TranslatorRunID).Scan(
-		&v.ID, &v.EditionID, &v.Language, &v.SourceID, &v.SourceRevision, &run, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized)
+		&v.ID, &v.EditionID, &v.Language, &v.SourceID, &v.SourceRevision, &run, &v.Origin, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -183,9 +183,9 @@ func (s *Store) translationVersionByID(ctx context.Context, id string) (Translat
 	var v TranslationVersion
 	var run, finalized sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
-		COALESCE(translator_run_id, ''), status, created_at, updated_at, finalized_at
+		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
 		FROM translation_versions WHERE id = ?`, id).Scan(
-		&v.ID, &v.EditionID, &v.Language, &v.SourceID, &v.SourceRevision, &run, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized)
+		&v.ID, &v.EditionID, &v.Language, &v.SourceID, &v.SourceRevision, &run, &v.Origin, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized)
 	if errors.Is(err, sql.ErrNoRows) {
 		return TranslationVersion{}, ErrTranslationNotFound
 	}
@@ -205,7 +205,7 @@ func (s *Store) ListTranslationVersions(ctx context.Context, editionID string) (
 		return nil, fmt.Errorf("%w: edition id is required", ErrTranslationConflict)
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
-		COALESCE(translator_run_id, ''), status, created_at, updated_at, finalized_at
+		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
 		FROM translation_versions WHERE edition_id = ? ORDER BY created_at, id`, editionID)
 	if err != nil {
 		return nil, err
@@ -216,7 +216,7 @@ func (s *Store) ListTranslationVersions(ctx context.Context, editionID string) (
 		var v TranslationVersion
 		var run, finalized sql.NullString
 		if err := rows.Scan(&v.ID, &v.EditionID, &v.Language, &v.SourceID, &v.SourceRevision,
-			&run, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized); err != nil {
+			&run, &v.Origin, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized); err != nil {
 			return nil, err
 		}
 		v.TranslatorRunID = run.String

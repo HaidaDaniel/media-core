@@ -33,9 +33,11 @@ func (s *Server) registerBrowserLibraryRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/library-browser/download-jobs/{id}", read(s.handleBrowserLibraryJob))
 	mux.Handle("POST /api/v1/library-browser/sources", write(s.handleBrowserBindSource))
 	mux.Handle("POST /api/v1/library-browser/import", write(s.handleBrowserImport))
+	mux.Handle("POST /api/v1/library-browser/import-preview", read(s.handleBrowserImportPreview))
 	mux.Handle("POST /api/v1/library-browser/download-jobs", write(s.handleBrowserCreateJob))
 	mux.Handle("POST /api/v1/library-browser/acquisition/policies", write(s.handleBrowserSetPolicy))
 	mux.Handle("POST /api/v1/library-browser/translations", write(s.handleBrowserCreateTranslation))
+	mux.Handle("POST /api/v1/library-browser/translations/import", write(s.handleBrowserImportTranslation))
 }
 
 func (s *Server) handleBrowserLibraryStatus(w http.ResponseWriter, r *http.Request) {
@@ -121,12 +123,13 @@ func (s *Server) handleBrowserBindSource(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name     string `json:"name"`
-		Provider string `json:"provider"`
-		SourceID string `json:"source_id"`
-		Language string `json:"language"`
-		Title    string `json:"title"`
-		DryRun   bool   `json:"dry_run"`
+		Name               string `json:"name"`
+		Provider           string `json:"provider"`
+		SourceID           string `json:"source_id"`
+		Language           string `json:"language"`
+		Title              string `json:"title"`
+		DryRun             bool   `json:"dry_run"`
+		OverrideDuplicates bool   `json:"override_duplicates"`
 	}
 	if !s.decodeBrowserBody(w, r, &req) {
 		return
@@ -134,12 +137,45 @@ func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
 	res, err := s.catalog.BrowserImportInbox(r.Context(), library.InboxImportRequest{
 		Name: req.Name, Provider: req.Provider, SourceID: req.SourceID,
 		Language: req.Language, Title: req.Title, DryRun: req.DryRun,
+		OverrideDuplicates: req.OverrideDuplicates,
 	})
 	if err != nil {
 		s.writeLibraryError(w, err)
 		return
 	}
 	writeSuccess(w, res)
+}
+
+// handleBrowserImportPreview inspects one inbox entry. It is session-gated
+// like the read routes: preview never publishes or quarantines.
+func (s *Server) handleBrowserImportPreview(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	preview, err := s.catalog.BrowserPreviewInboxImport(r.Context(), req.Name)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, preview)
+}
+
+// handleBrowserImportTranslation binds one imported external translation
+// to an operator-confirmed existing source revision.
+func (s *Server) handleBrowserImportTranslation(w http.ResponseWriter, r *http.Request) {
+	var req app.BrowserImportExternalTranslationRequest
+	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	version, err := s.catalog.BrowserImportExternalTranslation(r.Context(), req)
+	if err != nil {
+		s.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, version)
 }
 
 func (s *Server) handleBrowserCreateJob(w http.ResponseWriter, r *http.Request) {
