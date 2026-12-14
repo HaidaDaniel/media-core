@@ -1,6 +1,6 @@
 # Task 0097 - Upgrade AgenticProjectKit to v0.6.6
 
-State: doing
+State: done
 Owner: opencode-apk-upgrade-20261214
 Mode: mvp
 Lane: maintenance
