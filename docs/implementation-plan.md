@@ -126,6 +126,16 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 
 | [0097](../.tasks/0097-upgrade-agenticprojectkit-to-v066.md) | Upgrade AgenticProjectKit to v0.6.6 | none | medium | M5 | todo |
 
+| [0098](../.tasks/0098-fix-confirmed-m3-residual-runtime-defects.md) | Fix confirmed M3 residual runtime defects | none | high | M3 | todo |
+
+| [0099](../.tasks/0099-extend-manual-import-to-external-editions-and-translations.md) | Extend manual import to external editions and translations | 0098 | high | M5 | todo |
+
+| [0100](../.tasks/0100-review-and-fix-the-browser-library-content-ui.md) | Review and fix the browser library content UI | 0099 | medium | M5 | todo |
+
+| [0101](../.tasks/0101-qualify-multi-process-unified-library-integration.md) | Qualify multi-process unified library integration | 0098, 0099 | high | M6 | todo |
+
+| [0102](../.tasks/0102-prepare-deployment-qualification-and-nas-migration-runbook.md) | Prepare deployment qualification and NAS migration runbook | 0101 | medium | M7 | todo |
+
 ## Execution path and observable increments
 
 First five recommended implementation tasks: **0005 → 0006 → 0007 → 0008 → 0009**. After 0005, 0006 and 0007 may run in separate worktrees. Task 0004 must pass review/gate and be done before 0005 is claimable. Do not start 0003 implicitly or mark it done as part of this plan.
@@ -162,14 +172,14 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
-| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095 | F |
-| R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059 | B, C, F |
-| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078 | F, G |
+| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099 | F |
+| R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098 | B, C, F |
+| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101 | E |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048 | A, C, G |
 
 ## Planning verification boundary
