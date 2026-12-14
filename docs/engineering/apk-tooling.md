@@ -133,3 +133,44 @@ this upgrade.
 - `apk doctor` passes; `apk lint --json` reports zero findings; `python3 scripts/check-planning.py` and
   `go build ./... && go vet ./... && go test ./...` pass. No runtime, web, Go-module, deploy, scripts
   or release file changed, and no historical task evidence was reset.
+
+## Upgrade to v0.6.6 (2026-12-14, task 0097)
+
+- `package.json` now declares `agentic-project-kit` as `github:HaidaDaniel/AgenticProjectKit#v0.6.6`.
+  The tag `v0.6.6` is annotated object `36660a86664778b1e54621bb91d0f921e0a475d9` and peels to commit
+  `51019449393cf337a1e673926853df79176ae186`; `pnpm-lock.yaml` resolves that exact codeload commit. The
+  tag is unsigned; upstream keeps `v0.6.5` as the validated sentinel at tag time and the v0.6.6 note is
+  a pre-tag candidate note with publication validation pending, so the release note is the authority
+  for behavior and v0.6.6 validation is local to this repository (precedent: v0.6.2, v0.6.4).
+- v0.6.5 was never installed here; the pin jumps v0.6.4 -> v0.6.6. v0.6.5 is the merged-lineage
+  recovery release (bounded two-parent verification epochs, lifecycle recovery and integrity,
+  coverage reliability). v0.6.6 adds task-history verification of done gates, an interrupted
+  verification journal with a Linux guardian, workspace cleanup/recovery fencing and worker
+  issuance checks. The public workflow model and completion gate semantics are unchanged.
+- Install command: `pnpm add -D "agentic-project-kit@git+https://github.com/HaidaDaniel/AgenticProjectKit.git#v0.6.6"`.
+  The repository-local `apk --version` reports `0.6.6`; two `pnpm install --frozen-lockfile` runs left
+  the lockfile unchanged (`5986bc932b883337bfd4d26277e88610`).
+- Compatibility: the v0.6.6 reader reads v0.6.4-written journals forward-compatibly. Historical done
+  tasks without a completion-time policy snapshot are labelled `legacy/unknown` in `apk tasks --all`
+  and their gates fail closed with an explicit diagnostic ("historical completion fails closed").
+  Gate subjects and evidence records are unchanged: 542 evidence records, the last still the 0096
+  completion pass, and the 0096 gate subject hashes are byte-identical before and after. This is the
+  documented upstream reader behavior (the v0.6.6 compatibility matrix lists Media Core as a
+  read-only fixture with the same 95/96 legacy labelling), not a reset or relabeling.
+- Mixed-version writer boundary: no pre-v0.6.6 mutator runs against this checkout. The managed
+  workspaces 0092-0095 carry no local APK install; the external `media-core-apk062` worktree is an
+  observe-only separate checkout pinned to its own 0.6.2 install. `apk status` now warns that the
+  four managed workspace branch tips are not reachable from main — their integrated equivalents
+  landed on main under different SHAs — and refuses automatic cleanup. This is an observe-only
+  diagnostic over pre-existing integration topology, not a new failure. No preservation receipt and
+  no v0.6.6 epoch journal exist yet; a downgrade after a v0.6.6 receipt is read-safe but not
+  write-safe, so this upgrade is one-way in practice.
+- `apk adopt --preview` proposed no changes (config gated v2, 97 parseable tasks, complete coverage,
+  no known task-contract incompatibilities; the `installation:pinned-declaration` diagnostic passes).
+  `apk sync` reported all three generated files in sync; no generated file was written.
+- `apk doctor` passes with the same four advisory warnings as before the upgrade
+  (`application-discovery`, `quality 4/7`, `license`, `env`); `apk lint --json` reports zero
+  errors/findings; `apk audit` exits 0 with the three pre-existing INFO readiness findings
+  (`.env.example`, license, optional quality capabilities); `python3 scripts/check-planning.py` and
+  `go build ./... && go vet ./... && go test ./...` pass. No runtime, web, Go-module, deploy,
+  scripts or release file changed, and no historical task evidence was reset.
