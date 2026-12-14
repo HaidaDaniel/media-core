@@ -1,6 +1,6 @@
 # Task 0099 - Extend manual import to external editions and translations
 
-State: doing
+State: done
 Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
