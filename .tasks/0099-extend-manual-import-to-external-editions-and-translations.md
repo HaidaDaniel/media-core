@@ -38,6 +38,7 @@ Extend the manual ImportInbox so operators can import single-file works (EPUB, P
 - internal/library/translations_test.go
 - internal/library/import_external.go
 - internal/library/import_external_test.go
+- internal/library/types.go
 - internal/store/migrations/0020_import_external_editions.sql
 - internal/app/export.go
 - internal/app/export_test.go
@@ -47,8 +48,9 @@ Extend the manual ImportInbox so operators can import single-file works (EPUB, P
 - internal/cli/library_content_test.go
 - internal/app/library_import.go
 - internal/app/library_import_test.go
-- web/src/content/
-- web/src/api/contentApi.ts
+- web/src/content/ContentPage.tsx
+- web/src/content/contentApi.ts
+- web/src/content/content.test.tsx
 - go.mod
 - go.sum
 - docs/decisions.md
