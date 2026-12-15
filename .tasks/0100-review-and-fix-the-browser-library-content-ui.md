@@ -1,7 +1,7 @@
 # Task 0100 - Review and fix the browser library content UI
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
 Scope: web,httpapi,tests,docs
@@ -84,12 +84,8 @@ Verify every advertised action in the /content browser library UI against the re
 - docs/web-ui.md: document verified /content behavior and any affordance changes.
 - docs/progress.md: record evidence and screenshot references when the task changes lifecycle.
 
-
 ## Notes
 
-
 - Milestone: M5. Reviews the M3-built /content UI against the M5 import extensions from 0099, so it depends on 0099.
-
-
 - Pre-verification baseline: @playwright/test 1.65.1 is already a web devDependency; docs/web-ui.md documents the current /content surface. Screenshots are scratch evidence under tmp/apk/ per repo policy; only the summary belongs in tracked docs.
 - Regression tests are to be created by this task; none is claimed to pass today.

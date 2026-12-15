@@ -1,12 +1,16 @@
 package httpapi
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
@@ -166,5 +170,104 @@ func TestBrowserImportTranslationRequiresSessionCSRFAndRevision(t *testing.T) {
 	})
 	if resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("unknown source = %d, want 404/400: %s", resp.StatusCode, raw)
+	}
+}
+
+// TestBrowserLibraryEditionContentCarriesDistinctCounts pins the payload
+// behind the /content edition screen (task 0100): the published, downloaded,
+// translated and read chapter counters each live in their own JSON
+// container and never share one counter.
+func TestBrowserLibraryEditionContentCarriesDistinctCounts(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	ctx := context.Background()
+	headers, _ := browserSession(t, srv)
+	workID, editionID := seedWork(t, svc, "counts-1", []store.TitleInput{titleInput("Counted Work", domain.TitleOriginal)}, appKind(domain.KindWebNovel))
+	if workID == "" || editionID == nil || *editionID == "" {
+		t.Fatal("seedWork returned empty ids")
+	}
+	if _, err := svc.BindLibrarySource(ctx, app.BindSourceRequest{
+		Provider: "narou", SourceID: "n2166fe", EditionID: *editionID, Language: "ja", Title: "作品",
+	}); err != nil {
+		t.Fatalf("bind source: %v", err)
+	}
+	pub, err := svc.PublishLibraryRevision(ctx, app.PublishRevisionRequest{
+		Provider: "narou", SourceID: "n2166fe", Language: "ja", Title: "作品",
+		Chapters: []app.PublishChapter{
+			{Number: 1, Text: "一章\n"}, {Number: 2, Text: "二章\n"}, {Number: 3, Text: "三章\n"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("publish revision: %v", err)
+	}
+	total := "5"
+	editionView, err := svc.GetEdition(ctx, *editionID)
+	if err != nil {
+		t.Fatalf("get edition: %v", err)
+	}
+	expected := editionView.Revision
+	if _, err := svc.RecordProgress(ctx, app.RecordProgressRequest{
+		MutationBase: app.MutationBase{RequestID: "counts-progress-1", Actor: testActor, ExpectedRevision: &expected},
+		EditionID:    *editionID, Unit: domain.UnitChapter, Position: "2", Total: &total,
+		ObservedAt:   time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("record progress: %v", err)
+	}
+	version, err := svc.CreateLibraryTranslation(ctx, app.CreateTranslationRequest{
+		EditionID: *editionID, Language: "ru", SourceRevision: pub.RevisionID, TranslatorRunID: "counts-run",
+	})
+	if err != nil {
+		t.Fatalf("create translation: %v", err)
+	}
+	if _, err := svc.PutLibraryTranslationChapter(ctx, *editionID, version.ID, app.PutTranslationChapterRequest{
+		Number: 1, SourceSHA256: library.SHA256([]byte("一章\n")), Text: "первая\n",
+	}); err != nil {
+		t.Fatalf("put translation chapter: %v", err)
+	}
+
+	resp, raw := doJSON(t, srv, http.MethodGet, "/api/v1/library-browser/editions/"+*editionID, headers, nil)
+	data := expectSuccess(t, resp, raw)
+	edition, _ := data["edition"].(map[string]any)
+	if edition == nil {
+		t.Fatalf("edition missing: %s", raw)
+	}
+	// Read: the personal chapter progress record, distinct from every
+	// content-side counter.
+	progress, _ := edition["progress"].(map[string]any)
+	chapter, _ := progress["chapter"].(map[string]any)
+	if chapter == nil || chapter["position"] != "2" {
+		t.Fatalf("read progress = %v", progress)
+	}
+	// Translated: the translation-side aggregate only.
+	translationProgress, _ := data["translation_progress"].(map[string]any)
+	if translationProgress["translated"] != float64(1) || translationProgress["total"] != float64(3) {
+		t.Fatalf("translation_progress = %v", translationProgress)
+	}
+	// Published and downloaded: distinct containers under the bound source.
+	sources, _ := data["sources"].([]any)
+	if len(sources) != 1 {
+		t.Fatalf("sources = %v", sources)
+	}
+	source, _ := sources[0].(map[string]any)
+	revisions, _ := source["revisions"].([]any)
+	if len(revisions) != 1 {
+		t.Fatalf("revisions = %v", revisions)
+	}
+	revision, _ := revisions[0].(map[string]any)
+	if revision["revision_id"] != pub.RevisionID || revision["chapter_count"] != float64(3) {
+		t.Fatalf("published revision = %v", revision)
+	}
+	inventory, _ := source["current_inventory"].(map[string]any)
+	inventoryChapters, _ := inventory["chapters"].([]any)
+	if len(inventoryChapters) != 3 {
+		t.Fatalf("downloaded inventory = %v", inventory)
+	}
+	// Translations list only real rows, with their origin.
+	translations, _ := data["translations"].([]any)
+	if len(translations) != 1 {
+		t.Fatalf("translations = %v", translations)
+	}
+	translation, _ := translations[0].(map[string]any)
+	if translation["origin"] != "machine" {
+		t.Fatalf("translation origin = %v", translation)
 	}
 }

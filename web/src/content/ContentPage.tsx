@@ -1,6 +1,13 @@
 // Content library screen. It never invents content: when no library root is
 // configured the screen shows a clear unavailable state. All mutations are
 // explicit user actions behind the existing session/CSRF/Origin boundary.
+//
+// Task 0100 audit fixes: the wire shapes match the Go serialization one for
+// one (SourceWire.source is the external identity, SourceWire.source_id the
+// internal row id); translation forms act on the looked-up source; import
+// results surface the real revision or quarantine reason; and the published,
+// downloaded, translated and read chapter counts are rendered from four
+// distinct fields, never from one shared counter.
 import { useEffect, useState } from "react";
 import type { FormEvent, JSX } from "react";
 import { ApiError } from "../api/client";
@@ -11,19 +18,30 @@ import {
   createTranslation,
   importExternalTranslation,
   importInbox,
+  libraryEdition,
   librarySource,
   libraryStatus,
   previewInboxImport,
   setPolicy,
   type DownloadJobWire,
+  type EditionContentWire,
   type ImportResultWire,
   type InboxPreviewWire,
   type LibraryStatusWire,
+  type RevisionWire,
   type SourceViewWire,
 } from "./contentApi";
 
 function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "request failed; try again";
+}
+
+// publishedChapters reads the chapter count of the source's current
+// published revision. It is distinct from the downloaded inventory count.
+function publishedChapters(view: SourceViewWire): RevisionWire | undefined {
+  const current = view.source.current_revision;
+  if (current === undefined || current === "") return undefined;
+  return view.revisions.find((revision) => revision.revision_id === current);
 }
 
 export function ContentPage(): JSX.Element {
@@ -40,7 +58,10 @@ export function ContentPage(): JSX.Element {
   const [overrideDuplicates, setOverrideDuplicates] = useState(false);
   const [translationLanguage, setTranslationLanguage] = useState("ru");
   const [translationText, setTranslationText] = useState("");
-  const [editionID, setEditionID] = useState("");
+  const [bindEditionID, setBindEditionID] = useState("");
+  const [editionLookup, setEditionLookup] = useState("");
+  const [editionContent, setEditionContent] = useState<EditionContentWire | null>(null);
+  const [editionError, setEditionError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -50,24 +71,44 @@ export function ContentPage(): JSX.Element {
     return () => { active = false; };
   }, []);
 
+  async function loadEdition(editionID: string): Promise<void> {
+    setEditionError(null);
+    if (editionID.trim() === "") {
+      setEditionContent(null);
+      return;
+    }
+    try {
+      setEditionContent(await libraryEdition(editionID.trim()));
+    } catch (err) {
+      setEditionContent(null);
+      setEditionError(errorMessage(err));
+    }
+  }
+
   async function lookup(event: FormEvent): Promise<void> {
     event.preventDefault();
     setViewError(null);
     setActionError(null);
     if (sourceID.trim() === "") return;
     try {
-      setView(await librarySource(provider.trim(), sourceID.trim()));
+      const next = await librarySource(provider.trim(), sourceID.trim());
+      setView(next);
+      setEditionLookup(next.source.edition_id);
+      void loadEdition(next.source.edition_id);
     } catch (err) {
+      // A failed lookup clears the previous source: the screen only ever
+      // shows actions bound to the last successful lookup.
+      setView(null);
       setViewError(errorMessage(err));
     }
   }
 
-  async function run(action: () => Promise<unknown>, success: string): Promise<void> {
+  async function run<T>(action: () => Promise<T>, success: string | ((value: T) => string)): Promise<void> {
     setActionError(null);
     setNotice(null);
     try {
-      await action();
-      setNotice(success);
+      const value = await action();
+      setNotice(typeof success === "function" ? success(value) : success);
     } catch (err) {
       setActionError(errorMessage(err));
     }
@@ -87,6 +128,10 @@ export function ContentPage(): JSX.Element {
       </section>
     );
   }
+
+  const imported = view !== null;
+  const currentRevision = imported ? publishedChapters(view) : undefined;
+  const hasRevision = imported && view.source.current_revision !== undefined && view.source.current_revision !== "";
 
   return (
     <section className="content-page">
@@ -108,29 +153,52 @@ export function ContentPage(): JSX.Element {
       {view !== null && (
         <Card>
           <h2>{view.source.title}</h2>
-          <p>{view.source.provider}/{view.source.external_id} · {view.source.language}</p>
+          <p>{view.source.source.provider}/{view.source.source.id} · {view.source.language}</p>
+          <p className="content-hint">
+            Published: {currentRevision !== undefined ? `${currentRevision.chapter_count} chapter(s) (current revision)` : "unknown"} ·{" "}
+            Downloaded: {view.current_inventory != null ? `${view.current_inventory.chapters.length} chapter(s) (current inventory)` : "unavailable"}
+          </p>
           <p>Revision: {view.source.current_revision ?? "none"} · {view.revisions.length} historical revisions</p>
-          <ul>
-            {view.current_inventory?.chapters.map((chapter) => (
-              <li key={chapter.number}>{chapter.number} — {chapter.filename}</li>
-            ))}
-          </ul>
+          {view.current_inventory != null && (
+            <div>
+              <p className="content-hint">Downloaded chapters (current inventory)</p>
+              <ul>
+                {view.current_inventory.chapters.map((chapter) => (
+                  <li key={chapter.number}>{chapter.number} — {chapter.filename}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <form onSubmit={(event) => {
             event.preventDefault();
-            void run(() => setPolicy({ provider: view.source.provider, source_id: view.source.external_id, mode: "automatic", enabled: true }), "Automatic download policy enabled");
+            void run(() => setPolicy({
+              provider: view.source.source.provider, source_id: view.source.source.id,
+              mode: "automatic", enabled: true,
+            }), "Automatic download policy enabled");
           }} className="content-form">
             <Button size="sm" type="submit">Enable automatic downloads</Button>
           </form>
           <form onSubmit={(event) => {
             event.preventDefault();
+            // A download job must name at least one chapter. The UI never
+            // invents chapter numbers: it refreshes exactly the chapters the
+            // current inventory actually holds, and the button stays disabled
+            // when there is nothing to refresh.
+            const refreshChapters = view.current_inventory != null
+              ? view.current_inventory.chapters.map((chapter) => chapter.number)
+              : [];
+            if (refreshChapters.length === 0) return;
             void run(() => createDownloadJob({
-              provider: view.source.provider, source_id: view.source.external_id,
-              missing_chapters: [], refresh_chapters: [], remove_chapters: [],
+              provider: view.source.source.provider, source_id: view.source.source.id,
+              missing_chapters: [], refresh_chapters: refreshChapters, remove_chapters: [],
               trigger: "manual", max_attempts: 3,
-            }) as Promise<DownloadJobWire>, "Download requested");
+            }), (job: DownloadJobWire) => `Download job ${job.id} created (${job.status})`);
           }} className="content-form">
-            <Button size="sm" type="submit">Request download update</Button>
+            <Button size="sm" type="submit" disabled={view.current_inventory == null || view.current_inventory.chapters.length === 0}>Request download update</Button>
           </form>
+          {view.current_inventory == null && (
+            <p className="content-hint">A download update needs at least one chapter; it becomes available once the current inventory is readable.</p>
+          )}
         </Card>
       )}
 
@@ -163,19 +231,35 @@ export function ContentPage(): JSX.Element {
             {preview.warnings !== undefined && preview.warnings.length > 0 && (
               <ul>{preview.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
             )}
+            {(provider.trim() === "" || sourceID.trim() === "") && (
+              <p className="content-hint">A provider and source id (top form) are required to confirm; the source must already be bound to an edition.</p>
+            )}
             <form onSubmit={(event) => {
               event.preventDefault();
               if (importName.trim() === "" || provider.trim() === "" || sourceID.trim() === "") return;
-              void run(async () => {
-                const result: ImportResultWire = await importInbox({
+              void run(async (): Promise<ImportResultWire> => {
+                const result = await importInbox({
                   name: importName.trim(), provider: provider.trim(),
-                  source_id: sourceID.trim(), language: "ja",
+                  source_id: sourceID.trim(),
+                  language: preview.language !== undefined && preview.language !== "" ? preview.language : "ja",
                   title: preview.title ?? importName.trim(), dry_run: false,
                   override_duplicates: overrideDuplicates,
                 });
                 setPreview(null);
-                setNotice(result.revision_id !== null ? `Imported revision ${result.revision_id}` : `Import ${result.status}`);
-              }, "Import requested");
+                return result;
+              }, (result: ImportResultWire) => {
+                // The real server signals quarantine through the error path:
+                // importInbox rejects with the quarantine reason, which
+                // run() surfaces in the alert. A successful result is either
+                // a published revision or a dry-run validation.
+                if (result.revision_id !== undefined && result.revision_id !== "") {
+                  return `Imported revision ${result.revision_id} (${result.chapters} chapter(s))`;
+                }
+                if (result.quarantine !== undefined && result.quarantine !== "") {
+                  return `Import quarantined: ${result.reason ?? "see the quarantine reason file"}`;
+                }
+                return `Import ${result.status}`;
+              });
             }} className="content-form">
               <label className="content-hint">
                 <input type="checkbox" checked={overrideDuplicates} onChange={(event) => setOverrideDuplicates(event.target.checked)} />
@@ -189,33 +273,44 @@ export function ContentPage(): JSX.Element {
 
       <Card>
         <h2>Translation version</h2>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          if (editionID.trim() === "" || view === null) return;
-          void run(() => createTranslation({
-            edition_id: editionID.trim(), language: "en",
-            source_id: view.source.external_id,
-            source_revision: view.source.current_revision ?? "",
-            translator_run_id: `web-${Date.now()}`,
-          }), "Translation draft created");
-        }} className="content-form">
-          <Input aria-label="Edition id" placeholder="Edition id" value={editionID} onChange={(event) => setEditionID(event.target.value)} />
-          <Button size="sm" type="submit">Create translation draft</Button>
-        </form>
-        <p className="content-hint">Imported external translations bind to a confirmed existing revision; they are recorded with origin "imported", never as a machine run.</p>
-        {view !== null && (
+        <p className="content-hint">
+          Both forms act on the source loaded above. Machine drafts are recorded with origin "machine"; imported
+          external translations bind to the confirmed existing revision and are recorded with origin "imported",
+          never as a machine run.
+        </p>
+        <div className="content-form">
+          <Input aria-label="Translation language" placeholder="Translation language" value={translationLanguage} onChange={(event) => setTranslationLanguage(event.target.value)} />
+        </div>
+        {!imported && <p className="content-hint">Look up a source first: drafts and imports bind to its confirmed revision.</p>}
+        {imported && (
           <form onSubmit={(event) => {
             event.preventDefault();
-            if (editionID.trim() === "" || view === null || view.source.current_revision === null) return;
+            if (!hasRevision) return;
+            void run(() => createTranslation({
+              edition_id: view.source.edition_id, language: translationLanguage,
+              source_id: view.source.source_id,
+              source_revision: view.source.current_revision ?? "",
+              translator_run_id: `web-${Date.now()}`,
+            }), "Translation draft created");
+          }} className="content-form">
+            <Button size="sm" type="submit">Create translation draft</Button>
+          </form>
+        )}
+        {imported && !hasRevision && (
+          <p className="content-hint">A published source revision is required before a draft or an external translation can bind.</p>
+        )}
+        {imported && (
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (!hasRevision) return;
             void run(() => importExternalTranslation({
-              edition_id: editionID.trim(),
-              provider: view.source.provider, source_id: view.source.external_id,
+              edition_id: view.source.edition_id,
+              provider: view.source.source.provider, source_id: view.source.source.id,
               source_revision: view.source.current_revision ?? "",
               language: translationLanguage,
               chapters: translationText.trim() === "" ? [] : [{ number: 1, text: translationText }],
             }), "External translation imported");
           }} className="content-form">
-            <Input aria-label="Translation language" placeholder="Translation language" value={translationLanguage} onChange={(event) => setTranslationLanguage(event.target.value)} />
             <textarea aria-label="Translated text" value={translationText} onChange={(event) => setTranslationText(event.target.value)} />
             <Button size="sm" type="submit">Import external translation</Button>
           </form>
@@ -223,16 +318,70 @@ export function ContentPage(): JSX.Element {
       </Card>
 
       <Card>
-        <h2>Bind a source</h2>
-        <p className="content-hint">Binding requires an existing edition. No identity is inferred from a title.</p>
+        <h2>Edition content &amp; translations</h2>
+        <p className="content-hint">
+          Chapter counts stay distinct: published comes from the current revision manifest, downloaded from the
+          current inventory, translated from translation progress and read from personal reading progress. Only
+          real translation_versions rows are listed.
+        </p>
         <form onSubmit={(event) => {
           event.preventDefault();
-          if (editionID.trim() === "" || sourceID.trim() === "") return;
+          void loadEdition(editionLookup);
+        }} className="content-form">
+          <Input aria-label="Edition id" placeholder="Edition id" value={editionLookup} onChange={(event) => setEditionLookup(event.target.value)} />
+          <Button size="sm" type="submit">Load edition</Button>
+        </form>
+        {editionError !== null && <p className="form-error" role="alert">{editionError}</p>}
+        {editionContent !== null && (
+          <div>
+            <p>
+              Translated: {editionContent.translation_progress.translated} of {editionContent.translation_progress.total} chapter(s)
+              {" · stale "}{editionContent.translation_progress.stale}
+              {" · approved "}{editionContent.translation_progress.approved}
+            </p>
+            <p>
+              Read (chapter unit): {editionContent.edition.progress.chapter != null
+                ? `${editionContent.edition.progress.chapter.position}${editionContent.edition.progress.chapter.total != null ? ` of ${editionContent.edition.progress.chapter.total}` : ""}`
+                : "no reading progress recorded"}
+            </p>
+            <ul>
+              {editionContent.sources.map((src) => {
+                const revision = publishedChapters(src);
+                return (
+                  <li key={src.source.source_id}>
+                    {src.source.source.provider}/{src.source.source.id}: published {revision !== undefined ? revision.chapter_count : "—"} ·{" "}
+                    downloaded {src.current_inventory != null ? src.current_inventory.chapters.length : "—"} · {src.revisions.length} revision(s)
+                  </li>
+                );
+              })}
+            </ul>
+            {editionContent.translations.length === 0 ? (
+              <p className="content-hint">No translation versions recorded for this edition.</p>
+            ) : (
+              <ul>
+                {editionContent.translations.map((translation) => (
+                  <li key={translation.id}>
+                    {translation.language} · origin {translation.origin} · {translation.status} · revision {translation.source_revision.slice(0, 8)} · created {translation.created_at}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <h2>Bind a source</h2>
+        <p className="content-hint">Binding requires an existing edition and uses the provider and source id from the top form. No identity is inferred from a title.</p>
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (bindEditionID.trim() === "" || sourceID.trim() === "") return;
           void run(() => bindLibrarySource({
             provider: provider.trim(), source_id: sourceID.trim(),
-            edition_id: editionID.trim(), language: "ja", title: sourceID.trim(),
+            edition_id: bindEditionID.trim(), language: "ja", title: sourceID.trim(),
           }), "Source bound");
         }} className="content-form">
+          <Input aria-label="Edition id to bind" placeholder="Edition id" value={bindEditionID} onChange={(event) => setBindEditionID(event.target.value)} />
           <Button size="sm" type="submit">Bind source to edition</Button>
         </form>
       </Card>

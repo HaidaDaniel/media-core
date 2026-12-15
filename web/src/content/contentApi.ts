@@ -2,6 +2,12 @@
 // bearer key: every request uses the same-origin cookie session and the
 // in-memory CSRF token held by api/client.ts. The machine Library API stays
 // bearer-only and is not touched here.
+//
+// The wire shapes below mirror the Go serialization of the application
+// views one-for-one (task 0100 audit): library.Source carries source_id
+// (the internal content_sources row id) plus a nested source identity
+// {provider, id}; absent optional Go fields arrive as undefined, never as
+// null.
 import { get, post } from "../api/client";
 
 export interface LibraryStatusWire {
@@ -10,25 +16,48 @@ export interface LibraryStatusWire {
 }
 
 export interface SourceWire {
-  id: string;
-  provider: string;
-  external_id: string;
+  // source_id is the internal content_sources row id; it addresses the
+  // source in translation-draft requests.
+  source_id: string;
+  // source is the canonical external identity used by acquisition, policy,
+  // import and external-translation routes.
+  source: { provider: string; id: string };
   edition_id: string;
   language: string;
   title: string;
-  current_revision: string | null;
+  source_url?: string;
+  // current_revision is omitted until a revision is published.
+  current_revision?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface RevisionWire {
-  id: string;
+  revision_id: string;
   inventory_sha256: string;
   chapter_count: number;
   published_at: string;
 }
 
+export interface InventoryChapterWire {
+  number: number;
+  filename: string;
+  source_sha256: string;
+  title?: string;
+}
+
+export interface InventoryWire {
+  version: number;
+  source: { provider: string; id: string };
+  language: string;
+  title: string;
+  chapters: InventoryChapterWire[];
+  inventory_sha256: string;
+}
+
 export interface SourceViewWire {
   source: SourceWire;
-  current_inventory: { chapters: Array<{ number: number; filename: string; source_sha256: string }> } | null;
+  current_inventory?: InventoryWire | null;
   revisions: RevisionWire[];
 }
 
@@ -36,37 +65,54 @@ export interface TranslationVersionWire {
   id: string;
   edition_id: string;
   language: string;
+  source_id: string;
   source_revision: string;
   translator_run_id?: string;
   origin: string;
   status: string;
+  created_at: string;
+  updated_at: string;
+  finalized_at?: string;
 }
 
+// TranslationProgressWire mirrors library.TranslationProgress; its counters
+// are translation-side only and never carry published, downloaded or read
+// chapter counts.
 export interface TranslationProgressWire {
   total: number;
-  approved: number;
   translated: number;
+  missing: number;
+  stale: number;
+  approved: number;
 }
 
 export interface DownloadJobWire {
   id: string;
   provider: string;
   source_id: string;
-  status: string;
   missing_chapters: number[];
   refresh_chapters: number[];
   remove_chapters: number[];
+  status: string;
   attempts: number;
-  last_error: string | null;
+  max_attempts: number;
+  error?: string;
+  last_error?: string;
+  published_revision?: string;
+  created_at: string;
+  updated_at: string;
+  completed_at?: string;
 }
 
 export interface ImportResultWire {
   name: string;
   status: string;
   chapters: number;
-  revision_id: string | null;
-  quarantine: string | null;
-  reason: string | null;
+  // revision_id, quarantine and reason are omitted (undefined) unless the
+  // import published or quarantined.
+  revision_id?: string;
+  quarantine?: string;
+  reason?: string;
 }
 
 export function libraryStatus(): Promise<LibraryStatusWire> {
@@ -178,6 +224,9 @@ export function setPolicy(input: PolicyInput): Promise<{ provider: string; sourc
 export interface CreateTranslationInput {
   edition_id: string;
   language: string;
+  // source_id addresses the internal content_sources row id (SourceWire
+  // .source_id); the server resolves drafts by that id and falls back to
+  // the edition's first source only when it is omitted.
   source_id: string;
   source_revision: string;
   translator_run_id: string;
@@ -185,4 +234,43 @@ export interface CreateTranslationInput {
 
 export function createTranslation(input: CreateTranslationInput): Promise<TranslationVersionWire> {
   return post<TranslationVersionWire>("/library-browser/translations", input);
+}
+
+export interface ProgressRecordWire {
+  id: string;
+  unit: string;
+  position: string;
+  // total is null when no total was recorded; never zero or an estimate.
+  total: string | null;
+  label?: string | null;
+}
+
+// EditionContentWire mirrors app.LibraryEditionContent: the edition view
+// (with personal reading progress), its bound sources with published
+// revisions and current inventories, the real translation_versions rows and
+// the aggregate translation progress. The four chapter counters stay in
+// distinct containers: revisions[].chapter_count (published),
+// current_inventory.chapters (downloaded), translation_progress (translated)
+// and edition.progress (read).
+export interface EditionContentWire {
+  edition: {
+    id: string;
+    work_id: string;
+    kind: string;
+    titles: Array<{ id: string; text: string; language?: string | null; kind: string; preferred: boolean }>;
+    progress: {
+      chapter?: ProgressRecordWire | null;
+      volume?: ProgressRecordWire | null;
+      episode?: ProgressRecordWire | null;
+      page?: ProgressRecordWire | null;
+      percent?: ProgressRecordWire | null;
+    };
+  };
+  sources: SourceViewWire[];
+  translations: TranslationVersionWire[];
+  translation_progress: TranslationProgressWire;
+}
+
+export function libraryEdition(editionID: string): Promise<EditionContentWire> {
+  return get<EditionContentWire>(`/library-browser/editions/${encodeURIComponent(editionID)}`);
 }

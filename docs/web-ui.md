@@ -58,3 +58,31 @@ than inventing source or chapter data. The typed web client includes the
 Vitest component tests (`web/src/content/content.test.tsx`), HTTP auth and
 strict-decode tests (`internal/httpapi/browser_library_test.go`) and a
 Playwright smoke (`web/e2e/content.spec.ts`).
+
+### Audit fixes (task 0100)
+
+The screen was verified against the real Go binary and a real store, which
+exposed wire and semantics defects, now fixed:
+
+- The wire client mirrors the Go serialization one-for-one: `source_id` is
+  the internal `content_sources` row id and `source` carries the external
+  `{provider, id}` identity; `revision_id` replaced the invented `id`.
+  Mutations send the identity the server actually resolves (external for
+  policy, download jobs and external-translation import; internal for the
+  machine translation draft) instead of `undefined`.
+- Published, downloaded, translated and read chapter counts render from four
+  distinct fields — the current revision manifest, the current inventory, the
+  translation progress aggregate and the personal reading-progress record —
+  and are never conflated. An edition content card loads
+  `GET /api/v1/library-browser/editions/{id}` and lists only real
+  `translation_versions` rows with their origin, so the UI never implies a
+  translation that has no row.
+- Import notices distinguish a published revision from a dry-run validation;
+  quarantine is rejected by the server with its reason text and the screen
+  surfaces that error verbatim. Duplicate candidates from the preview stay
+  visible and are never silently merged.
+- A download job always names real chapters from the current inventory; the
+  request button is disabled when no inventory is readable, because the
+  server requires at least one chapter per job.
+- Reading progress is only displayed; no browser action mutates published
+  content implicitly, and no bearer credential appears in any browser flow.
