@@ -588,6 +588,7 @@ func TestLibraryAPIRegisteredWithAndWithoutAssets(t *testing.T) {
 			srv, svc, _, secret := startLibraryServerMode(t, mode.withAssets)
 			workID, _, _ := seedContent(t, svc, "mode-"+mode.name, "nmode", map[int]string{1: "one\n", 2: "two\n"})
 			readKey := createKey(t, svc, store.ScopeLibraryRead)
+			writeKey := createKey(t, svc, store.ScopeLibraryWrite)
 			cookie, csrf := login(t, srv, secret)
 
 			machinePath := "/api/v1/library/works/" + workID
@@ -595,6 +596,11 @@ func TestLibraryAPIRegisteredWithAndWithoutAssets(t *testing.T) {
 			// Machine bearer read succeeds in both modes (the regression).
 			resp, raw := doJSON(t, srv, http.MethodGet, machinePath, bearer(readKey), nil)
 			expectSuccess(t, resp, raw)
+
+			// A valid key with the wrong scope is forbidden, not
+			// unauthorized and never a 404, in both modes.
+			resp, raw = doJSON(t, srv, http.MethodGet, machinePath, bearer(writeKey), nil)
+			expectFailure(t, resp, raw, http.StatusForbidden, string(app.ErrForbidden))
 
 			// No credential at all is unauthorized, never a 404.
 			resp, raw = doJSON(t, srv, http.MethodGet, machinePath, nil, nil)

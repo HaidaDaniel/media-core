@@ -1,6 +1,6 @@
 # Task 0103 - Fix production Machine Library API route registration
 
-State: doing
+State: review
 Owner: opencode-media-closure-20261215
 Mode: mvp
 Lane: implementation

@@ -79,12 +79,15 @@ root. Preserve both before any migration step:
 
 ```sh
 # Consistent snapshot + restore smoke (never stops the service, never
-# mutates the live database). The installed copy lives at
-# /opt/media-core/scripts/backup-smoke.sh (step 4 installs it; on a first
-# install where /opt/media-core does not exist yet, run the staged copy
-# from your build checkout instead and point MEDIA_CORE_BIN at the
-# currently installed binary):
-/opt/media-core/scripts/backup-smoke.sh <state-dir> <backup-dir> media-core-premigration-
+# mutates the live database):
+if [ -x /opt/media-core/scripts/backup-smoke.sh ]; then
+  /opt/media-core/scripts/backup-smoke.sh <state-dir> <backup-dir> media-core-premigration-
+else
+  # First install (step 4 has not installed the script yet): run the
+  # staged copy from the build checkout, pointing MEDIA_CORE_BIN at the
+  # currently installed binary:
+  MEDIA_CORE_BIN=<current-binary-path> bash scripts/backup-smoke.sh <state-dir> <backup-dir> media-core-premigration-
+fi
 
 # Durable projection of the state database (read-only, not a restore input):
 media-core export --state-dir <state-dir> --dest <backup-dir>/premigration-export.json

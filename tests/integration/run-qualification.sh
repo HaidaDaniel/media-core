@@ -341,6 +341,7 @@ node -e '
   const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n").filter(Boolean);
   const stages = lines.map((l) => { const [stage, status, detail] = l.split("|"); return { stage, status, detail }; });
   const failed = stages.filter((s) => s.status === "fail");
+  const skipped_stages = stages.filter((s) => s.status === "skipped").map((s) => s.stage);
   // Per-stage transport classification (task 0103): which evidence is
   // real inter-process binary/HTTP behavior and which is fixture/mock.
   // A skipped optional stage is recorded, never counted as a pass of the
@@ -375,6 +376,7 @@ node -e '
     translator_repo: process.argv[4],
     stages,
     stage_kinds,
+    skipped_stages,
     result: failed.length ? "fail" : "pass",
   };
   fs.writeFileSync(process.argv[5], JSON.stringify(summary, null, 2) + "\n");
