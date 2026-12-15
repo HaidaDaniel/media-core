@@ -25,8 +25,9 @@ Verify every advertised action in the /content browser library UI against the re
 
 - docs/progress.md
 - .tasks/0100-review-and-fix-the-browser-library-content-ui.md
-- web/src/content/
-- web/src/api/contentApi.ts
+- web/src/content/ContentPage.tsx
+- web/src/content/contentApi.ts
+- web/src/content/content.test.tsx
 - internal/httpapi/browser_library.go
 - internal/httpapi/browser_library_test.go
 - docs/web-ui.md
