@@ -1,7 +1,7 @@
 # Task 0102 - Prepare deployment qualification and NAS migration runbook
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
 Scope: docs,scripts
@@ -82,12 +82,13 @@ Qualify that the current build is deployable (artifacts, systemd units, Node run
 - docs/engineering/deployment.md: deployment qualification record.
 - docs/progress.md: record evidence when the task changes lifecycle.
 
-
 ## Notes
 
-
 - Milestone: M7. Depends on 0101 so the runbook references the qualified integration command sequence.
-
-
 - Pre-verification baseline: scripts/build-release.sh builds local artifacts only (never publishes, tags, pushes or uploads); release/ is gitignored and already contains a prior local build. The existing runbook draft is PROPOSED/NOT executed with 10 steps; tags on this task are m7,runbook,nas-preparation deliberately, since APK's exact-match policy would require live deployment evidence for a `deployment` tag and deployment is forbidden this sprint.
 - Regression tests are to be created by this task; none is claimed to pass today.
+- Build-release qualification (2026-12-15, local): `bash scripts/build-release.sh` passes. Defect found and fixed inside this task's allowed files: the script printed checksums but never wrote `release/SHA256SUMS`, leaving a stale file from a prior build that would have failed the runbook's `sha256sum -c` verification; the script now rewrites `SHA256SUMS` (bare file names) on every build. Qualified build identity: `media-core dev (commit 03aea2f, built 2026-12-15T01:50:35Z, go go1.27.1)`; arm64 artifact ELF-format-checked (static aarch64), not executed on this x86_64 host; `sha256sum -c SHA256SUMS` verifies both artifacts.
+- Deployment prerequisites qualified without deploying (docs/engineering/deployment.md gained an M7 qualification record): systemd units (media-core service, backup timer, opt-in acquisition timer with `scripts/check-acquire-units.sh`), Node runtime boundary (build-time only for the media-core binary; runtime Node solely for the configured Narou Downloader), TLS configuration points (loopback default, Trusted LAN drop-in, remote trio), backup configuration (backup-smoke, restore, retention) and a concrete rollback path.
+- Runbook (docs/proposals/unified-media-library/nas-deployment-runbook.md): rewritten into a 12-step operator-run procedure, each step with its verification command and expected output; preserves catalog and reading history (backup-smoke + export + content copy) before any change; configurable scratch library root; MediaCore + local Downloader install; Release Watcher sync (file and command modes); opt-in acquisition timer last; dry-run-first book import (preview -> --dry-run -> real, quarantine disclosed); honest translation-import limitation (no dry-run flag; verified revision + canary import instead). Status stays PROPOSED and NOT executed.
+- Translator Agent access step is recorded as BLOCKED on a real gap found during qualification: the production `serve` route table (WithAssets) does not register the machine `/api/v1/library/*` bearer namespace (0101 finding), so automated Translator Agent access cannot be configured until a follow-up task registers those routes and re-qualifies. The runbook documents the current-state check that expects 404 and forbids session-cookie workarounds.
+- Counterexample searches: no runbook step requires agent NAS contact, SSH or tag creation (all NAS commands are operator-run; SSH appears only as an operator port-forward option); no book-import step skips preview/dry-run, and the translation import's missing dry-run is disclosed rather than papered over.

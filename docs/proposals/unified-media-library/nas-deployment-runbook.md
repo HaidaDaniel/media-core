@@ -1,16 +1,41 @@
 # NAS deployment runbook (manual, UNEXECUTED)
 
-Status: PROPOSED and NOT executed. The real NAS is unavailable by design for this phase. This
-runbook is for a later, explicit operator session. Do not treat any step here as verified.
-Do not connect to the NAS from an automated agent session.
+Status: PROPOSED and NOT executed. This runbook was qualified and rewritten by
+task 0102 (2026-12-15) against the real local build, but **no operator has run
+it and no NAS was contacted**. Every step below is operator-run documentation.
+Do not treat any step as verified on the NAS. Do not connect to the NAS from
+an automated agent session; an agent may only prepare and locally verify the
+pieces referenced here.
+
+Qualification basis (local, 2026-12-15):
+
+- `bash scripts/build-release.sh` passes and writes `release/SHA256SUMS`
+  matching the linked artifacts; `media-core version` prints the truthful
+  link-time identity (version, short commit, UTC build time, Go version).
+- `bash tests/integration/run-qualification.sh` passes end-to-end offline
+  (real media-core + real release-watcher binaries, downloader protocol
+  candidate, mock-inference translator stage): see
+  [integration harness](../../engineering/integration-harness.md).
+- `bash scripts/check-acquire-units.sh` verifies the acquisition unit
+  contract without systemd or root.
 
 ## Preconditions (operator)
 
-- Approved ADR-0001 and merged, reviewed implementation tasks (MC-0083..0091, NAROU-0002, RW-0029 as applicable).
-- Released artifacts with matching `SHA256SUMS` for media-core and the downloader; release-watcher already deployed (ASSUMED per operator; repository docs also claim it).
-- Separate secrets: media-core Library API keys (scoped), release-watcher MCP token. Never reuse browser password or LLM keys.
-- A local-disk state path and a content library root decided. The DB MUST be on the NAS local disk, not on an SMB/NFS share.
+- Approved ADR-0001 and the merged, reviewed implementation tasks.
+- Artifacts built by `bash scripts/build-release.sh` on an approved machine,
+  with their freshly written `SHA256SUMS`. Note: the published release
+  remains v0.1.0; these are local-build artifacts (`version=dev` unless
+  `MEDIA_CORE_VERSION` pinned the build). Using a local build on the NAS is
+  an explicit operator decision.
+- The Narou Downloader package available at an approved local location. Its
+  source is not published from this repository (licensing); the operator
+  supplies the installed package.
+- release-watcher already deployed on the NAS (assumed; verify in step 1).
+- A local-disk state path and a content library root decided. The SQLite
+  database MUST live on NAS local disk, never on an SMB/NFS share.
 - A tested backup location and retention policy.
+- Separate secrets: media-core owner secret, media-core API keys (scoped),
+  release-watcher MCP token. Never reuse a browser password or LLM keys.
 
 ## Topology (target)
 
@@ -25,66 +50,293 @@ NAS (stable server apps)                      DEV (working machine)
 LLM inference on separate GPU hosts / external APIs (never on media-core)
 ```
 
-## Steps (to be executed manually later)
+## Steps
 
-1. Stage artifacts
-   - Copy media-core binary + `SHA256SUMS` to NAS. Verify `sha256sum -c SHA256SUMS` passes.
-   - Copy downloader package (NAROU-0002) and its checksums. Verify.
-   - Do not overwrite the previous binary until the new one is verified.
+### 1. Inspect the current deployment (read-only)
 
-2. Install/refresh media-core service
-   - Create/confirm a dedicated unprivileged user.
-   - `MEDIA_CORE_STATE_DIR` = NAS local disk path (e.g. a `/var/lib/...` path), owned by the service user, mode 0700.
-   - `MEDIA_CORE_LIBRARY_ROOT` = chosen NAS storage path; confirm same-filesystem staging.
-   - Put API keys / secrets in a protected env file (0600), not in the unit or shell history.
-   - Run the schema migration/init exactly as the media-core version requires. The service refuses newer/unknown schemas; back up first.
+Record what exists before touching anything:
 
-3. Configure transport security
-   - Serve the Web/API behind the approved LAN TLS setup (reverse proxy or built-in TLS), authenticated.
-   - Restrict to LAN; no public exposure. Loopback-only for anything not needed remotely.
+```sh
+# On the NAS, as the operator:
+systemctl list-units --all 'media-core*' 'release-watcher*'   # what runs today
+ls -ld <state-dir> <library-root> <backup-dir>                 # paths and modes
+media-core version                                             # current identity, if installed
+sha256sum <installed-binary>                                   # record the hash
+```
 
-4. Configure release-watcher integration
-   - release-watcher continues its timer/MCP as already deployed. Ensure its versioned event export/cursor is reachable by the media-core consumer (MC-0088) over the approved transport.
-   - Do not share databases; consume events only.
+- Verify: the inventory lists the running units, the state/library/backup
+  paths and the current binary identity. Expected output: recorded values,
+  copied into the operator acceptance record (step 11).
+- If media-core is not installed yet, record "greenfield" and skip the
+  preservation sub-steps of step 2 that apply only to an existing state.
 
-5. Configure the downloader job runner
-   - Install as an on-demand/oneshot runner, not an arbitrary-command server.
-   - It only accepts typed media-core jobs (source identity + missing chapter numbers); media-core constructs argv.
-   - It writes to a fresh staging directory and uploads only a verified protocol-v1 completion result.
+### 2. Preserve catalog and reading history (before any change)
 
-6. Configure translator-agent (remains on DEV)
-   - Point it at the media-core Library API over authenticated HTTPS.
-   - It fetches originals into a local disposable cache, records the source snapshot, and publishes approved translation versions.
-   - NAS deployment of translator-agent is NOT required and NOT part of the target architecture.
+The catalog (works, editions, titles, releases) and the reading history
+(consumption observations) live in the media-core state database; the content
+(chapter revisions, translations, artwork, inbox) lives under the library
+root. Preserve both before any migration step:
 
-7. Backup
-   - media-core DB: existing `VACUUM INTO`/backup flow to a local backup dir, then off-host.
-   - Content: copy immutable `revisions/`, `translations/`, `artwork/`, `source.json` and `snapshots/` manifests; use link-dest for space efficiency.
-   - release-watcher: its existing backup flow.
-   - Record timestamps so DB and content backups correspond.
+```sh
+# Consistent snapshot + restore smoke (never stops the service, never
+# mutates the live database):
+/opt/media-core/scripts/backup-smoke.sh <state-dir> <backup-dir> media-core-premigration-
 
-8. Smoke (manual, scoped)
-   - `media-core version` matches artifact identity.
-   - Read a known work via CLI/UI/API.
-   - Publish one small source revision and read a chapter back; verify hash.
-   - Run one typed download job against a small, known range (respect rate limits).
-   - Verify a mock/approved translation version round-trips through the API.
-   - Confirm release-watcher events import idempotently.
+# Durable projection of the state database (read-only, not a restore input):
+media-core export --state-dir <state-dir> --dest <backup-dir>/premigration-export.json
 
-9. Rollback
-   - media-core: stop service, restore previous binary and (if schema changed) the matching backup; verify schema compatibility.
-   - Content: repoint `current` to the previous revision if a bad revision was published; do not delete history.
-   - downloader/release-watcher: restore previous binaries/services.
-   - Document the rollback outcome.
+# Content: copy the library root preserving attributes and timestamps:
+rsync -a <library-root>/ <backup-dir>/premigration-library/
+```
 
-10. Operator acceptance record
-    - Record commit SHAs, artifact hashes, migration versions, backup IDs, smoke results.
-    - Only then report deployment as done. Until then, status stays "not deployed/not verified".
+- Verify: `backup-smoke.sh` exits 0 and reports the restore-and-read smoke
+  passed; `sha256sum` the export and record it; `diff -r` (or rsync dry-run)
+  shows the content copy matches. Record timestamps so the database and
+  content backups correspond.
+- Invariant: no later step may run before these backups exist and verify.
+
+### 3. Stage and verify artifacts
+
+```sh
+# Copy to the NAS staging area, then verify integrity on the NAS:
+sha256sum -c SHA256SUMS
+```
+
+- Verify: both artifacts report `OK`. Expected output:
+  `media-core-linux-amd64: OK` / `media-core-linux-arm64: OK`.
+- Do not overwrite the previous binary until the new one is verified.
+
+### 4. Install media-core and its service
+
+```sh
+sudo useradd --system --home-dir /var/lib/media-core --shell /usr/sbin/nologin media-core  # if absent
+sudo install -d -o media-core -g media-core -m 0700 /var/lib/media-core
+sudo install -d -o media-core -g media-core -m 0755 /opt/media-core
+sudo install -o root -g root -m 0755 media-core-linux-<arch> /opt/media-core/media-core
+sudo install -m 0644 deploy/media-core.service /etc/systemd/system/media-core.service
+sudo systemctl daemon-reload
+```
+
+The example unit uses a dedicated `media-core` account, `NoNewPrivileges`,
+`ProtectSystem=strict`, `RestrictSUIDSGID` and explicit `ReadWritePaths`; it
+contains no secret values. Review paths and the account before enabling.
+
+- Verify: `/opt/media-core/media-core version` prints the identity recorded
+  in step 3's build; `sudo systemctl status media-core` shows the service
+  running (or `media-core doctor --state-dir /var/lib/media-core` exits 0
+  with all checks `pass`).
+
+### 5. Configure transport security
+
+- Loopback-only (default): `serve --listen 127.0.0.1:8787`; reach the UI
+  through an SSH port forward.
+- Authenticated LAN: install the example drop-in
+  `deploy/media-core.service.d/trusted-lan.conf` (see
+  [deployment.md](../../engineering/deployment.md)) or terminate TLS at an
+  approved reverse proxy.
+- Remote access additionally requires the explicit trio: `--allow-remote`,
+  an https `--public-origin` and `--tls-cert`/`--tls-key`.
+
+- Verify: `sudo systemd-analyze verify media-core.service` is clean; from an
+  unapproved host the port refuses or the origin guard rejects; the owner
+  secret lives only in a protected env file (mode 0600), never in a unit.
+- No public exposure at any point.
+
+### 6. Configure the scratch library root
+
+Choose the canonical content library root (absolute, non-symlinked
+directory) and point media-core at it:
+
+```sh
+sudo install -d -o media-core -g media-core -m 0755 <library-root>
+# In the service environment (protected env file):
+#   MEDIA_CORE_STATE_DIR=/var/lib/media-core
+#   MEDIA_CORE_LIBRARY_ROOT=<library-root>
+```
+
+An empty or unset `MEDIA_CORE_LIBRARY_ROOT` leaves the content library
+disabled (catalog-only mode); the machine and browser Library routes stay
+off. This is the migration's scratch root until step 10 confirms the import.
+
+- Verify: after `systemctl restart media-core`, an authenticated
+  `GET /api/v1/library-browser/status` returns `configured: true` with the
+  chosen root; `media-core doctor` still passes.
+
+### 7. Install the local Downloader and its Node runtime
+
+The media-core binary itself has **no runtime dependency on Node, pnpm or
+Docker** (build-time only). Node is required at runtime solely to execute the
+Narou Downloader package:
+
+```sh
+# In the service environment:
+#   MEDIA_CORE_NAROU_DOWNLOADER=/opt/narou-text-downloader/dist/index.js
+#   MEDIA_CORE_NODE=/usr/bin/node
+node --version    # record the runtime version
+```
+
+The configured script path must be absolute and non-symlinked. The
+maintained downloader fetches the real `ncode.syosetu.com`; respect its rate
+limits and run acquisition jobs only in bounded batches.
+
+- Verify: `test -f /opt/narou-text-downloader/dist/index.js && test -x
+  /usr/bin/node`; media-core accepts the configuration (`media-core doctor`
+  passes; an invalid downloader path fails configuration resolution at
+  startup, which is the check).
+
+### 8. Configure Release Watcher sync
+
+Two supported modes (see `deploy/media-core-acquire.conf.example`):
+
+- File mode: release-watcher's versioned event export lands at a readable
+  path; set `MEDIA_CORE_ACQUIRE_SYNC_SOURCE=/var/lib/media-core/release-watcher-events.json`
+  and `MEDIA_CORE_ACQUIRE_CURSOR=/var/lib/media-core/acquire-cursor.json`.
+- Command mode: set `MEDIA_CORE_ACQUIRE_SYNC_COMMAND=/usr/local/bin/release-watcher`;
+  media-core invokes the fixed-argv command `events --json --after <cursor>`.
+
+Do not share databases; consume events only.
+
+- Verify: one manual bounded cycle works before any timer is enabled:
+  `media-core acquire sync --state-dir <state-dir> --library-root <library-root> --from <events-file>`
+  exits 0 and prints a report whose `events`/`applied`/`queued` counters
+  match the exported events; a replay of the same file reports replays and
+  creates no duplicate jobs.
+
+### 9. Enable the acquisition timer (opt-in, last)
+
+```sh
+sudo install -d -m 0755 /etc/media-core
+sudo install -o media-core -g media-core -m 0600 acquire.env.example /etc/media-core/acquire.env
+sudo editor /etc/media-core/acquire.env      # fill in the paths from steps 6-8
+sudo install -m 0644 deploy/media-core-acquire.service /etc/systemd/system/
+sudo install -m 0644 deploy/media-core-acquire.timer /etc/systemd/system/
+sudo systemctl enable --now media-core-acquire.timer
+```
+
+The service is `Type=oneshot` with CPU/memory/time limits; the timer is
+`Persistent=true` with a randomized delay, so a missed run catches up once
+and an interrupted run is recovered by the next tick. Override the cadence
+with a drop-in under `/etc/systemd/system/media-core-acquire.timer.d/`.
+
+- Verify: `journalctl -u media-core-acquire.service -n 20` shows bounded
+  completed cycles; overlap is prevented by oneshot semantics and the
+  one-active-run-per-source constraint.
+
+### 10. Dry-run-first import of existing books and translations
+
+Book imports start as a preview, then a dry run, then the real import. No
+book import writes a revision before the dry run was reviewed. (Translation
+imports have no dry-run flag; see the limitation below.)
+
+Stage one entry at a time under `<library-root>/inbox/`:
+
+- a directory named `<name>/` containing canonical `NNNN.txt` chapters, or
+- a single `.txt`, `.epub` or `.pdf` file named `<name>.<ext>`.
+
+```sh
+# 1. Preview: format, chapter count, extracted title, duplicate candidates:
+media-core library import-preview --state-dir <state-dir> --library-root <library-root> --name <name>
+
+# 2. Dry run: full validation, nothing published:
+media-core library import --state-dir <state-dir> --library-root <library-root> \
+  --name <name> --source <provider>/<id> --language ru --title "<title>" --dry-run
+
+# 3. Review duplicates from the preview. Only then the real import
+#    (add --override-duplicates solely for a reviewed, intentional collision):
+media-core library import --state-dir <state-dir> --library-root <library-root> \
+  --name <name> --source <provider>/<id> --language ru --title "<title>"
+```
+
+Invalid input moves the entry to `quarantine/` with a bounded reason file
+and leaves the database untouched; fix the entry and repeat from step 1.
+
+Existing translations import as external versions bound to a confirmed
+source revision (never presented as machine runs). Honest limitation:
+`import-translation` has **no dry-run flag** — it validates the source
+revision and chapter input, then writes the version directly. The dry-run
+discipline therefore applies through preparation: confirm the bound revision
+exists and matches the intended source (browser Library API or the /content
+UI), import one translation as a canary, verify it in the UI, and only then
+batch the rest:
+
+```sh
+media-core library import-translation --state-dir <state-dir> --library-root <library-root> \
+  --edition <edition-id> --source <provider>/<id> --revision <revision-id> \
+  --language ru --chapters '[{"number":1,"text":"..."}]'
+```
+
+Finish with the filesystem/database reconciliation:
+
+```sh
+media-core library reconcile --state-dir <state-dir> --library-root <library-root> --dry-run
+media-core library reconcile --state-dir <state-dir> --library-root <library-root>
+```
+
+- Verify: each preview prints the expected format/chapters; each dry run
+  exits 0 without a `revision_id`; the real import returns `status: imported`
+  with a revision id; `reconcile --dry-run` reports no inconsistency before
+  the real reconcile runs. Spot-check one imported work in the /content UI.
+
+### 11. DEV Translator Agent access — BLOCKED on a known gap
+
+The Translator Agent runs on DEV and talks to the NAS media-core over
+authenticated HTTPS. **Known gap (recorded by task 0101):** the production
+`serve` route table does not register the machine Library API namespace
+(`/api/v1/library/*` with bearer API keys); only the browser session routes
+(`/api/v1/library-browser/*`) are served. Until a follow-up task registers
+the machine routes in the production route table, automated Translator Agent
+access cannot be configured. Do not work around it by scripting owner-session
+cookies or CSRF tokens.
+
+Current-state verification (documents the gap, expects failure):
+
+```sh
+media-core api-key create --name translator-dev --scope library:read,library:write --state-dir <state-dir>
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <key>" \
+  https://<nas-host>:<port>/api/v1/library/sources
+# Expected today: 404 (route not registered), NOT 200/401.
+```
+
+This step stays blocked until the route-table fix lands and is re-qualified
+by `bash tests/integration/run-qualification.sh`.
+
+### 12. Smoke and operator acceptance record
+
+```sh
+/opt/media-core/media-core version                          # matches step 3/4 identity
+media-core doctor --state-dir <state-dir>                   # all checks pass
+media-core list --query "<known title>" --state-dir <state-dir>   # known work readable
+/opt/media-core/scripts/backup-smoke.sh <state-dir> <backup-dir> media-core-postmigration-
+```
+
+Record in the acceptance record: commit SHA and artifact hashes, service
+unit state, schema version (`media-core doctor`), backup ids and timestamps,
+smoke results, and the identity of whoever ran each step. Only then report
+the deployment as done. Until then the status stays "not deployed / not
+verified".
+
+### Rollback
+
+- Service: `sudo systemctl stop media-core`, reinstall the previous binary
+  (verified by its recorded hash), restart. If the schema changed, restore
+  the matching backup: stop all handles, then
+  `media-core restore <archive> --state-dir <state-dir> [--force]`.
+- Content: never delete history. A bad published revision is superseded by
+  pointing the source at the previous revision (immutable revisions make
+  this safe); `media-core library reconcile` realigns database and disk.
+- Timer/acquisition: `sudo systemctl disable --now media-core-acquire.timer`
+  stops unattended cycles immediately; queued jobs stay queued.
+- Record the rollback outcome (what, why, verified state after) in the
+  acceptance record.
 
 ## Hard prohibitions
 
 - No SQLite over SMB/NFS.
-- No public exposure; no plaintext API keys over non-loopback.
+- No public exposure; no plaintext API keys or owner secrets over non-loopback.
 - No arbitrary remote command execution via the API.
-- No automated agent SSH/NAS access in this planning phase.
-- Never claim NAS verified, configured or updated unless the operator actually executed and recorded it.
+- No automated agent SSH/NAS access, ever; this runbook is operator-run.
+- No book import skips the preview or the dry-run pass; the translation
+  import's missing dry-run mechanism is disclosed and compensated by a
+  verified source revision plus a canary import.
+- Never claim NAS verified, configured or updated unless the operator
+  actually executed and recorded it.

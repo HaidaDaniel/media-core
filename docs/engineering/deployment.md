@@ -48,7 +48,12 @@ Artifacts:
 release/
   media-core-linux-amd64
   media-core-linux-arm64
+  SHA256SUMS
 ```
+
+`SHA256SUMS` is rewritten on every build with bare file names, so an operator
+can verify a copied artifact set with `sha256sum -c SHA256SUMS` on the target
+host.
 
 Both are statically linked (`CGO_ENABLED=0`), self-contained, and embed
 the validated UI. `media-core version` prints the identity line:
@@ -451,3 +456,43 @@ and backup history are never touched by a release download.
 ## Retention
 
 Automatic archives (`media-core-auto-<UTC timestamp>`) receive a `.verified` marker only after a new archive passes restore smoke. `scripts/backup_retention.py <backup-dir>` keeps the newest 7 UTC daily, 4 ISO-weekly and 3 monthly buckets, always keeps the newest verified archive, and deletes only automatic, marked archives. Manual archives, unknown names and symlinks are never touched; deletions run under a bounded lock and only after the successful smoke that invoked the script. Use `--dry-run` to print the exact deletion plan without changing files. Retention is not a substitute for a separate copy on another physical medium.
+
+## Deployment qualification record (M7, task 0102, 2026-12-15)
+
+Local-only qualification of the current build for a later operator-run NAS
+migration. Nothing was deployed, no NAS was contacted, no tag was created.
+
+- Build: `bash scripts/build-release.sh` passes. The script now writes
+  `release/SHA256SUMS` on every build (bare file names); `sha256sum -c
+  SHA256SUMS` verifies both artifacts on any host. The linked identity is
+  truthful: `media-core version` printed `media-core dev (commit 03aea2f,
+  built 2026-12-15T01:50:35Z, go go1.27.1)` for the qualified build, and the
+  arm64 artifact was ELF-format-checked (static, aarch64) without execution
+  on this x86_64 host.
+- Runtime boundary: the media-core binary is a single static Go binary with
+  no runtime dependency on Node, pnpm or Docker (build-time only). Node is
+  required at runtime solely to execute the configured Narou Downloader
+  package (`MEDIA_CORE_NAROU_DOWNLOADER` + `MEDIA_CORE_NODE`).
+- Units: `deploy/media-core.service`, `deploy/media-core-backup.{service,
+  timer}` and the opt-in `deploy/media-core-acquire.{service,timer}` are
+  reviewed examples; `bash scripts/check-acquire-units.sh` verifies the
+  acquisition unit contract locally without systemd or root.
+- TLS: loopback by default; remote access requires the explicit
+  `--allow-remote` + https `--public-origin` + certificate/key trio; the
+  Trusted LAN drop-in is documented above.
+- Backup and rollback: `scripts/backup-smoke.sh` snapshot-plus-restore smoke,
+  `media-core restore` for a real restore, retention via
+  `scripts/backup_retention.py`; the rollback path (previous binary, matching
+  backup, superseding revisions, timer disable) is documented in the runbook.
+- Integration: `bash tests/integration/run-qualification.sh` qualifies the
+  multi-process pipeline offline (see
+  [integration-harness.md](integration-harness.md)).
+- Known deployment gap (recorded by task 0101, blocks the runbook's
+  Translator Agent step): the production `serve` route table does not
+  register the machine Library API namespace (`/api/v1/library/*` bearer
+  routes); only the browser session routes are served. A follow-up task must
+  register those routes and re-run the qualification before automated
+  Translator Agent access can be configured on a real deployment.
+- The operator-run migration procedure is
+  [nas-deployment-runbook.md](../proposals/unified-media-library/nas-deployment-runbook.md);
+  it stays PROPOSED and unexecuted until an operator runs and records it.

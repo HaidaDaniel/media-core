@@ -142,5 +142,11 @@ restore_placeholder
 echo "-- restored the tracked placeholder in $STAGE (release binaries keep the staged build)"
 
 echo "== artifacts (sha256):"
+# Write the checksum file next to the artifacts so operators can verify a
+# copy with `sha256sum -c SHA256SUMS`; entries use bare file names.
+(
+  cd "$OUT"
+  sha256sum media-core-linux-amd64 media-core-linux-arm64 > SHA256SUMS
+)
 sha256sum "$OUT/media-core-linux-amd64" "$OUT/media-core-linux-arm64"
 echo "== done; local artifacts only, nothing published"
