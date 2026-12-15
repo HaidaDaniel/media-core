@@ -1,7 +1,7 @@
 # Task 0101 - Qualify multi-process unified library integration
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
 Scope: tests,docs,httpapi,cli
@@ -89,12 +89,16 @@ Build an executable multi-process integration qualification for the Unified Medi
 - docs/engineering/integration-harness.md: document the multi-process qualification command, isolation model, fixture contract, and Translator Agent optionality.
 - docs/progress.md: record evidence when the task changes lifecycle.
 
-
 ## Notes
 
-
 - Milestone: M6. Builds on the 0094 local harness (docs/engineering/integration-harness.md) and requires the 0098 runtime fixes and 0099 import extensions to qualify the full library surface.
-
-
 - Pre-verification baseline: release-watcher is a Go module with cmd/ entrypoints; narou-text-downloader is a Node package with a built dist/; translator-agent has active work in its own checkout and must stay untouched. Build artifacts for release-watcher and MediaCore are produced locally by scripts/build-release.sh (CGO-disabled Linux binaries) and go build; nothing is published.
 - Regression tests are to be created by this task; none is claimed to pass today.
+- Implementation (2026-12-15): the qualification is `bash tests/integration/run-qualification.sh` (single documented command, truthful exit code). Components: `tests/integration/fakenaro/main.go` (loopback-only fake Narō API + catalog + episode server, JSON state file, `LISTENING <addr>` handshake), `tests/integration/qualification/protocol-candidate.mjs` (protocol v1 downloader candidate; only behavioral difference from the maintained package is the episode host rewrite to the loopback fake via `QUALIFY_FAKE_BASE`), `tests/integration/qualification/drive.mjs` (HTTP helper: free-port, wait-ready, session login, bind-source, edition-content checks), `tests/integration/qualification/translator_mock.py` (production DirectOpenAIRunner against the translator-agent's own loopback MockProvider; exit 3 = unavailable).
+- Maintained-downloader exclusion: the maintained narou-text-downloader always fetches the real ncode.syosetu.com with no URL override, so it cannot join an offline qualification; the task explicitly allows a protocol-compatible candidate, which is what runs. The maintained package's source is never published from this repository.
+- Translator stage (step 3): available in this environment and PASSED — the production runner executed against MockProvider with mock inference only (evidence `tmp/apk/multi-process-qualification/evidence/translator-mock.json`). When the candidate is absent the stage is recorded `skipped` and stays green; a misbehaving candidate is a hard fail.
+- Additive API coordination (step 4): the qualification needed no additive API changes — no coordination with the Translator Agent implementation agent was required, and no endpoints or payload fields were added.
+- Library verification path: the production `serve` binary does not register the machine `/api/v1/library/*` namespace (`WithAssets` rebuilds the route table without it; only `buildMux` registers it) — recorded as a qualification finding, fixing it touches internal/httpapi/server.go|assets.go which are outside this task's allowed files beyond the browser-library pair; the qualification therefore drives the production-exposed browser Library API over the owner session flow and cross-checks with the durable `export` document (revision id, chapter rows with exact SHA-256 values, on-disk chapter text).
+- End-to-end result (2026-12-15, local): QUALIFICATION PASS — 8 stages: build, fake-provider, watcher-add (5-chapter baseline), watcher-emit (release.added for chapters 6-8, `ncode:N2166FE`), mediacore-serve, mediacore-sync (1 queued job, 0 unbound), download-publish (candidate downloaded 6-8; revision published and verified via Library API + export + on-disk text), translator-mock (pass). Negative controls verified: `QUALIFY_WATCHER_REPO=/nonexistent` exits 1 with a stage-specific message (never silently skips); `QUALIFY_TRANSLATOR_REPO=/nonexistent` stays green with the stage recorded `skipped`.
+- Evidence artifacts (gitignored scratch, regenerated per run): `tmp/apk/multi-process-qualification/evidence/summary.json` (stage log + result), `.../evidence/run-result.json`, `.../evidence/export.json`, `.../evidence/translator-mock.json`, per-process logs under `.../logs/`. Isolation: every process state under that scratch root; the only network endpoint is the loopback fake; spawned servers are killed by an exit trap.
+- Canonical checks on the final candidate: `bash tests/integration/run-qualification.sh` PASS; `go build ./... && go vet ./...` PASS; `go test ./internal/httpapi/... ./internal/cli/...` ok; `python3 scripts/check-planning.py` PASS.
