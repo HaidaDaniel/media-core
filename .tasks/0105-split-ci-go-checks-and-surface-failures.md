@@ -1,6 +1,6 @@
 # Task 0105 - Split CI Go checks and surface test failures
 
-State: review
+State: done
 Owner: opencode-media-closure-20261215
 Mode: mvp
 Lane: implementation
