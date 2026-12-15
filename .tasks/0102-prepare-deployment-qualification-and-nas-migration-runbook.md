@@ -1,6 +1,6 @@
 # Task 0102 - Prepare deployment qualification and NAS migration runbook
 
-State: doing
+State: done
 Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
@@ -92,3 +92,4 @@ Qualify that the current build is deployable (artifacts, systemd units, Node run
 - Runbook (docs/proposals/unified-media-library/nas-deployment-runbook.md): rewritten into a 12-step operator-run procedure, each step with its verification command and expected output; preserves catalog and reading history (backup-smoke + export + content copy) before any change; configurable scratch library root; MediaCore + local Downloader install; Release Watcher sync (file and command modes); opt-in acquisition timer last; dry-run-first book import (preview -> --dry-run -> real, quarantine disclosed); honest translation-import limitation (no dry-run flag; verified revision + canary import instead). Status stays PROPOSED and NOT executed.
 - Translator Agent access step is recorded as BLOCKED on a real gap found during qualification: the production `serve` route table (WithAssets) does not register the machine `/api/v1/library/*` bearer namespace (0101 finding), so automated Translator Agent access cannot be configured until a follow-up task registers those routes and re-qualifies. The runbook documents the current-state check that expects 404 and forbids session-cookie workarounds.
 - Counterexample searches: no runbook step requires agent NAS contact, SSH or tag creation (all NAS commands are operator-run; SSH appears only as an operator port-forward option); no book-import step skips preview/dry-run, and the translation import's missing dry-run is disclosed rather than papered over.
+- Independent review (opencode-media-reviewer-20261214, run review-1797299707595-wdq4bt) passed with two minor and one info documentation findings, recorded on the review evidence and carried as follow-up doc polish (no candidate change): (1) step 4 should also install scripts/backup-smoke.sh to /opt/media-core/scripts/ before steps 2/12 invoke it; (2) step 9 should disclose that deploy/media-core-acquire.service expects the binary at /usr/bin/media-core and hardcodes ReadWritePaths=/srv/media-core-library, which the operator must reconcile with step 4 and the chosen library root; (3) step 9's acquire.env.example reference should name deploy/media-core-acquire.conf.example. Gate passed; done.
