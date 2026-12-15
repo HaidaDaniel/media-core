@@ -1,6 +1,6 @@
 # Task 0106 - Fix rating test recorded_at ordering flake
 
-State: doing
+State: done
 Owner: opencode-media-closure-20261215
 Mode: mvp
 Lane: implementation
