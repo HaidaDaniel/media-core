@@ -28,12 +28,22 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm --dir web install --frozen-lockfile
-      - name: Go checks
+      - name: Go build
+        run: go build ./...
+      - name: Go vet
+        run: go vet ./...
+      - name: Go test
         run: |
-          go build ./...
-          go vet ./...
-          go test ./...
-          go test -race ./...
+          out=$(go test ./... 2>&1); status=$?
+          echo "$out"
+          echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]' | sed 's/^/::error::/' || true
+          exit $status
+      - name: Go race
+        run: |
+          out=$(go test -race ./... 2>&1); status=$?
+          echo "$out"
+          echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]|^WARNING: DATA RACE' | sed 's/^/::error::/' || true
+          exit $status
       - name: Shell syntax
         run: bash -n scripts/build-release.sh scripts/backup-smoke.sh
       - name: Structural checks
