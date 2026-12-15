@@ -1,6 +1,6 @@
 # Task 0100 - Review and fix the browser library content UI
 
-State: doing
+State: done
 Owner: opencode-media-completion-20261214
 Mode: mvp
 Lane: implementation
@@ -89,4 +89,7 @@ Verify every advertised action in the /content browser library UI against the re
 
 - Milestone: M5. Reviews the M3-built /content UI against the M5 import extensions from 0099, so it depends on 0099.
 - Pre-verification baseline: @playwright/test 1.65.1 is already a web devDependency; docs/web-ui.md documents the current /content surface. Screenshots are scratch evidence under tmp/apk/ per repo policy; only the summary belongs in tracked docs.
+- Scope enumeration (2026-12-15, operator-approved epoch `6f9dc243`, digest `23a5fe8b`, actor `danilgajda22-gmail-com`): the allowed-files list enumerates the three edited `web/src/content/` files explicitly because APK's exact-path scope check never matched the directory pattern, and `web/src/api/contentApi.ts` was a stale path (the real file `web/src/content/contentApi.ts` was already covered by the directory entry). No scope expansion.
+- Candidate `95862e3` (implementation + tests + docs) and `c3fab42` (contract enumeration). Verified candidate-bound: web-checks, httpapi-tests (race), go-build, planning all pass. Independent review `review-1797295322371-drb997` (`opencode-media-reviewer-20261214`) passed with three info-level non-blocking findings.
+- Real-binary E2E: every advertised /content action exercised against the real Go binary and a seeded real store (driver `tmp/apk/content-ui-e2e.mjs`, seed `tmp/apk/content-ui-verify.sh`); 12 screenshots (00-unconfigured through 11-job) under `tmp/apk/content-ui-verify/shots/`. Two additional pre-fix defects were found and fixed by the E2E itself: the download-job button posted an empty chapter list the server rejects (now derives refresh chapters from the current inventory and disables without one), and quarantine arrives as an HTTP error carrying the reason (surfaced verbatim).
 - Regression tests are to be created by this task; none is claimed to pass today.
