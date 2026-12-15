@@ -23,13 +23,24 @@ import (
 
 func startLibraryServer(t *testing.T) (*Server, *app.Service, *store.Database) {
 	t.Helper()
+	srv, svc, db, _ := startLibraryServerMode(t, false)
+	return srv, svc, db
+}
+
+// startLibraryServerMode is startLibraryServer with an explicit assets
+// choice, so one test matrix can pin both production shapes: the
+// asset-less table and the production table with the SPA attached. It
+// also returns the owner secret for browser-session logins.
+func startLibraryServerMode(t *testing.T, withAssets bool) (*Server, *app.Service, *store.Database, string) {
+	t.Helper()
 	base := t.TempDir()
 	state := filepath.Join(base, "state")
 	root := filepath.Join(base, "library")
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		t.Fatalf("mkdir state: %v", err)
 	}
-	if _, err := GenerateOwnerSecret(state); err != nil {
+	secret, err := GenerateOwnerSecret(state)
+	if err != nil {
 		t.Fatalf("generate owner secret: %v", err)
 	}
 	maint, err := store.OpenForMaintenance(state)
@@ -59,6 +70,9 @@ func startLibraryServer(t *testing.T) (*Server, *app.Service, *store.Database) {
 		t.Fatalf("New: %v", err)
 	}
 	srv.WithCatalog(svc)
+	if withAssets {
+		srv.WithAssets(synthAssets)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx) }()
@@ -75,7 +89,7 @@ func startLibraryServer(t *testing.T) (*Server, *app.Service, *store.Database) {
 		cancel()
 		<-done
 	})
-	return srv, svc, db
+	return srv, svc, db, secret
 }
 
 func createKey(t *testing.T, svc *app.Service, scopes ...string) string {
@@ -553,5 +567,76 @@ func TestLibraryAPIAcquisitionPolicyAndBoundedUpload(t *testing.T) {
 	results, err := svc.LibrarySource(context.Background(), "narou", "nacq")
 	if err != nil || results.Source.CurrentRevision == "" {
 		t.Fatalf("source after upload = %+v %v", results, err)
+	}
+}
+
+// TestLibraryAPIRegisteredWithAndWithoutAssets pins the corrective fix
+// for the production route table (task 0103): the machine Library API is
+// registered whenever the Library is enabled, whether or not Web UI
+// assets are attached, and the browser-session/CSRF boundary stays
+// separate from machine bearer authentication in both shapes. In assets
+// mode the pre-fix table returned 404 for every machine route.
+func TestLibraryAPIRegisteredWithAndWithoutAssets(t *testing.T) {
+	for _, mode := range []struct {
+		name       string
+		withAssets bool
+	}{
+		{"without-assets", false},
+		{"with-assets", true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			srv, svc, _, secret := startLibraryServerMode(t, mode.withAssets)
+			workID, _, _ := seedContent(t, svc, "mode-"+mode.name, "nmode", map[int]string{1: "one\n", 2: "two\n"})
+			readKey := createKey(t, svc, store.ScopeLibraryRead)
+			cookie, csrf := login(t, srv, secret)
+
+			machinePath := "/api/v1/library/works/" + workID
+
+			// Machine bearer read succeeds in both modes (the regression).
+			resp, raw := doJSON(t, srv, http.MethodGet, machinePath, bearer(readKey), nil)
+			expectSuccess(t, resp, raw)
+
+			// No credential at all is unauthorized, never a 404.
+			resp, raw = doJSON(t, srv, http.MethodGet, machinePath, nil, nil)
+			expectFailure(t, resp, raw, http.StatusUnauthorized, string(app.ErrUnauthorized))
+
+			// A browser session cookie alone does not authenticate the
+			// machine namespace.
+			resp, raw = doJSON(t, srv, http.MethodGet, machinePath, map[string]string{"Cookie": cookie.String()}, nil)
+			expectFailure(t, resp, raw, http.StatusUnauthorized, string(app.ErrUnauthorized))
+
+			// The browser read route works over the live session and
+			// reports the configured library.
+			resp, raw = doJSON(t, srv, http.MethodGet, "/api/v1/library-browser/status", map[string]string{"Cookie": cookie.String()}, nil)
+			status := expectSuccess(t, resp, raw)
+			if status["configured"] != true {
+				t.Fatalf("browser library status = %v, want configured", status)
+			}
+
+			// A bearer key alone does not authenticate the browser
+			// namespace.
+			resp, raw = doJSON(t, srv, http.MethodGet, "/api/v1/library-browser/status", bearer(readKey), nil)
+			expectFailure(t, resp, raw, http.StatusUnauthorized, string(app.ErrUnauthorized))
+
+			// A browser mutation requires the per-session CSRF token:
+			// cookie only is forbidden, cookie + CSRF succeeds.
+			jobBody := app.CreateDownloadJobRequest{Provider: "narou", SourceID: "nmode", MissingChapters: []int{2}}
+			resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library-browser/download-jobs", map[string]string{"Cookie": cookie.String()}, jobBody)
+			expectFailure(t, resp, raw, http.StatusForbidden, string(app.ErrForbidden))
+			resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library-browser/download-jobs", map[string]string{"Cookie": cookie.String(), CSRFHeader: csrf}, jobBody)
+			expectSuccess(t, resp, raw)
+
+			// The catch-all differs by mode, the API contract does not:
+			// assets serve the shell at /, no-assets keeps the JSON 404.
+			if mode.withAssets {
+				shellResp, body := getAsset(t, srv, "/")
+				if shellResp.StatusCode != http.StatusOK || !strings.Contains(string(body), "synth") {
+					t.Fatalf("GET / with assets: status=%d body=%q, want the shell", shellResp.StatusCode, body)
+				}
+			} else {
+				resp, raw = doJSON(t, srv, http.MethodGet, "/", nil, nil)
+				expectFailure(t, resp, raw, http.StatusNotFound, string(app.ErrNotFound))
+			}
+		})
 	}
 }

@@ -79,7 +79,11 @@ root. Preserve both before any migration step:
 
 ```sh
 # Consistent snapshot + restore smoke (never stops the service, never
-# mutates the live database):
+# mutates the live database). The installed copy lives at
+# /opt/media-core/scripts/backup-smoke.sh (step 4 installs it; on a first
+# install where /opt/media-core does not exist yet, run the staged copy
+# from your build checkout instead and point MEDIA_CORE_BIN at the
+# currently installed binary):
 /opt/media-core/scripts/backup-smoke.sh <state-dir> <backup-dir> media-core-premigration-
 
 # Durable projection of the state database (read-only, not a restore input):
@@ -113,9 +117,17 @@ sudo useradd --system --home-dir /var/lib/media-core --shell /usr/sbin/nologin m
 sudo install -d -o media-core -g media-core -m 0700 /var/lib/media-core
 sudo install -d -o media-core -g media-core -m 0755 /opt/media-core
 sudo install -o root -g root -m 0755 media-core-linux-<arch> /opt/media-core/media-core
+sudo install -d -o root -g root -m 0755 /opt/media-core/scripts
+sudo install -o root -g root -m 0755 scripts/backup-smoke.sh /opt/media-core/scripts/backup-smoke.sh
 sudo install -m 0644 deploy/media-core.service /etc/systemd/system/media-core.service
 sudo systemctl daemon-reload
 ```
+
+Installing `scripts/backup-smoke.sh` to `/opt/media-core/scripts/` here is
+what steps 2 and 12 invoke; its default `MEDIA_CORE_BIN` is
+`/opt/media-core/media-core`, matching the install path above. On a first
+install (step 2 runs before this step), use the staged checkout copy as
+noted in step 2.
 
 The example unit uses a dedicated `media-core` account, `NoNewPrivileges`,
 `ProtectSystem=strict`, `RestrictSUIDSGID` and explicit `ReadWritePaths`; it
@@ -206,12 +218,37 @@ Do not share databases; consume events only.
 
 ```sh
 sudo install -d -m 0755 /etc/media-core
-sudo install -o media-core -g media-core -m 0600 acquire.env.example /etc/media-core/acquire.env
+sudo install -o media-core -g media-core -m 0600 deploy/media-core-acquire.conf.example /etc/media-core/acquire.env
 sudo editor /etc/media-core/acquire.env      # fill in the paths from steps 6-8
 sudo install -m 0644 deploy/media-core-acquire.service /etc/systemd/system/
 sudo install -m 0644 deploy/media-core-acquire.timer /etc/systemd/system/
+# Reconcile the shipped unit with steps 4 and 6 (see the note below):
+sudo install -d -m 0755 /etc/systemd/system/media-core-acquire.service.d
+sudo tee /etc/systemd/system/media-core-acquire.service.d/local-paths.conf >/dev/null <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/opt/media-core/media-core acquire tick
+ReadWritePaths=
+ReadWritePaths=/var/lib/media-core <library-root>
+EOF
+sudo systemctl daemon-reload
 sudo systemctl enable --now media-core-acquire.timer
 ```
+
+Path reconciliation (required): the shipped
+`deploy/media-core-acquire.service` expects the binary at
+`/usr/bin/media-core` and hardcodes
+`ReadWritePaths=/var/lib/media-core /srv/media-core-library`. Step 4
+installs the binary at `/opt/media-core/media-core` and step 6 chooses the
+library root, so the drop-in above overrides `ExecStart` and
+`ReadWritePaths` to match those choices (replace `<library-root>` with the
+step-6 root). The alternative consistent set — install the binary at
+`/usr/bin/media-core` and use `/srv/media-core-library` as the library
+root — needs no drop-in, but mixing the two sets does not work: with
+`ProtectSystem=strict` the tick cannot write a library root that is not in
+`ReadWritePaths`, and it cannot start from a binary path that does not
+exist. Verify with `systemctl cat media-core-acquire.service` (the drop-in
+must be listed last) and `systemd-analyze verify media-core-acquire.service`.
 
 The service is `Type=oneshot` with CPU/memory/time limits; the timer is
 `Persistent=true` with a randomized delay, so a missed run catches up once
@@ -277,28 +314,34 @@ media-core library reconcile --state-dir <state-dir> --library-root <library-roo
   with a revision id; `reconcile --dry-run` reports no inconsistency before
   the real reconcile runs. Spot-check one imported work in the /content UI.
 
-### 11. DEV Translator Agent access — BLOCKED on a known gap
+### 11. DEV Translator Agent access
 
 The Translator Agent runs on DEV and talks to the NAS media-core over
-authenticated HTTPS. **Known gap (recorded by task 0101):** the production
-`serve` route table does not register the machine Library API namespace
-(`/api/v1/library/*` with bearer API keys); only the browser session routes
-(`/api/v1/library-browser/*`) are served. Until a follow-up task registers
-the machine routes in the production route table, automated Translator Agent
-access cannot be configured. Do not work around it by scripting owner-session
-cookies or CSRF tokens.
-
-Current-state verification (documents the gap, expects failure):
+authenticated HTTPS. The production `serve` route table registers the
+machine Library API namespace (`/api/v1/library/*`, scoped bearer API keys)
+whenever the Library is enabled — with or without Web UI assets (route-table
+fix qualified by task 0103; the 0101/0102 "404, not registered" finding is
+closed). The browser session routes (`/api/v1/library-browser/*`) remain a
+separate session+CSRF boundary: a bearer key does not authenticate them, and
+a session cookie does not authenticate the machine namespace. Do not work
+around either boundary by scripting the other credential type.
 
 ```sh
+# Create the scoped key once; store the printed secret in a 0600 file on DEV,
+# never in a unit, URL, or log:
 media-core api-key create --name translator-dev --scope library:read,library:write --state-dir <state-dir>
-curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <key>" \
-  https://<nas-host>:<port>/api/v1/library/sources
-# Expected today: 404 (route not registered), NOT 200/401.
+
+# Machine read over the production listener (loopback, or TLS off-loopback):
+curl -s -w '\nHTTP %{http_code}\n' -H "Authorization: Bearer <key>" \
+  https://<nas-host>:<port>/api/v1/library/works/<work-id>
+# Expected: HTTP 200 with the work envelope. Without the bearer header:
+# HTTP 401 (never 404 — a 404 here means a pre-fix binary is running).
 ```
 
-This step stays blocked until the route-table fix lands and is re-qualified
-by `bash tests/integration/run-qualification.sh`.
+Bearer authentication is accepted on loopback, or off-loopback only over
+TLS; never send a key over plaintext LAN/HTTP. Re-qualification evidence:
+`bash tests/integration/run-qualification.sh` (stage
+`production-machine-api`).
 
 ### 12. Smoke and operator acceptance record
 

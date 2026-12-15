@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"sync"
@@ -24,14 +25,16 @@ const drainTimeout = 10 * time.Second
 var shutdownDrain = drainTimeout
 
 // Server is the media-core HTTP server: lifecycle, routes and the security
-// boundary for the single-owner session. Only the /api/v1/session endpoints
-// exist in this milestone; every other route is a JSON 404, so there is no
-// unauthenticated writable endpoint.
+// boundary for the single-owner session. The route table is built once, at
+// the first Serve, from everything attached before it (catalog service,
+// artwork service, assets FS); unregistered paths stay a JSON 404, so there
+// is no unauthenticated writable endpoint.
 type Server struct {
 	cfg          *config.Config
 	sessions     *SessionStore
 	catalog      *app.Service
 	artwork      *artwork.Service
+	assets       fs.FS
 	mux          *http.ServeMux
 	tlsConfig    *tls.Config
 	secureCookie bool
@@ -122,19 +125,27 @@ func secretReader(stateDir string) func() ([]byte, error) {
 	}
 }
 
-// buildMux wires the routes behind the security boundary. The catch-all
-// stays last: it turns every unregistered path into a JSON 404, which is
-// what keeps the API free of SPA content and unauthenticated routes.
+// buildMux wires the routes behind the security boundary. This is the one
+// route-table construction path: session, catalog (including the browser
+// library routes), and — whenever the Library is enabled, independent of
+// whether Web UI assets are attached — the machine Library API. The
+// catch-all stays last: with assets it serves the SPA, without them it
+// turns every unregistered path into a JSON 404, which is what keeps the
+// API free of SPA content and unauthenticated routes.
 func (s *Server) buildMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/session", s.securityMiddleware(http.HandlerFunc(s.sessionHandler)))
 	s.registerCatalogRoutes(mux)
-	if s.catalog != nil {
-		if s.catalog.LibraryEnabled() {
-			s.registerLibraryAPIRoutes(mux)
-		}
+	if s.catalog != nil && s.catalog.LibraryEnabled() {
+		s.registerLibraryAPIRoutes(mux)
 	}
-	mux.Handle("/", s.securityMiddleware(http.HandlerFunc(s.notFoundHandler)))
+	if s.assets != nil {
+		fsys := s.assets
+		serve := func(w http.ResponseWriter, r *http.Request) { serveAssets(fsys, w, r) }
+		mux.Handle("/", s.securityMiddleware(http.HandlerFunc(serve)))
+	} else {
+		mux.Handle("/", s.securityMiddleware(http.HandlerFunc(s.notFoundHandler)))
+	}
 	s.mux = mux
 	return mux
 }

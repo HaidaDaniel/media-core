@@ -61,9 +61,11 @@ bash tests/integration/run-qualification.sh
 
 ### What runs
 
-- The **real media-core binary**, built from this repository: `init`, work and
-  edition `add`, `serve` (Library API), `acquire policy`, `acquire sync`,
-  `acquire run` and `export`.
+- The **production media-core release binary**, built by
+  `scripts/build-release.sh` (real Vite Web UI embedded, host artifact
+  copied into the scratch bin): `init`, work and edition `add`, `serve`
+  (browser and machine Library APIs plus the Web UI shell), `acquire
+  policy`, `acquire sync`, `acquire run`, `api-key create` and `export`.
 - The **real Release Watcher binary**, built from the sibling `release-watcher`
   module (`QUALIFY_WATCHER_REPO`, default `../release-watcher`; consumed
   read-only). It stores a five-chapter baseline from the fake catalog, the fake
@@ -103,10 +105,33 @@ source is never published from this repository.
   (gitignored scratch); the evidence summary is written to
   `tmp/apk/multi-process-qualification/evidence/summary.json`. Spawned servers
   are killed by an exit trap.
-- Library verification uses the production-exposed browser Library API over
-  the owner session flow plus the durable `export` document: published
-  revision id, three chapter rows with the exact candidate SHA-256 values, and
+- Library verification uses the browser Library API over the owner session
+  flow, the durable `export` document, and — since task 0103 — the machine
+  Library API with a scoped bearer key against the same production
+  listener: published revision id, three chapter rows with the exact
+  candidate SHA-256 values, chapter bytes read back over bearer HTTP, and
   the chapter text on disk under the library root.
+
+### Stage classification (task 0103)
+
+Every stage is recorded in `evidence/summary.json` together with a
+`stage_kinds` transport classification. Summary:
+
+| Stages | Kind |
+| --- | --- |
+| `build` | Local build of the production release artifacts plus fakenaro/release-watcher from source |
+| `fake-provider` | Loopback fixture HTTP server (real process, fake Narō wire shapes) |
+| `watcher-add`, `watcher-scan`, `watcher-emit` | Real Release Watcher binary, real HTTP to the loopback fixture |
+| `mediacore-init/add/owner/policy/sync/export` | Production media-core CLI subprocesses |
+| `mediacore-serve`, `mediacore-session`, `mediacore-bind`, `mediacore-revision` | Real HTTP against the production binary (browser session + CSRF) |
+| `mediacore-run`, `download-publish` | Acquisition engine driving the downloader **protocol candidate** subprocess (fixture downloader, real protocol files) against the loopback fake; verification by HTTP, export and filesystem |
+| `production-machine-api` | **Mandatory real HTTP**: production Web UI shell at `/` plus bearer machine Library API (work/source/revisions/chapter) with browser/machine separation negatives; hard-fails on 404 or placeholder shell |
+| `translator-mock` | Real Translator Agent runner process with **mock inference** (fixture model), optional stage |
+
+Fixture/mock stages prove protocol and wiring behavior; they are not
+evidence that the maintained downloader reached the real provider or that
+a real model translated anything. Only `production-machine-api` and the
+browser/CLI/HTTP stages exercise the deployed-shape binary end to end.
 
 ### Fixture contract
 
@@ -121,8 +146,11 @@ manifest must echo both and match the expected chapter set exactly.
 
 ### Truthful failure
 
-Missing tools, a missing Release Watcher module, a failing build, a watcher or
-media-core process that misbehaves, a downloader run that does not complete or
-a revision that does not appear all exit non-zero with a stage-specific
-message. Nothing is silently skipped except the optional Translator Agent
-stage, whose absence is recorded in the stage log and summary.
+Missing tools, a missing Release Watcher module, a failing build (including
+the production release build), a watcher or media-core process that
+misbehaves, a downloader run that does not complete, a revision that does
+not appear, or a `production-machine-api` failure all exit non-zero with a
+stage-specific message. Nothing is silently skipped except the optional
+Translator Agent stage, whose absence is recorded `skipped` in the stage
+log and summary; a skipped Translator stage must not be reported as a
+cross-repository integration PASS.

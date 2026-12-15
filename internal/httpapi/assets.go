@@ -21,20 +21,16 @@ const (
 	cacheNoCache   = "no-cache"
 )
 
-// WithAssets attaches the filesystem served for every non-API path and
-// finalizes the route table so the catch-all serves the SPA instead of the
-// JSON 404 the session-only build serves. It must be called after
-// WithCatalog (when used) because the catalog routes are only known then;
-// the table is built once here and Serve uses it as-is. Without it the
-// server keeps the session-only table and every non-API path is a JSON
-// 404. Tests use it to inject a synthetic build.
+// WithAssets attaches the filesystem served for every non-API path: the
+// catch-all then serves the SPA instead of the JSON 404 the asset-less
+// table serves. It only records the FS — the route table is built once at
+// the first Serve (see buildMux), so WithAssets may be called before or
+// after WithCatalog (when used), but always before Serve. Without it every
+// non-API path is a JSON 404. Machine Library API registration does not
+// depend on assets: it follows only from the Library being enabled.
+// Tests use it to inject a synthetic build.
 func (s *Server) WithAssets(fsys fs.FS) *Server {
-	mux := http.NewServeMux()
-	mux.Handle("/api/v1/session", s.securityMiddleware(http.HandlerFunc(s.sessionHandler)))
-	s.registerCatalogRoutes(mux)
-	serve := func(w http.ResponseWriter, r *http.Request) { serveAssets(fsys, w, r) }
-	mux.Handle("/", s.securityMiddleware(http.HandlerFunc(serve)))
-	s.mux = mux
+	s.assets = fsys
 	return s
 }
 

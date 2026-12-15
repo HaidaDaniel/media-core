@@ -174,10 +174,10 @@ func runServe(args []string, out io.Writer) error {
 		registry, client := artwork.NewDefault()
 		srv.WithArtwork(artwork.NewService(db, registry, client, cache))
 	}
-	// Finalize the route table after the catalog is attached: the catch-all
-	// then serves the embedded UI same-origin, so one listener carries both
-	// the API and the SPA. WithAssets must follow WithCatalog because the
-	// catalog routes are only known once the service is attached.
+	// Attach the embedded UI same-origin: the single route table built at
+	// Serve then carries the session, catalog, browser and machine Library
+	// APIs plus the SPA catch-all on one listener. Both attachments happen
+	// before Serve; their relative order does not matter.
 	srv.WithAssets(webassets.FS)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
