@@ -35,6 +35,7 @@ Corrective closure after 0098-0102: the production `serve` binary (which always 
 - internal/httpapi/assets_test.go
 - internal/httpapi/library_api_test.go
 - internal/runtime/runtime.go
+- internal/store/migrations_test.go
 - tests/integration/run-qualification.sh
 - tests/integration/qualification/drive.mjs
 - docs/engineering/integration-harness.md
@@ -122,3 +123,4 @@ Corrective closure after 0098-0102: the production `serve` binary (which always 
 - Implementation: single route-table path (`buildMux`); `WithAssets` records the FS only. `TestLibraryAPIRegisteredWithAndWithoutAssets` covers both modes and the separation matrix; verified failing pre-fix in assets mode (404) via stash, passing after.
 - Qualification: media-core now built via `scripts/build-release.sh`; new mandatory `production-machine-api` stage passes locally (real Vite shell + bearer work/source/revisions/chapter, 401 negatives). Negative control re-verified: `QUALIFY_WATCHER_REPO=/nonexistent` exits 1 at the build stage. Full run PASS including `translator-mock` (sibling candidate present, mock inference only).
 - Runbook: backup-smoke install in step 4 (staged-copy note in step 2), step-9 conf example name + ExecStart/ReadWritePaths drop-in reconciliation, step 11 unblocked with a real bearer-route verification. Independent review and canonical verification follow on the committed candidate.
+- Scope amendment (2026-12-15, recorded during canonical verification): the first verify run failed `full-go-tests` on a pre-existing defect unrelated to this task's diff — `internal/store/migrations_test.go` still pins 19 migrations while embedded migration 0020 (task 0099) makes 20, so `go test ./...` (and GitHub CI) is red already at parent `c3cb9a8`. The operator instruction for this sprint requires a verified `main` push with CI green, so `internal/store/migrations_test.go` joins the allowed files for a pin-only correction (19 -> 20 plus the 0020 name checks); no production code, schema or behavior changes.
