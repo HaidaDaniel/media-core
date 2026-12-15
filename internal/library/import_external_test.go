@@ -177,12 +177,18 @@ func TestImportSingleFileDuplicateDetectionAndOverride(t *testing.T) {
 	}
 	// Seed a library work whose normalized title matches the staged file.
 	now := nowUTC()
-	for stmt, args := range map[string][]any{
-		`INSERT INTO works (id, revision, created_at, updated_at) VALUES ('w-dup', 0, ?, ?)`: {now, now},
-		`INSERT INTO work_titles (id, work_id, seq, text, search_key, kind, preferred, provenance, created_at)
-		 VALUES ('wt-dup', 'w-dup', 1, 'same title body', ?, 'original', 1, 'test', ?)`: {domain.SearchKey("same title body"), now},
+	// Ordered seed: the parent works row must exist before its title row
+	// (a map iteration would insert them in random order and trip the
+	// foreign key).
+	for _, seed := range []struct {
+		stmt string
+		args []any
+	}{
+		{`INSERT INTO works (id, revision, created_at, updated_at) VALUES ('w-dup', 0, ?, ?)`, []any{now, now}},
+		{`INSERT INTO work_titles (id, work_id, seq, text, search_key, kind, preferred, provenance, created_at)
+		 VALUES ('wt-dup', 'w-dup', 1, 'same title body', ?, 'original', 1, 'test', ?)`, []any{domain.SearchKey("same title body"), now}},
 	} {
-		if _, err := st.db.ExecContext(ctx, stmt, args...); err != nil {
+		if _, err := st.db.ExecContext(ctx, seed.stmt, seed.args...); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
