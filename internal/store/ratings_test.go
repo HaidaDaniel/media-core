@@ -94,7 +94,7 @@ func TestRatingSetChangeClear(t *testing.T) {
 	}
 	var clearedNull bool
 	if err := db.DB().QueryRow(
-		`SELECT value IS NULL FROM rating_observations WHERE edition_id = ? ORDER BY recorded_at DESC, id DESC LIMIT 1`, e.ID).Scan(&clearedNull); err != nil {
+		`SELECT value IS NULL FROM rating_observations WHERE edition_id = ? ORDER BY observed_at DESC, recorded_at DESC, id DESC LIMIT 1`, e.ID).Scan(&clearedNull); err != nil {
 		t.Fatalf("read clear: %v", err)
 	}
 	if !clearedNull {
@@ -176,7 +176,7 @@ func TestRatingSupersedeAndPastDated(t *testing.T) {
 	// selection skips it.
 	var currentID string
 	if err := db.DB().QueryRow(
-		`SELECT id FROM rating_observations WHERE edition_id = ? ORDER BY recorded_at DESC, id DESC LIMIT 1`, e.ID).Scan(&currentID); err != nil {
+		`SELECT id FROM rating_observations WHERE edition_id = ? ORDER BY observed_at DESC, recorded_at DESC, id DESC LIMIT 1`, e.ID).Scan(&currentID); err != nil {
 		t.Fatalf("read latest: %v", err)
 	}
 	if currentID == first.ID {

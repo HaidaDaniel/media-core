@@ -65,8 +65,11 @@ func TestRatingSetChangeClear(t *testing.T) {
 	if rows != 2 {
 		t.Fatalf("observation rows = %d, want 2 (the original is preserved)", rows)
 	}
+	// Order by observed_at (distinct here), not recorded_at: fast runners
+	// can record both writes within the same millisecond and a
+	// recorded_at tie would be broken by the random observation UUID.
 	if err := s.db.DB().QueryRow(
-		`SELECT value FROM rating_observations WHERE edition_id = ? ORDER BY recorded_at, id LIMIT 1`, e.ID).Scan(&oldVal); err != nil {
+		`SELECT value FROM rating_observations WHERE edition_id = ? ORDER BY observed_at, recorded_at, id LIMIT 1`, e.ID).Scan(&oldVal); err != nil {
 		t.Fatalf("read original: %v", err)
 	}
 	if oldVal != 8 {
@@ -85,7 +88,7 @@ func TestRatingSetChangeClear(t *testing.T) {
 	}
 	var clearedNull bool
 	if err := s.db.DB().QueryRow(
-		`SELECT value IS NULL FROM rating_observations WHERE edition_id = ? ORDER BY recorded_at DESC, id DESC LIMIT 1`, e.ID).Scan(&clearedNull); err != nil {
+		`SELECT value IS NULL FROM rating_observations WHERE edition_id = ? ORDER BY observed_at DESC, recorded_at DESC, id DESC LIMIT 1`, e.ID).Scan(&clearedNull); err != nil {
 		t.Fatalf("read clear: %v", err)
 	}
 	if !clearedNull {
@@ -205,17 +208,20 @@ func TestRatingCorrectionAndPastDated(t *testing.T) {
 	w := mustCreateWork(t, s, "Correction Story")
 	e := addEdition(t, s, w.ID, domain.KindAnime, "Anime C")
 
+	firstAt := testNow()
+	correctionAt := firstAt.Add(time.Second)
 	ev := mustSetRatingView(t, s, SetRatingRequest{
 		MutationBase: mustBase(t, "req-rate-c1", e.Revision),
 		EditionID:    e.ID,
 		Value:        intPtr(9),
+		ObservedAt:   &firstAt,
 	})
 	if ev.Rating == nil || ev.Rating.Value == nil || *ev.Rating.Value != 9 {
 		t.Fatalf("rating = %+v, want 9", ev.Rating)
 	}
 	var firstID string
 	if err := s.db.DB().QueryRow(
-		`SELECT id FROM rating_observations WHERE edition_id = ? ORDER BY recorded_at, id LIMIT 1`, e.ID).Scan(&firstID); err != nil {
+		`SELECT id FROM rating_observations WHERE edition_id = ? ORDER BY observed_at, recorded_at, id LIMIT 1`, e.ID).Scan(&firstID); err != nil {
 		t.Fatalf("read observation id: %v", err)
 	}
 
@@ -224,6 +230,7 @@ func TestRatingCorrectionAndPastDated(t *testing.T) {
 		MutationBase: mustBase(t, "req-rate-c2", ev.Revision),
 		EditionID:    e.ID,
 		Value:        intPtr(4),
+		ObservedAt:   &correctionAt,
 		SupersedesID: strPtr(firstID),
 	})
 	if ev.Rating == nil || *ev.Rating.Value != 4 || ev.Rating.SupersedesID == nil || *ev.Rating.SupersedesID != firstID {

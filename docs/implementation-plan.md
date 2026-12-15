@@ -142,6 +142,8 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 
 | [0105](../.tasks/0105-split-ci-go-checks-and-surface-failures.md) | Split CI Go checks and surface test failures | 0104 | low | M6 | todo |
 
+| [0106](../.tasks/0106-fix-rating-test-recorded-at-ordering-flake.md) | Fix rating test recorded_at ordering flake | 0105 | low | M4 | todo |
+
 ## Execution path and observable increments
 
 First five recommended implementation tasks: **0005 → 0006 → 0007 → 0008 → 0009**. After 0005, 0006 and 0007 may run in separate worktrees. Task 0004 must pass review/gate and be done before 0005 is claimable. Do not start 0003 implicitly or mark it done as part of this plan.
@@ -172,7 +174,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082, 0083, 0090, 0091, 0097 | G |
 | R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084, 0096 | A, C |
 | R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038 | A, C |
-| R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040 | A, D, E |
+| R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040, 0106 | A, D, E |
 | R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054 | B |
 | R06 | [Domain](domain-model.md), [Web](web-ui.md) | 0016, 0017, 0018, 0021, 0028, 0035, 0036, 0041, 0046 | A, D |
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |

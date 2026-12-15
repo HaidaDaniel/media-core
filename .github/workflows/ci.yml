@@ -37,14 +37,14 @@ jobs:
           status=0
           out=$(go test ./... 2>&1) || status=$?
           echo "$out"
-          echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]' | sed 's/^/::error::/' || true
+          echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]|_test\.go:[0-9]+:' | sed 's/^/::error::/' || true
           exit $status
       - name: Go race
         run: |
           status=0
           out=$(go test -race ./... 2>&1) || status=$?
           echo "$out"
-          echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]|^WARNING: DATA RACE' | sed 's/^/::error::/' || true
+          echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]|^WARNING: DATA RACE|_test\.go:[0-9]+:' | sed 's/^/::error::/' || true
           exit $status
       - name: Shell syntax
         run: bash -n scripts/build-release.sh scripts/backup-smoke.sh
