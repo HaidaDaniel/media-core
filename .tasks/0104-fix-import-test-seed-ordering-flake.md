@@ -1,6 +1,6 @@
 # Task 0104 - Fix order-dependent seed flake in import duplicate test
 
-State: doing
+State: done
 Owner: opencode-media-closure-20261215
 Mode: mvp
 Lane: implementation
