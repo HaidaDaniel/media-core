@@ -34,13 +34,15 @@ jobs:
         run: go vet ./...
       - name: Go test
         run: |
-          out=$(go test ./... 2>&1); status=$?
+          status=0
+          out=$(go test ./... 2>&1) || status=$?
           echo "$out"
           echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]' | sed 's/^/::error::/' || true
           exit $status
       - name: Go race
         run: |
-          out=$(go test -race ./... 2>&1); status=$?
+          status=0
+          out=$(go test -race ./... 2>&1) || status=$?
           echo "$out"
           echo "$out" | grep -E '^--- FAIL:|^FAIL[[:space:]]|^WARNING: DATA RACE' | sed 's/^/::error::/' || true
           exit $status
