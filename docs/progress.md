@@ -387,3 +387,5 @@ Planning and registration only. Existing task states and supervised operations r
 W0 C02. Traced the backend and UI. The operator reports a running NAS installation. Plan Safe storage first and leave translation disabled.
 
 W0 C03–04. Independent source and translation audits. Initial partial catalog and strict chapter import counterexamples reproduced with fixtures.
+
+W0 C05. Reconciled historical proposal numbers, process contracts and evidence boundaries.
