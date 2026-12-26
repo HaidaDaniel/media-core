@@ -431,3 +431,5 @@ W0 C16. [Campaign handoff](unified-media-library/README.md) covers 72 MC and 7 R
 0115 · Done. Candidate `895e4076174152a4ef81c6a95125c02c550d11f1` passed the four Go packages, observed check and APK gate. Independent review `review-1798318525089-4sn8vt` rejected mismatched schema fixtures and confirmed that killing a synthetic 8 MiB copy then retrying five times concurrently left one exact pair and four conflicts. Evidence `evidence-1798318482908-v14wmb`, `evidence-1798318512164-ekbzrp` and `evidence-1798318549566-6lvu2e`. NAS rollout remains unqualified.
 
 0113 · Added and tested opt-in startup guards for serve, acquisition and backup. [Sandbox evidence](engineering/deployment.md#optional-safe-volume-startup-checks-0113). No rollout.
+
+0113 · Done. Candidate `f1ecce9cf891dc0a91a77463a5bbb29957c5f935` passed APK verification, independent review and gate. Verified matching and mismatched simulated mount identities across three units. Evidence evidence-1798318926714-pv2i66, evidence-1798318932579-yp9qmk, evidence-1798319073076-zginl8.
