@@ -383,3 +383,5 @@ The integration owner handled these steps separately from W2 observation.
 
 Isolated branch, 26 December 2026. See [baselines](unified-media-library/00-baselines.md).
 Planning and registration only. Existing task states and supervised operations remain separate.
+
+W0 C02. Traced the backend and UI. The operator reports a running NAS installation. Plan Safe storage first and leave translation disabled.
