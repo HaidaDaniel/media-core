@@ -1,6 +1,6 @@
 # Task 0112 - Record scoped decisions for reader and translation requests
 
-State: doing
+State: review
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: documentation

@@ -303,3 +303,11 @@ Reviewed the three code boundaries above against the responses. A request
 to run a real translation, expose a draft as a published book or renumber
 a stored inventory remains outside the accepted changes. The decision
 itself requires neither a migration nor a service restart.
+
+For 0112 candidate `fa8ae382016e3fa3a831ff18f502765919a99211`, APK
+0.6.6 reported both automated checks passing on Linux amd64.
+`test -s docs/decisions.md && git diff --check HEAD~1 HEAD` passed
+with Git 2.43.0 and `python3 scripts/check-planning.py` passed with
+Python 3.12.3. These check the record and planning consistency. The
+three operator replies above supply the separate manual evidence.
+No application behaviour or deployment was tested by these checks.
