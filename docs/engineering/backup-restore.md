@@ -202,7 +202,8 @@ request a **v3** archive explicitly. This is an offline operation.
 The maintenance lock is exclusive from planning the file copy through
 publication. The v2 DB and artwork fields remain. The same manifest now pins
 `library.rows` for content sources, revisions, chapters, translation versions
-and translation chapters, and `library.files[]` with relative `name`, byte
+and translation chapters, `library.directories` including empty folders,
+and `library.files[]` with relative `name`, byte
 `size` and `sha256`. The archived DB hash binds the actual rows, including
 historical references and user changes. The sibling `library/` includes
 blobs, sources, translations, artwork, snapshots, inbox and quarantine.
@@ -212,7 +213,7 @@ trees. Keep library, state and archive separate.
 
 The block estimate is a preflight check. Later write failures still abort.
 The copy validates the staged revision inventory, provenance and translation
-bindings, compares the source tree, bytes and SQLite data version again,
+bindings, compares the source tree, bytes and SQLite file identity and data version again,
 and checks staged files before publication. Bound sources without revisions
 and unreferenced blobs left by draft edits are retained. This check cannot
 coordinate an external writer ignoring the maintenance window. A hard kill
@@ -243,3 +244,10 @@ The initial aggregate check caught losing same-name requests reaching
 pre-publication validation. Rechecking the target under the destination lock
 before staging fixed the regression. The existing eight-publisher test passed
 three consecutive focused runs without changing its assertions.
+
+Independent review reproduced two additional cases on the first corrected
+candidate. A replacement database at the same path left the old connection
+valid, and an empty staged directory could disappear undetected. Rechecking
+the database file identity and the complete directory inventory now rejects
+both. Focused retry tests also covered a valid unaligned imported translation
+and a missing translation manifest.

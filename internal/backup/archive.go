@@ -245,7 +245,7 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 
 	var pair *contentSnapshot
 	if opts.LibraryRoot != "" {
-		pair, err = planContent(ctx, db, opts.LibraryRoot, staging)
+		pair, err = planContent(ctx, db, srcPath, opts.LibraryRoot, staging)
 		if err != nil {
 			return nil, err
 		}

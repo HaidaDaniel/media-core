@@ -415,3 +415,5 @@ W0 C15. Both independent planning reviews rechecked substantive fixes. Added jou
 W0 C16. [Campaign handoff](unified-media-library/README.md) covers 72 MC and 7 RW todo cards plus 10 pending TA specifications. Planning checks do not authorize assignment, NAS changes, source access or inference.
 
 0114 · Implemented offline paired library capture behind `backup create --with-library`. Focused checks and local CLI observations are in [backup evidence](engineering/backup-restore.md#local-evidence-for-0114). Paired restore is separate task 0115.
+
+0114 · Independent review asked for file identity and empty directory checks. Added both, reproduced the failures and repeated the reviewer cases successfully. Awaiting verification and fresh review.

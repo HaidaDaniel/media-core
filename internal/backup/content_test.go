@@ -46,7 +46,7 @@ func TestPairedBackupRefusesOpenState(t *testing.T) {
 }
 
 func TestPairedAbortBeforePublication(t *testing.T) {
-	for _, reason := range []string{"canceled", "truncated", "db drift", "inbox drift", "inbox addition", "root replaced"} {
+	for _, reason := range []string{"canceled", "truncated", "db drift", "database replacement", "missing directory", "inbox drift", "inbox addition", "root replaced"} {
 		t.Run(reason, func(t *testing.T) {
 			opts := pairedOptions(t)
 			original, err := Create(t.Context(), opts)
@@ -67,6 +67,11 @@ func TestPairedAbortBeforePublication(t *testing.T) {
 					cancel()
 				case "truncated":
 					err = os.Truncate(filepath.Join(staging, "library", "inbox", "book"), 1)
+				case "database replacement":
+					other := pairedOptions(t)
+					err = os.Rename(filepath.Join(other.StateDir, DBFileName), filepath.Join(opts.StateDir, DBFileName))
+				case "missing directory":
+					err = os.Remove(filepath.Join(staging, "library", "translations"))
 				case "db drift":
 					var writer *sql.DB
 					writer, err = sql.Open("sqlite", filepath.Join(opts.StateDir, DBFileName))

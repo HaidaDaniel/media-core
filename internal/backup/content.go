@@ -23,8 +23,9 @@ import (
 // ContentManifest is bound to the DB digest in the same v3 manifest. File
 // names are relative to library/. No absolute host paths or credentials.
 type ContentManifest struct {
-	Files []ContentFile    `json:"files"`
-	Rows  map[string]int64 `json:"rows"`
+	Directories []string         `json:"directories"`
+	Files       []ContentFile    `json:"files"`
+	Rows        map[string]int64 `json:"rows"`
 }
 
 type ContentFile struct {
@@ -51,6 +52,7 @@ func validateContentPaths(root, state, dest, final string) error {
 
 type contentSnapshot struct {
 	identity fs.FileInfo
+	database contentEntry
 	root     *os.Root
 	conn     *sql.Conn // PRAGMA data_version comparisons require the same connection
 	version  int64
@@ -67,7 +69,16 @@ func (s *contentSnapshot) close() {
 	s.conn.Close()
 }
 
-func planContent(ctx context.Context, db *sql.DB, root, staging string) (*contentSnapshot, error) {
+func planContent(ctx context.Context, db *sql.DB, srcPath, root, staging string) (*contentSnapshot, error) {
+	// data_version is scoped to the open SQLite database. Also pin the
+	// actual file, since a replacement can leave that connection unchanged.
+	dbInfo, err := os.Lstat(srcPath)
+	if err != nil {
+		return nil, err
+	}
+	if !dbInfo.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: invalid source database", ErrInvalid)
+	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err
@@ -82,7 +93,7 @@ func planContent(ctx context.Context, db *sql.DB, root, staging string) (*conten
 		dir.Close()
 		return nil, err
 	}
-	s := &contentSnapshot{root: dir, identity: identity, conn: conn}
+	s := &contentSnapshot{root: dir, identity: identity, database: contentEntry{srcPath, dbInfo}, conn: conn}
 	if err = conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&s.version); err == nil {
 		s.entries, err = scanContent(ctx, dir)
 	}
@@ -177,6 +188,7 @@ func (s *contentSnapshot) capture(ctx context.Context, snapPath, staging string)
 		}
 		target := filepath.Join(root, e.name)
 		if e.info.IsDir() {
+			manifest.Directories = append(manifest.Directories, e.name)
 			if err := os.Mkdir(target, 0700); err != nil {
 				return nil, err
 			}
@@ -280,6 +292,10 @@ func (s *contentSnapshot) validate(ctx context.Context, staging string, m Manife
 	if version != s.version {
 		return errors.New("backup: database changed during backup")
 	}
+	dbInfo, err := os.Lstat(s.database.name)
+	if err != nil || !s.database.matches(dbInfo) {
+		return errors.New("backup: source database file changed during backup")
+	}
 	return ctx.Err()
 }
 
@@ -312,17 +328,33 @@ func verifyStaging(staging string, m Manifest) error {
 	if err != nil || digest != m.DB.SHA256 {
 		return errors.New("backup: staged database changed")
 	}
+	// library.New initializes an empty staging directory. No in-flight
+	// inputs are part of the inventory.
+	expectedDirs := map[string]bool{".": true, "library": true, "library/staging": true}
+	if artworkDir != "" {
+		expectedDirs[ArtworkDirName] = true
+	}
+	for _, name := range m.Library.Directories {
+		expectedDirs[filepath.Join("library", name)] = true
+	}
 	var dirs []string
 	err = filepath.WalkDir(staging, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		rel, err := filepath.Rel(staging, path)
+		if err != nil {
+			return err
+		}
 		if entry.IsDir() {
+			if !expectedDirs[rel] {
+				return fmt.Errorf("backup: unexpected staged directory %q", rel)
+			}
+			delete(expectedDirs, rel)
 			dirs = append(dirs, path)
 			return nil
 		}
-		rel, err := filepath.Rel(staging, path)
-		if err != nil || !expected[rel] || !entry.Type().IsRegular() {
+		if !expected[rel] || !entry.Type().IsRegular() {
 			return fmt.Errorf("backup: unexpected staged file %q", path)
 		}
 		delete(expected, rel)
@@ -339,7 +371,7 @@ func verifyStaging(staging string, m Manifest) error {
 	if err != nil {
 		return err
 	}
-	if len(expected) != 0 {
+	if len(expected) != 0 || len(expectedDirs) != 0 {
 		return errors.New("backup: missing staged file")
 	}
 	for _, dir := range slices.Backward(dirs) {
