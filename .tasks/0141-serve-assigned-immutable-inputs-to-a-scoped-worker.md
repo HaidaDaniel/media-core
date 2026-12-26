@@ -51,6 +51,8 @@ Introduce a dedicated scope and capability advertisement with opaque JA-RU profi
 
 ## Acceptance criteria
 
+- Check permission to transfer separately from reading and export. Missing or expired authorization yields zero source bytes for the worker.
+- Bind every worker operation to a restoration epoch independent of the restored DB. Reject replay across epochs even with identical generation and key.
 - Browser and wrong worker denied
 - Old scopes unchanged
 - Unassigned key cannot be read

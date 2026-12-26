@@ -1,0 +1,2236 @@
+{
+  "campaign": "Unified Media Library",
+  "asOf": "2026-12-26",
+  "status": "planning-only",
+  "planningBranch": "planning/unified-media-library-w0",
+  "registeredAuthority": "APK Markdown at the planning branch. Dependencies include historical tasks. Pending keys are not IDs.",
+  "repositories": {
+    "media-core": {
+      "branch": "main",
+      "baseline": "6b61457269170cbc9554dae737641f93b47eb4dc",
+      "planningHead": "containing commit or descendant"
+    },
+    "release-watcher": {
+      "branch": "main",
+      "baseline": "f6c85a1f42b5939058a1f40b26d66a5bc7eac577",
+      "planningHead": "90875761c3a04b3f5761df22ea680c7e0ad31f29"
+    },
+    "translator-agent": {
+      "branch": "master",
+      "baseline": "766b77e112f597b31429ff22467cf58e67250cb5",
+      "planningHead": "d39c815fc82c9d8350f3444ff977b4136a7c48c0"
+    }
+  },
+  "lanes": {
+    "A": "MC · Go / SQLite",
+    "B": "MC · HTTP / services",
+    "C": "MC · React",
+    "D": "RW provider и MC SDK consumer, разные репозитории",
+    "E": "MC · fixtures и versioning",
+    "F": "TA · isolated adapter",
+    "G": "MC · Reader",
+    "H": "contract and browser qualification",
+    "I": "ops / storage",
+    "J": "independent acceptance"
+  },
+  "waves": {
+    "W1": "release-watcher",
+    "W2": "translator-integration",
+    "W3": "automation",
+    "W4": "reader",
+    "W5": "deployment"
+  },
+  "tasks": [
+    {
+      "ref": "release-watcher:0035",
+      "apkId": "0035",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "D",
+      "parallelGroup": 1,
+      "depends": [
+        "release-watcher:0016"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/source ./internal/source/httpx ./tests/cli"
+      ],
+      "path": ".tasks/0035-guard-source-access-before-any-catalog-request.md"
+    },
+    {
+      "ref": "release-watcher:0036",
+      "apkId": "0036",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "D",
+      "parallelGroup": 1,
+      "depends": [
+        "release-watcher:0017"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/app ./tests/store ./tests/cli",
+        "manual local"
+      ],
+      "path": ".tasks/0036-persist-source-observation-generation-and-completeness.md"
+    },
+    {
+      "ref": "release-watcher:0037",
+      "apkId": "0037",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "D",
+      "parallelGroup": 2,
+      "depends": [
+        "release-watcher:0036"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/scan ./tests/app",
+        "manual local"
+      ],
+      "path": ".tasks/0037-finish-incomplete-first-observations-without-false-additions.md"
+    },
+    {
+      "ref": "release-watcher:0038",
+      "apkId": "0038",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "D",
+      "parallelGroup": 3,
+      "depends": [
+        "release-watcher:0037"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/mcp ./tests/app ./tests/store",
+        "manual local"
+      ],
+      "path": ".tasks/0038-expose-bounded-release-inventory-through-existing-mcp.md"
+    },
+    {
+      "ref": "release-watcher:0039",
+      "apkId": "0039",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "D",
+      "parallelGroup": 4,
+      "depends": [
+        "release-watcher:0035",
+        "release-watcher:0038"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/mcp ./tests/app",
+        "manual local"
+      ],
+      "path": ".tasks/0039-allow-a-single-watch-scan-through-the-mcp-write-gate.md"
+    },
+    {
+      "ref": "release-watcher:0040",
+      "apkId": "0040",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "H",
+      "parallelGroup": 4,
+      "depends": [
+        "release-watcher:0038",
+        "release-watcher:0035"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/mcp ./tests/e2e",
+        "manual local"
+      ],
+      "path": ".tasks/0040-pin-mcp-inventory-and-events-against-restart-fixtures.md"
+    },
+    {
+      "ref": "media-core:0111",
+      "apkId": "0111",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "I",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0102"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/nas-inventory.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0111-inventory-the-running-nas-and-safe-volume-read-only.md"
+    },
+    {
+      "ref": "media-core:0112",
+      "apkId": "0112",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "J",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0103"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "owner-ADR"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "manual local",
+        "test -s docs/decisions.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py"
+      ],
+      "path": ".tasks/0112-record-scoped-decisions-for-reader-and-translation-requests.md"
+    },
+    {
+      "ref": "media-core:0113",
+      "apkId": "0113",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "I",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0102"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/packaging",
+        "manual local"
+      ],
+      "path": ".tasks/0113-unify-service-paths-and-refuse-an-absent-library-mount.md"
+    },
+    {
+      "ref": "media-core:0114",
+      "apkId": "0114",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "I",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0086"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/backup ./internal/app ./internal/cli ./tests/acceptance",
+        "manual local"
+      ],
+      "path": ".tasks/0114-capture-a-coherent-library-root-beside-the-database-archive.md"
+    },
+    {
+      "ref": "media-core:0115",
+      "apkId": "0115",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "I",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0114"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/backup ./internal/app ./internal/cli ./tests/acceptance",
+        "manual local"
+      ],
+      "path": ".tasks/0115-verify-paired-recovery-on-a-completely-empty-destination.md"
+    },
+    {
+      "ref": "media-core:0116",
+      "apkId": "0116",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "I",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0111",
+        "media-core:0115"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/nas-restore.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0116-prove-rollback-before-updating-the-existing-nas-library.md"
+    },
+    {
+      "ref": "media-core:0117",
+      "apkId": "0117",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "I",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0116",
+        "media-core:0113",
+        "media-core:0181"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/nas-baseline.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0117-stage-safe-storage-and-validate-the-installed-catalog-rollout.md"
+    },
+    {
+      "ref": "media-core:0118",
+      "apkId": "0118",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0098"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/acquisition ./internal/config ./internal/cli ./internal/httpapi ./tests/acceptance ./internal/runtime",
+        "manual local"
+      ],
+      "path": ".tasks/0118-enforce-source-permission-at-the-acquisition-boundary.md"
+    },
+    {
+      "ref": "media-core:0119",
+      "apkId": "0119",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0092",
+        "media-core:0118"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/acquisition ./internal/cli ./internal/library ./tests/acceptance",
+        "manual local"
+      ],
+      "path": ".tasks/0119-respect-manual-policy-and-a-single-acquisition-budget-per-tick.md"
+    },
+    {
+      "ref": "media-core:0120",
+      "apkId": "0120",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0084",
+        "media-core:0112"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "accepted-ADR"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./tests/contracts ./internal/store ./internal/app ./tests/migrations",
+        "manual local"
+      ],
+      "path": ".tasks/0120-keep-stable-chapter-keys-and-snapshot-order-alongside-integer-aliases.md"
+    },
+    {
+      "ref": "media-core:0121",
+      "apkId": "0121",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "E",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0088"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/contracts"
+      ],
+      "path": ".tasks/0121-freeze-watcher-inventory-and-replay-consumer-examples.md"
+    },
+    {
+      "ref": "media-core:0122",
+      "apkId": "0122",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0121"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/library ./internal/store ./tests/migrations",
+        "manual local"
+      ],
+      "path": ".tasks/0122-persist-explicit-watch-ownership-and-observation-checkpoints.md"
+    },
+    {
+      "ref": "media-core:0123",
+      "apkId": "0123",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "D",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0121"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/watcher ./internal/config ./tests/contracts",
+        "manual local"
+      ],
+      "path": ".tasks/0123-connect-media-core-to-the-existing-watcher-mcp-tools.md"
+    },
+    {
+      "ref": "media-core:0124",
+      "apkId": "0124",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "B",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0122",
+        "media-core:0123"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/httpapi ./internal/app ./internal/watcher ./internal/runtime",
+        "manual local"
+      ],
+      "path": ".tasks/0124-bind-an-approved-url-or-existing-watch-through-browser-services.md"
+    },
+    {
+      "ref": "media-core:0125",
+      "apkId": "0125",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0124",
+        "release-watcher:0039",
+        "media-core:0128"
+      ],
+      "crossRepository": [
+        "release-watcher:0039"
+      ],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./internal/watcher ./internal/app ./internal/httpapi",
+        "pnpm --dir web exec playwright test"
+      ],
+      "path": ".tasks/0125-expose-bounded-check-now-and-honest-scan-diagnostics.md"
+    },
+    {
+      "ref": "media-core:0126",
+      "apkId": "0126",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0122",
+        "media-core:0123"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/acquisition ./internal/library ./tests/contracts",
+        "manual local"
+      ],
+      "path": ".tasks/0126-reconcile-a-silent-inventory-without-assuming-one-through-count.md"
+    },
+    {
+      "ref": "media-core:0127",
+      "apkId": "0127",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0126",
+        "media-core:0119"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/cli ./internal/acquisition ./internal/app ./internal/library ./tests/acceptance",
+        "manual local"
+      ],
+      "path": ".tasks/0127-resume-both-event-projections-after-cursor-loss-or-disconnect.md"
+    },
+    {
+      "ref": "media-core:0128",
+      "apkId": "0128",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0124"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0128-add-and-manage-a-supported-source-from-work-details.md"
+    },
+    {
+      "ref": "media-core:0129",
+      "apkId": "0129",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "B",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0126",
+        "media-core:0119",
+        "media-core:0118"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/app ./internal/httpapi",
+        "manual local"
+      ],
+      "path": ".tasks/0129-request-sparse-downloads-and-recover-a-failed-job-by-identity.md"
+    },
+    {
+      "ref": "media-core:0130",
+      "apkId": "0130",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0129",
+        "media-core:0128"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0130-show-inventory-differences-and-download-history-in-content.md"
+    },
+    {
+      "ref": "media-core:0131",
+      "apkId": "0131",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0043"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0131-preserve-producer-identity-and-paginate-release-history.md"
+    },
+    {
+      "ref": "media-core:0132",
+      "apkId": "0132",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0099"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./internal/library ./internal/app ./internal/httpapi",
+        "pnpm --dir web exec playwright test"
+      ],
+      "path": ".tasks/0132-bind-inbox-confirmation-to-the-previewed-file-and-edition.md"
+    },
+    {
+      "ref": "media-core:0133",
+      "apkId": "0133",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "H",
+      "parallelGroup": 6,
+      "depends": [
+        "media-core:0130",
+        "release-watcher:0040",
+        "media-core:0127"
+      ],
+      "crossRepository": [
+        "release-watcher:0040"
+      ],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./tests/integration",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0133-qualify-the-first-watch-and-acquisition-through-the-real-ui.md"
+    },
+    {
+      "ref": "media-core:0134",
+      "apkId": "0134",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "I",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0111"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "source-rights"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/source-admission.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0134-verify-downloader-provenance-and-permitted-source-access.md"
+    },
+    {
+      "ref": "media-core:0135",
+      "apkId": "0135",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "I",
+      "parallelGroup": 7,
+      "depends": [
+        "media-core:0117",
+        "media-core:0134",
+        "media-core:0133",
+        "release-watcher:0041",
+        "media-core:0161"
+      ],
+      "crossRepository": [
+        "release-watcher:0041"
+      ],
+      "coordination": null,
+      "gates": [
+        "NAS-source"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/nas-acquisition.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0135-activate-the-qualified-acquisition-path-on-the-existing-nas.md"
+    },
+    {
+      "ref": "release-watcher:0041",
+      "apkId": "0041",
+      "repository": "release-watcher",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "I",
+      "parallelGroup": 5,
+      "depends": [
+        "release-watcher:0040",
+        "release-watcher:0039",
+        "media-core:0111"
+      ],
+      "crossRepository": [
+        "media-core:0111"
+      ],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/uml-watcher-rollout.md && git diff --check HEAD~1 HEAD",
+        "manual live"
+      ],
+      "path": ".tasks/0041-qualify-watcher-upgrade-and-private-mcp-on-nas.md"
+    },
+    {
+      "ref": "media-core:0136",
+      "apkId": "0136",
+      "repository": "media-core",
+      "wave": "W2-B",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "E",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0103"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./tests/contracts"
+      ],
+      "path": ".tasks/0136-freeze-translation-exchange-v1-with-offline-fixtures.md"
+    },
+    {
+      "ref": "media-core:0137",
+      "apkId": "0137",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 1,
+      "depends": [
+        "media-core:0089"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/httpapi",
+        "manual local"
+      ],
+      "path": ".tasks/0137-fence-chapter-writes-and-finalization-against-source-changes.md"
+    },
+    {
+      "ref": "media-core:0138",
+      "apkId": "0138",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0137",
+        "media-core:0112"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "accepted-ADR"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./tests/contracts ./internal/store ./internal/app ./tests/migrations",
+        "manual local"
+      ],
+      "path": ".tasks/0138-select-an-immutable-readable-translation-per-verified-chapter.md"
+    },
+    {
+      "ref": "media-core:0139",
+      "apkId": "0139",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0138"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/app ./internal/httpapi",
+        "manual local"
+      ],
+      "path": ".tasks/0139-retain-distinct-external-translations-and-manual-revisions.md"
+    },
+    {
+      "ref": "media-core:0140",
+      "apkId": "0140",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0112",
+        "media-core:0136"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "accepted-ADR"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/app ./internal/store ./tests/migrations",
+        "manual local"
+      ],
+      "path": ".tasks/0140-store-bounded-translation-requests-and-fenced-execution-attempts.md"
+    },
+    {
+      "ref": "media-core:0141",
+      "apkId": "0141",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "B",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0140"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/store ./internal/cli ./internal/app ./internal/httpapi ./tests/contracts",
+        "manual local"
+      ],
+      "path": ".tasks/0141-serve-assigned-immutable-inputs-to-a-scoped-worker.md"
+    },
+    {
+      "ref": "media-core:0142",
+      "apkId": "0142",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "B",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0141",
+        "media-core:0137"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/httpapi ./internal/library ./tests/contracts",
+        "manual local"
+      ],
+      "path": ".tasks/0142-accept-attributed-chapter-results-with-repeatable-receipts.md"
+    },
+    {
+      "ref": "media-core:0143",
+      "apkId": "0143",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "B",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0141"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/httpapi ./internal/library ./tests/contracts",
+        "manual local"
+      ],
+      "path": ".tasks/0143-reconcile-monotone-worker-progress-and-interruption-states.md"
+    },
+    {
+      "ref": "media-core:0144",
+      "apkId": "0144",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0140",
+        "media-core:0138",
+        "media-core:0143"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/httpapi"
+      ],
+      "path": ".tasks/0144-expose-profile-choice-and-sparse-requests-to-browser-sessions.md"
+    },
+    {
+      "ref": "media-core:0145",
+      "apkId": "0145",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "B",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0138",
+        "media-core:0142"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/httpapi ./internal/library",
+        "manual local"
+      ],
+      "path": ".tasks/0145-review-and-publish-attributed-selections-through-a-session.md"
+    },
+    {
+      "ref": "media-core:0146",
+      "apkId": "0146",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 6,
+      "depends": [
+        "media-core:0144"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0146-choose-profile-and-chapters-and-follow-a-request-in-content.md"
+    },
+    {
+      "ref": "media-core:0147",
+      "apkId": "0147",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 7,
+      "depends": [
+        "media-core:0145",
+        "media-core:0146",
+        "media-core:0143"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0147-present-quality-and-publish-a-selected-translation-version.md"
+    },
+    {
+      "ref": "media-core:0148",
+      "apkId": "0148",
+      "repository": "media-core",
+      "wave": "W2-A",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 8,
+      "depends": [
+        "media-core:0147",
+        "media-core:0139"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0148-recover-interrupted-requests-and-preserve-manual-changes-in-ui.md"
+    },
+    {
+      "ref": "media-core:0149",
+      "apkId": "0149",
+      "repository": "media-core",
+      "wave": "W2-B",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "H",
+      "parallelGroup": 8,
+      "depends": [
+        "media-core:0147"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./tests/integration",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0149-prove-a-complete-browser-round-trip-with-a-fixture-worker.md"
+    },
+    {
+      "ref": "media-core:0150",
+      "apkId": "0150",
+      "repository": "media-core",
+      "wave": "W2-E",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "H",
+      "parallelGroup": 9,
+      "depends": [
+        "media-core:0149",
+        "pending:translator-agent:ta-conformance"
+      ],
+      "crossRepository": [
+        "pending:translator-agent:ta-conformance"
+      ],
+      "coordination": null,
+      "gates": [
+        "owner-loopback"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./tests/integration",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0150-require-the-real-translator-adapter-with-loopback-inference.md"
+    },
+    {
+      "ref": "media-core:0151",
+      "apkId": "0151",
+      "repository": "media-core",
+      "wave": "W2-E",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "J",
+      "parallelGroup": 11,
+      "depends": [
+        "media-core:0150",
+        "media-core:0117",
+        "pending:translator-agent:ta-admit",
+        "media-core:0180"
+      ],
+      "crossRepository": [
+        "pending:translator-agent:ta-admit"
+      ],
+      "coordination": null,
+      "gates": [
+        "owner-real-model"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/real-exchange.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0151-qualify-one-authorized-real-translation-and-publication.md"
+    },
+    {
+      "ref": "media-core:0152",
+      "apkId": "0152",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0119",
+        "media-core:0140"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/app ./internal/store ./tests/migrations",
+        "manual local"
+      ],
+      "path": ".tasks/0152-persist-one-effective-automation-policy-per-source-and-edition.md"
+    },
+    {
+      "ref": "media-core:0153",
+      "apkId": "0153",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "A",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0120",
+        "media-core:0138"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/library ./tests/contracts"
+      ],
+      "path": ".tasks/0153-compute-bounded-readable-windows-from-ordered-keys.md"
+    },
+    {
+      "ref": "media-core:0154",
+      "apkId": "0154",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0152",
+        "media-core:0153",
+        "media-core:0127",
+        "media-core:0129",
+        "media-core:0164"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/cli ./internal/library ./tests/acceptance",
+        "manual local"
+      ],
+      "path": ".tasks/0154-reconcile-download-and-translation-demand-in-bounded-ticks.md"
+    },
+    {
+      "ref": "media-core:0155",
+      "apkId": "0155",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 6,
+      "depends": [
+        "media-core:0154",
+        "media-core:0143"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/library ./internal/cli ./tests/acceptance",
+        "manual local"
+      ],
+      "path": ".tasks/0155-bound-retries-and-share-capacity-across-active-books.md"
+    },
+    {
+      "ref": "media-core:0156",
+      "apkId": "0156",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 6,
+      "depends": [
+        "media-core:0152",
+        "media-core:0145",
+        "media-core:0139",
+        "media-core:0120"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/app",
+        "manual local"
+      ],
+      "path": ".tasks/0156-reconcile-publication-after-source-changes-without-replacing-edits.md"
+    },
+    {
+      "ref": "media-core:0157",
+      "apkId": "0157",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 7,
+      "depends": [
+        "media-core:0154",
+        "media-core:0156",
+        "media-core:0155"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/httpapi ./internal/app ./internal/store"
+      ],
+      "path": ".tasks/0157-expose-effective-policy-preview-and-automation-activity.md"
+    },
+    {
+      "ref": "media-core:0158",
+      "apkId": "0158",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 9,
+      "depends": [
+        "media-core:0157",
+        "media-core:0130",
+        "media-core:0148",
+        "media-core:0131"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0158-configure-automation-and-resolve-blocked-chapters-in-activity.md"
+    },
+    {
+      "ref": "media-core:0159",
+      "apkId": "0159",
+      "repository": "media-core",
+      "wave": "W3",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "H",
+      "parallelGroup": 10,
+      "depends": [
+        "media-core:0158",
+        "media-core:0149"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./tests/acceptance ./tests/integration",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0159-qualify-unattended-replenishment-across-restart-with-no-inference.md"
+    },
+    {
+      "ref": "media-core:0160",
+      "apkId": "0160",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0112",
+        "media-core:0103"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "accepted-ADR"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/httpapi ./internal/app ./internal/library"
+      ],
+      "path": ".tasks/0160-expose-verified-original-chapters-and-a-paged-browser-toc.md"
+    },
+    {
+      "ref": "media-core:0161",
+      "apkId": "0161",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "G",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0160"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0161-read-originals-in-a-mobile-first-routed-view.md"
+    },
+    {
+      "ref": "media-core:0162",
+      "apkId": "0162",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0160",
+        "media-core:0138"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/httpapi ./internal/app ./internal/library"
+      ],
+      "path": ".tasks/0162-resolve-readable-translations-without-exposing-drafts.md"
+    },
+    {
+      "ref": "media-core:0163",
+      "apkId": "0163",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "G",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0162",
+        "media-core:0161"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0163-open-a-published-translation-and-switch-readable-versions.md"
+    },
+    {
+      "ref": "media-core:0164",
+      "apkId": "0164",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "G",
+      "parallelGroup": 3,
+      "depends": [
+        "media-core:0120",
+        "media-core:0160"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations",
+        "manual local"
+      ],
+      "path": ".tasks/0164-persist-a-revisioned-reading-anchor-across-devices.md"
+    },
+    {
+      "ref": "media-core:0165",
+      "apkId": "0165",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "G",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0164",
+        "media-core:0163"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0165-continue-reading-on-a-second-device-after-a-closed-session.md"
+    },
+    {
+      "ref": "media-core:0166",
+      "apkId": "0166",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "G",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0161"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0166-make-reading-typography-and-themes-accessible.md"
+    },
+    {
+      "ref": "media-core:0167",
+      "apkId": "0167",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P2",
+      "risk": "medium",
+      "lane": "G",
+      "parallelGroup": 6,
+      "depends": [
+        "media-core:0165"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0167-bookmark-a-versioned-passage-without-changing-progress.md"
+    },
+    {
+      "ref": "media-core:0168",
+      "apkId": "0168",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P2",
+      "risk": "medium",
+      "lane": "B",
+      "parallelGroup": 4,
+      "depends": [
+        "media-core:0162"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/app ./internal/httpapi ./tests/contracts"
+      ],
+      "path": ".tasks/0168-export-a-verified-selection-as-epub-or-plain-text.md"
+    },
+    {
+      "ref": "media-core:0169",
+      "apkId": "0169",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P2",
+      "risk": "medium",
+      "lane": "G",
+      "parallelGroup": 9,
+      "depends": [
+        "media-core:0168",
+        "media-core:0163",
+        "media-core:0148"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0169-offer-book-exports-and-targeted-retranslation-from-reader.md"
+    },
+    {
+      "ref": "media-core:0170",
+      "apkId": "0170",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P3",
+      "risk": "low",
+      "lane": "G",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0163"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck",
+        "pnpm --dir web exec vitest run",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0170-compare-two-published-versions-in-a-wide-reader.md"
+    },
+    {
+      "ref": "media-core:0171",
+      "apkId": "0171",
+      "repository": "media-core",
+      "wave": "W4",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "H",
+      "parallelGroup": 6,
+      "depends": [
+        "media-core:0165",
+        "media-core:0166"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./tests/acceptance",
+        "pnpm --dir web exec playwright test",
+        "manual local"
+      ],
+      "path": ".tasks/0171-verify-mobile-continuation-and-large-books-with-isolated-browsers.md"
+    },
+    {
+      "ref": "media-core:0172",
+      "apkId": "0172",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "I",
+      "parallelGroup": 8,
+      "depends": [
+        "media-core:0113",
+        "media-core:0157"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./internal/cli ./internal/app ./internal/httpapi",
+        "pnpm --dir web exec playwright test"
+      ],
+      "path": ".tasks/0172-expose-read-only-readiness-and-redacted-operational-status.md"
+    },
+    {
+      "ref": "media-core:0173",
+      "apkId": "0173",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "J",
+      "parallelGroup": 12,
+      "depends": [
+        "media-core:0151",
+        "media-core:0163",
+        "media-core:0135"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/first-book.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0173-witness-the-first-real-book-in-the-installed-mobile-reader.md"
+    },
+    {
+      "ref": "media-core:0174",
+      "apkId": "0174",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "critical",
+      "lane": "I",
+      "parallelGroup": 11,
+      "depends": [
+        "media-core:0172",
+        "media-core:0159",
+        "media-core:0171",
+        "media-core:0117",
+        "release-watcher:0041",
+        "media-core:0180"
+      ],
+      "crossRepository": [
+        "release-watcher:0041"
+      ],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/integrated-recovery.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0174-rehearse-upgrades-and-restore-the-integrated-nas-installation.md"
+    },
+    {
+      "ref": "media-core:0175",
+      "apkId": "0175",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "critical",
+      "lane": "J",
+      "parallelGroup": 13,
+      "depends": [
+        "media-core:0173",
+        "media-core:0174",
+        "media-core:0125",
+        "media-core:0134"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window",
+        "owner-real-model"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/stage-a.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0175-witness-stage-a-on-three-to-five-permitted-chapters.md"
+    },
+    {
+      "ref": "media-core:0176",
+      "apkId": "0176",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "critical",
+      "lane": "J",
+      "parallelGroup": 14,
+      "depends": [
+        "media-core:0175"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window",
+        "owner-real-model"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/stage-b.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0176-witness-stage-b-restart-and-replay-on-ten-chapters.md"
+    },
+    {
+      "ref": "media-core:0177",
+      "apkId": "0177",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "critical",
+      "lane": "J",
+      "parallelGroup": 15,
+      "depends": [
+        "media-core:0176"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window",
+        "owner-real-model"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/stage-c.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0177-measure-sustained-acquisition-and-translation-on-fifty-chapters.md"
+    },
+    {
+      "ref": "media-core:0178",
+      "apkId": "0178",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "critical",
+      "lane": "J",
+      "parallelGroup": 16,
+      "depends": [
+        "media-core:0177"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window",
+        "owner-real-model"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/stage-d.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0178-prove-daily-reading-and-replenishment-on-a-hundred-or-more-chapters.md"
+    },
+    {
+      "ref": "media-core:0179",
+      "apkId": "0179",
+      "repository": "media-core",
+      "wave": "W5",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "J",
+      "parallelGroup": 17,
+      "depends": [
+        "media-core:0178"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "operator-window"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/engineering/deployment.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0179-record-operator-disposition-and-daily-maintenance-procedure.md"
+    },
+    {
+      "ref": "media-core:0180",
+      "apkId": "0180",
+      "repository": "media-core",
+      "wave": "W2-E",
+      "priority": "P0",
+      "risk": "critical",
+      "lane": "I",
+      "parallelGroup": 10,
+      "depends": [
+        "media-core:0150",
+        "media-core:0163",
+        "media-core:0117"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [
+        "NAS-disabled"
+      ],
+      "status": "registered-todo",
+      "verification": [
+        "test -s docs/unified-media-library/evidence/reader-exchange-install.md && git diff --check HEAD~1 HEAD",
+        "python3 scripts/check-planning.py",
+        "manual live"
+      ],
+      "path": ".tasks/0180-install-the-verified-reader-and-exchange-with-dispatch-disabled.md"
+    },
+    {
+      "ref": "media-core:0181",
+      "apkId": "0181",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "A",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0113",
+        "media-core:0114"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "go test -count=1 ./internal/library ./internal/config ./internal/runtime ./internal/app ./internal/cli ./tests/acceptance ./internal/backup",
+        "manual local"
+      ],
+      "path": ".tasks/0181-fail-closed-on-changed-storage-identity-in-every-content-writer.md"
+    },
+    {
+      "ref": "media-core:0182",
+      "apkId": "0182",
+      "repository": "media-core",
+      "wave": "W1",
+      "priority": "P1",
+      "risk": "medium",
+      "lane": "C",
+      "parallelGroup": 5,
+      "depends": [
+        "media-core:0132",
+        "media-core:0128"
+      ],
+      "crossRepository": [],
+      "coordination": null,
+      "gates": [],
+      "status": "registered-todo",
+      "verification": [
+        "pnpm --dir web typecheck && pnpm --dir web exec vitest run",
+        "go test -count=1 ./internal/library ./internal/app ./internal/httpapi",
+        "pnpm --dir web exec playwright test"
+      ],
+      "path": ".tasks/0182-choose-a-staged-book-and-edition-without-entering-internal-ids.md"
+    },
+    {
+      "ref": "pending:translator-agent:ta-stage",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W1",
+      "priority": "P1",
+      "risk": "high",
+      "lane": "F",
+      "parallelGroup": 2,
+      "depends": [
+        "media-core:0111"
+      ],
+      "crossRepository": [
+        "media-core:0111"
+      ],
+      "coordination": "REQUIRES_OWNER_COORDINATION",
+      "gates": [
+        "REQUIRES_OWNER_COORDINATION"
+      ],
+      "status": "pending",
+      "verification": [
+        "test -s docs/media-core-standby.md && git diff --check HEAD~1 HEAD",
+        "owner witness"
+      ],
+      "path": "execution/pending-translator.md#ta-stage"
+    },
+    {
+      "ref": "pending:translator-agent:ta-map",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-B",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "F",
+      "parallelGroup": 1,
+      "depends": [
+        "translator-agent:0556"
+      ],
+      "crossRepository": [],
+      "coordination": "SAFE_TO_START",
+      "gates": [
+        "SAFE_TO_START"
+      ],
+      "status": "pending",
+      "verification": [
+        "test -s docs/media-core-capabilities.md && git diff --check HEAD~1 HEAD",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-map"
+    },
+    {
+      "ref": "pending:translator-agent:ta-fixtures",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-B",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "F",
+      "parallelGroup": 2,
+      "depends": [
+        "pending:translator-agent:ta-map",
+        "media-core:0136"
+      ],
+      "crossRepository": [
+        "media-core:0136"
+      ],
+      "coordination": "SAFE_WITH_FIXTURES",
+      "gates": [
+        "SAFE_WITH_FIXTURES"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_contract.py tests/test_narou_invocation.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-fixtures"
+    },
+    {
+      "ref": "pending:translator-agent:ta-snapshot",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-C",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "F",
+      "parallelGroup": 3,
+      "depends": [
+        "pending:translator-agent:ta-fixtures"
+      ],
+      "crossRepository": [],
+      "coordination": "SAFE_AFTER_CONTRACT_FREEZE",
+      "gates": [
+        "SAFE_AFTER_CONTRACT_FREEZE"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_snapshot.py tests/test_source_import.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-snapshot"
+    },
+    {
+      "ref": "pending:translator-agent:ta-publish",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-C",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "F",
+      "parallelGroup": 4,
+      "depends": [
+        "pending:translator-agent:ta-snapshot"
+      ],
+      "crossRepository": [],
+      "coordination": "SAFE_AFTER_CONTRACT_FREEZE",
+      "gates": [
+        "SAFE_AFTER_CONTRACT_FREEZE"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_results.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-publish"
+    },
+    {
+      "ref": "pending:translator-agent:ta-profile",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-D",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "F",
+      "parallelGroup": 3,
+      "depends": [
+        "pending:translator-agent:ta-fixtures"
+      ],
+      "crossRepository": [],
+      "coordination": "REQUIRES_OWNER_COORDINATION",
+      "gates": [
+        "REQUIRES_OWNER_COORDINATION"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_profiles.py tests/test_connections.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-profile"
+    },
+    {
+      "ref": "pending:translator-agent:ta-run",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-D",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "F",
+      "parallelGroup": 4,
+      "depends": [
+        "pending:translator-agent:ta-snapshot",
+        "pending:translator-agent:ta-profile"
+      ],
+      "crossRepository": [],
+      "coordination": "BLOCKED_BY_ACTIVE_DEVELOPMENT",
+      "gates": [
+        "BLOCKED_BY_ACTIVE_DEVELOPMENT"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_dispatch.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-run"
+    },
+    {
+      "ref": "pending:translator-agent:ta-state",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-C",
+      "priority": "P0",
+      "risk": "medium",
+      "lane": "F",
+      "parallelGroup": 3,
+      "depends": [
+        "pending:translator-agent:ta-fixtures"
+      ],
+      "crossRepository": [],
+      "coordination": "SAFE_AFTER_CONTRACT_FREEZE",
+      "gates": [
+        "SAFE_AFTER_CONTRACT_FREEZE"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_status.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-state"
+    },
+    {
+      "ref": "pending:translator-agent:ta-conformance",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-E",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "F",
+      "parallelGroup": 5,
+      "depends": [
+        "pending:translator-agent:ta-run",
+        "pending:translator-agent:ta-state",
+        "pending:translator-agent:ta-publish",
+        "media-core:0142",
+        "media-core:0143"
+      ],
+      "crossRepository": [
+        "media-core:0142",
+        "media-core:0143"
+      ],
+      "coordination": "REQUIRES_OWNER_COORDINATION",
+      "gates": [
+        "REQUIRES_OWNER_COORDINATION"
+      ],
+      "status": "pending",
+      "verification": [
+        ".venv/bin/python -m pytest -q tests/test_media_core_exchange.py tests/test_media_core_contract.py",
+        "offline"
+      ],
+      "path": "execution/pending-translator.md#ta-conformance"
+    },
+    {
+      "ref": "pending:translator-agent:ta-admit",
+      "apkId": null,
+      "repository": "translator-agent",
+      "wave": "W2-E",
+      "priority": "P0",
+      "risk": "high",
+      "lane": "F",
+      "parallelGroup": 10,
+      "depends": [
+        "pending:translator-agent:ta-conformance",
+        "media-core:0150"
+      ],
+      "crossRepository": [
+        "media-core:0150"
+      ],
+      "coordination": "REQUIRES_OWNER_COORDINATION",
+      "gates": [
+        "REQUIRES_OWNER_COORDINATION"
+      ],
+      "status": "pending",
+      "verification": [
+        "test -s docs/media-core-admission.md && git diff --check HEAD~1 HEAD",
+        "owner witness"
+      ],
+      "path": "execution/pending-translator.md#ta-admit"
+    }
+  ],
+  "milestones": {
+    "MVP-1": [
+      "media-core:0173"
+    ],
+    "MVP-2": [
+      "media-core:0173",
+      "media-core:0159",
+      "media-core:0171",
+      "media-core:0176"
+    ],
+    "MVP-3": [
+      "media-core:0179"
+    ]
+  }
+}

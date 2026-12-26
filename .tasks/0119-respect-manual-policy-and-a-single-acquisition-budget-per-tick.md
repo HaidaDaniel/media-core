@@ -8,7 +8,7 @@ Type: bugfix
 Scope: internal,tests
 Risk: high
 Parallel: true
-Depends on: 0092
+Depends on: 0092,0118
 Tags: uml,w1,p0
 
 ## Goal
@@ -26,6 +26,7 @@ Separate sync planning from draining in tick. Re-read mode at claim. Only explic
 
 ## Files allowed to edit
 
+- internal/library/acquisition*.go
 - internal/cli/acquisition*.go
 - internal/acquisition/watch*.go
 - internal/acquisition/engine*.go
@@ -50,6 +51,7 @@ Separate sync planning from draining in tick. Re-read mode at claim. Only explic
 
 ## Acceptance criteria
 
+- Recheck policy and fencing on claim and at publication. Hold queued work after pause or permission revocation. Reconcile a crash after publication and before FinishAcquisitionRun without a second download.
 - Manual event remains idle through two ticks
 - Explicit manual action works once
 - Limit one includes inline events

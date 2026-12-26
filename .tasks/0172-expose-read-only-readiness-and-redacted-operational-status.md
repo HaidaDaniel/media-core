@@ -26,6 +26,7 @@ Report configured mount and capacity risk, queue age, last successful tick, watc
 
 ## Files allowed to edit
 
+- internal/app/automation*.go
 - internal/cli/doctor*.go
 - internal/app/health*.go
 - internal/httpapi/browser_library*.go
@@ -48,10 +49,11 @@ Report configured mount and capacity risk, queue age, last successful tick, watc
 
 1. Read internal/cli/doctor.go at diagnoseState. Catalog health alone hides missing Safe storage and stale worker or watcher checkpoints.
 2. Report configured mount and capacity risk, queue age, last successful tick, watcher lag, last verified pair and disabled versus unavailable worker. Reuse doctor and session status without probing real services on page load.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
+- Provide a bounded scheduling guard on low capacity and show its state to the operator.
 - Missing root does not initialize it
 - no private paths or tokens in UI
 - paused TA is healthy disabled
@@ -76,6 +78,7 @@ Report configured mount and capacity risk, queue age, last successful tick, watc
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/cli ./internal/app ./internal/httpapi","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/progress.md"}`
 

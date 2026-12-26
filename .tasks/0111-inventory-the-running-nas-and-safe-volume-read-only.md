@@ -46,7 +46,7 @@ With read-only permission record installed binaries and hashes, active units and
 
 1. Read docs/engineering/deployment.md at Deployment qualification record. The owner already runs MC. The shipped paths diverge and the installed downloader is unknown.
 2. With read-only permission record installed binaries and hashes, active units and overrides, service UIDs, paths, local FS, mounted Safe identity and free space, last backup and restore target. Locate RW and possible downloader without invoking it. Redact output.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

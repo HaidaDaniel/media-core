@@ -46,10 +46,11 @@ Use isolated services with fixture worker and controlled catalog. Advance readin
 
 1. Read tests/acceptance/acquire_tick_test.go at TestAcquireTickDisabledByDefault. Current tick smoke does not prove a complete automated book lifecycle.
 2. Use isolated services with fixture worker and controlled catalog. Advance reading, lose a reply, restart between stages, change source during translation and replay event. Prove bounded demand by inspecting receipts.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
+- With translation disabled, manual, timer and stale replay before and after restart produce zero executable assignments and zero outbound worker calls.
 - 30 slot limit respected through restart
 - Duplicate events cost no second run
 - Changed key held
@@ -75,6 +76,7 @@ Use isolated services with fixture worker and controlled catalog. Advance readin
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/acceptance ./tests/integration","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Use isolated services with fixture worker and controlled catalog. Advance reading, lose a reply, restart between stages, change source during translation and replay event. Prove bounded demand by inspecting receipts. Verify 30 slot limit respected through restart, duplicate events cost no second run, changed key held, one stalled book isolated, pause stops claims. Record versions, observed outcomes and limitations.","evidenceRef":"docs/engineering/integration-harness.md"}`

@@ -46,7 +46,7 @@ Authorize ten total chapters. Stop only the test worker at an acknowledged bound
 
 1. Read docs/engineering/backup-restore.md at Restore contract. Duplicate work and interrupted writes are unproven on installed hardware.
 2. Authorize ten total chapters. Stop only the test worker at an acknowledged boundary and reconnect. Repeat the same event and request. Exercise one controlled temporary outage and inspect every receipt before enabling recovery.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

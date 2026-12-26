@@ -47,7 +47,7 @@ Present matched SHAs, stage reports, rollback and restore instructions, source a
 
 1. Read docs/engineering/deployment.md at Retention. Technical tests cannot grant an operator decision or establish maintenance ownership.
 2. Present matched SHAs, stage reports, rollback and restore instructions, source and profile restrictions, incident contacts and cadence to the owner. Record only their explicit disposition. Leave unapproved automation disabled.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

@@ -48,6 +48,7 @@ Use the pinned Go MCP SDK with operator endpoint and secret reference. Limit to 
 
 ## Acceptance criteria
 
+- If list_watches stops at 200, reconcile an ambiguous add with explicit get_watch by ID or hold for review. Never create another watch on an inconclusive lookup.
 - loopback SDK stub round-trips fixtures
 - Write-disabled is explicit
 - Unavailable tools do not trigger alternate shell execution

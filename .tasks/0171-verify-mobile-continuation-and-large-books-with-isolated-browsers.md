@@ -44,7 +44,7 @@ Seed at least 3000 synthetic entries plus long mixed-script paragraphs. Use two 
 
 1. Read web/e2e/content.spec.ts at content library. Unconfigured content smoke cannot prove usable reading on a slow NAS.
 2. Seed at least 3000 synthetic entries plus long mixed-script paragraphs. Use two isolated sessions, throttle responses and compare request count, payload sizes and p95 to a recorded device baseline. Include auth renewal and access by keyboard.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
@@ -72,6 +72,7 @@ Seed at least 3000 synthetic entries plus long mixed-script paragraphs. Use two 
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/acceptance","evidenceRef":"docs/engineering/load-profile.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/engineering/load-profile.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Seed at least 3000 synthetic entries plus long mixed-script paragraphs. Use two isolated sessions, throttle responses and compare request count, payload sizes and p95 to a recorded device baseline. Include auth renewal and access by keyboard. Verify TOC requests stay page bounded, chapter switch never fetches the book, confirmed anchor survives restart and zoom, no lost update across two sessions. Record versions, observed outcomes and limitations.","evidenceRef":"docs/engineering/load-profile.md"}`

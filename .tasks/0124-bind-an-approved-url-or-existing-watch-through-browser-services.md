@@ -50,6 +50,7 @@ Resolve supported URL locally, preview duplicate matches and metadata available 
 
 ## Acceptance criteria
 
+- Test an accepted add with a lost reply and an existing watch beyond page 200. Require explicit ID on truncation, never infer absence or retry the mutation blindly.
 - malformed or ambiguous URL writes nothing
 - Replay after lost add response reuses one binding
 - Adopted watch cannot be stopped silently

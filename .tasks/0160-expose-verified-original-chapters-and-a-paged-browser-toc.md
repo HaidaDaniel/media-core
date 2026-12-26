@@ -49,6 +49,7 @@ After reader approval serve bounded session GET for pinned original, hash and pr
 
 ## Acceptance criteria
 
+- Use existing source plus immutable positive number as the v1 key before 0120. Hold ambiguous labels or renumbering. Never infer order from a contiguous count.
 - 1 then 3 never requests 2
 - No unauthenticated bytes
 - Changed pointer cannot mix revisions

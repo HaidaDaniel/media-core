@@ -50,6 +50,7 @@ Read bounded inventory pages for one generation. Commit only complete observatio
 
 ## Acceptance criteria
 
+- Use existing source plus immutable positive number as the v1 key before 0120. Hold ambiguous labels or renumbering. Never infer order from a contiguous count.
 - 211 across pages with holes produces exact set
 - Mixed generation forces reread
 - Stale or partial snapshot cannot remove chapters

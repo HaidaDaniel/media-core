@@ -8,7 +8,7 @@ Type: deployment
 Scope: docs
 Risk: critical
 Parallel: false
-Depends on: 0117,0134,0133
+Depends on: 0117,0134,0133,0161
 Tags: uml,w1,p0
 
 ## Goal
@@ -46,10 +46,11 @@ After positive admission only, recheck paired backup, verify RW 0041 evidence an
 
 1. Read deploy/media-core-acquire.service at ExecStart. A fixture provider does not prove the installed route or access to Safe.
 2. After positive admission only, recheck paired backup, verify RW 0041 evidence and pin compatible MC with a known migration plan, reuse verified downloader or stage approved replacement. Exercise one limited permitted book from phone, repeat sync and recover. No TA.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 
+- Install or verify the approved MC build including reader and 0127. Show the original on a phone with the worker disabled. Rehearse the matched rollback before activation.
 - One watch and initial inventory
 - new allowed chapters appear once on Safe
 - No translation process

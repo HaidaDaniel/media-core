@@ -46,7 +46,7 @@ Authorize 100 or more available keys with an explicit cap. Read across phone and
 
 1. Read internal/app/progress.go at RecordProgress. Long-term cross-device reading and read-ahead remain unqualified.
 2. Authorize 100 or more available keys with an explicit cap. Read across phone and desktop, advance confirmed position, pause, restart and resume. Observe multiple replenishment cycles and latest restore point. Never schedule the entire book just for the test.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

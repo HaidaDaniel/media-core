@@ -48,6 +48,7 @@ Pin capability, claim, input, control, observation and result envelopes. Include
 
 ## Acceptance criteria
 
+- Bind every worker operation to a restoration epoch independent of the restored DB. Reject replay across epochs even with identical generation and key. Honor TA sample approval when required. Show waiting and rejection. Bind explicit approval to snapshot and profile digest. Drift invalidates approval. Disable whole-book launch without support and never continue on timeout.
 - Disjoint 1 3 7 survives encode and decode
 - Stale run and wrong hash rejected
 - old Library API fixtures still pass

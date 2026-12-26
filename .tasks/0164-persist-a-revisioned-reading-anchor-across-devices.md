@@ -8,7 +8,7 @@ Type: migration
 Scope: internal,tests
 Risk: high
 Parallel: true
-Depends on: 0120
+Depends on: 0120,0160
 Tags: uml,w4,p1
 
 ## Goal

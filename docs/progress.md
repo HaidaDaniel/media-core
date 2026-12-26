@@ -405,3 +405,7 @@ Unified Media Library W3. Registered 0152–0159 as unclaimed planning-branch ta
 Unified Media Library W4. Registered 0160–0171 as unclaimed planning-branch tasks. No execution or live authorization.
 
 Unified Media Library W5. Registered 0172–0179 as unclaimed planning-branch tasks. No execution or live authorization.
+
+W0 review A. Registered 0180 for an authorized disabled exchange rollout. Tightened W1 replay, mobile originals, progress dependencies, restoration fencing and TA sample admission.
+
+W0 C14. Integrated the campaign DAG and pending specifications. Review B added 0181 for runtime mount loss and 0182 for local selection without IDs. No new claim or active implementation.

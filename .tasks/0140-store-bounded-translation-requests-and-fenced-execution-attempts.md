@@ -54,6 +54,7 @@ After ledger approval persist explicit ordered membership and hashes, profile sn
 
 ## Acceptance criteria
 
+- Use existing source plus immutable positive number as the v1 key before 0120. Hold ambiguous labels or renumbering. Never infer order from a contiguous count.
 - Two callers claim once
 - Reused intent with different selection conflicts
 - Reboot preserves partial completion

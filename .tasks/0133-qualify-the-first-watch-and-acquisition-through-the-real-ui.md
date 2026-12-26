@@ -8,7 +8,7 @@ Type: test
 Scope: docs,tests,web
 Risk: high
 Parallel: true
-Depends on: 0130
+Depends on: 0130,0127
 Tags: uml,w1,p0
 
 ## Goal
@@ -45,10 +45,11 @@ Drive real RW MCP and MC with temporary state, injected provider and fixture dow
 
 1. Read tests/integration/run-qualification.sh at watcher-emit. 0101 bypasses browser actions and skips the initial five chapters.
 2. Drive real RW MCP and MC with temporary state, injected provider and fixture downloader. Use explicit candidate paths, reject missing required binaries. UI add and confirm, acquire first inventory, advance provider then poll. Preserve existing 0101 limits.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
+- Interrupt between metadata and acquisition projections. Verify convergence after restart with no repeat job.
 - Five then eight originals accessible with exact hashes
 - Replay no duplicate
 - Missing capability explicit
@@ -73,6 +74,7 @@ Drive real RW MCP and MC with temporary state, injected provider and fixture dow
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/integration","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Drive real RW MCP and MC with temporary state, injected provider and fixture downloader. Use explicit candidate paths, reject missing required binaries. UI add and confirm, acquire first inventory, advance provider then poll. Preserve existing 0101 limits. Verify five then eight originals accessible with exact hashes, replay no duplicate, missing capability explicit, screenshots distinguish fixture source from real permission. Record versions, observed outcomes and limitations.","evidenceRef":"docs/engineering/integration-harness.md"}`

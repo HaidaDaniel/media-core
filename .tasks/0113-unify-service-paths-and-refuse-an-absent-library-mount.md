@@ -26,6 +26,8 @@ Provide opt-in drop-ins for an operator-selected existing volume. Align state an
 
 ## Files allowed to edit
 
+- deploy/media-core-backup.service.d/*.conf
+- deploy/media-core-acquire.service.d/*.conf
 - deploy/media-core*.service
 - deploy/media-core-acquire.conf.example
 - deploy/media-core.service.d/*.conf
@@ -50,6 +52,7 @@ Provide opt-in drop-ins for an operator-selected existing volume. Align state an
 
 ## Acceptance criteria
 
+- Exercise all three opt-in service overrides with the same mount. Runtime remount guards are owned by 0181.
 - Sandbox unit verification passes
 - Wrong or missing mount prevents root creation
 - restart preserves UID and permissions

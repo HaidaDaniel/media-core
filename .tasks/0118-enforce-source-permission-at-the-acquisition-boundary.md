@@ -26,6 +26,8 @@ Require an operator-controlled admission for this provider and purpose before do
 
 ## Files allowed to edit
 
+- tests/integration/run-qualification.sh
+- internal/runtime/runtime*.go
 - internal/acquisition/engine*.go
 - internal/acquisition/downloader*.go
 - internal/acquisition/permission*.go
@@ -52,6 +54,7 @@ Require an operator-controlled admission for this provider and purpose before do
 
 ## Acceptance criteria
 
+- Test HTTP runtime and CLI construction independently. Allow the synthetic downloader only in the isolated qualification.
 - CLI and API and tick denial cause zero calls
 - Revocation survives restart
 - Local inbox and fixture qualification remain usable
@@ -80,7 +83,7 @@ Require an operator-controlled admission for this provider and purpose before do
 
 ## Verification
 
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/acquisition ./internal/config ./internal/cli ./internal/httpapi ./tests/acceptance","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/acquisition ./internal/config ./internal/cli ./internal/httpapi ./tests/acceptance ./internal/runtime","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Require an operator-controlled admission for this provider and purpose before downloader execution in all entry paths. Deny by default including stale queued work. Provide explicit injected synthetic mode in tests and expose a safe unavailable reason. Verify CLI and API and tick denial cause zero calls, revocation survives restart, local inbox and fixture qualification remain usable. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates

@@ -46,7 +46,7 @@ Identify existing installation and exact version before considering another copy
 
 1. Read docs/engineering/downloader-packaging.md at Operator decisions. The maintained fork differs from the integration candidate and live HTML access is restricted.
 2. Identify existing installation and exact version before considering another copy. Verify package checksum and protocol, permission for catalog and text separately, supported cadence, rights and stop signals. Document eligible source or block live use.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

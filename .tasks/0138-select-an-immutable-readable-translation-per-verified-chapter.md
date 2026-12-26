@@ -26,6 +26,7 @@ After reader scope approval persist immutable per-key selection history, snapsho
 
 ## Files allowed to edit
 
+- internal/library/import_external*.go
 - internal/store/migrations/*_chapter_publications.sql
 - internal/library/publication*.go
 - internal/library/translations*.go
@@ -54,6 +55,8 @@ After reader scope approval persist immutable per-key selection history, snapsho
 
 ## Acceptance criteria
 
+- Extend the migration for legacy 0020 uniqueness with a distinct immutable import identity and parent lineage. Preserve machine run uniqueness and legacy rows, never mint a fictitious TA run. Prove two imported siblings survive export and restore.
+- Use existing source plus immutable positive number as the v1 key before 0120. Hold ambiguous labels or renumbering. Never infer order from a contiguous count.
 - One of ten readable without finalizing all
 - Stale and incomplete blocked
 - Old full finalize compatible

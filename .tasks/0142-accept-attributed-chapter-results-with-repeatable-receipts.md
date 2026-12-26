@@ -51,6 +51,7 @@ Validate active attempt, run, profile, source revision and membership, UTF-8 byt
 
 ## Acceptance criteria
 
+- Bind every worker operation to a restoration epoch independent of the restored DB. Reject replay across epochs even with identical generation and key.
 - Lost acknowledgement replays one receipt
 - Changed digest conflicts
 - Missing or extra key blocked

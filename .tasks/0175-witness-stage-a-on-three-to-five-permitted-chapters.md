@@ -8,7 +8,7 @@ Type: test
 Scope: docs
 Risk: critical
 Parallel: false
-Depends on: 0173,0174,0125
+Depends on: 0173,0174,0125,0134
 Tags: uml,w5,p1
 
 ## Goal
@@ -46,7 +46,7 @@ Obtain separate stage A authority. Pin three to five allowed chapters, perform o
 
 1. Read docs/engineering/deployment.md at Deployment qualification record. A single accepted chapter does not prove incremental ordering and navigation.
 2. Obtain separate stage A authority. Pin three to five allowed chapters, perform one release check, bounded acquisition and manual profile selection. Inspect every published chapter and phone navigation before disabling dispatch.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

@@ -8,7 +8,7 @@ Type: deployment
 Scope: docs
 Risk: critical
 Parallel: false
-Depends on: 0172,0159,0171,0117
+Depends on: 0172,0159,0171,0117,0180
 Tags: uml,w5,p1
 
 ## Goal
@@ -47,10 +47,11 @@ At the approved window prove offline backup and empty-target restore of current 
 
 1. Read docs/engineering/deployment.md at Upgrading. W1 only tested the existing catalog and initial storage state before new ledgers and positions.
 2. At the approved window prove offline backup and empty-target restore of current data including old editions, selections, corrections, anchors and paused requests. Verify RW recovery evidence. Drill mount absence, order, LAN clients and matched rollback. No real dispatch.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 
+- Rotate the externally held restoration epoch and worker credentials before reconnect. Prove pre-restore claims and results rejected even when the DB has the same attempt number. Reconcile before reissue.
 - Restored hash inventory and positions match
 - Old binary refuses newer schema
 - Service restart stays paused through reconciliation

@@ -8,7 +8,7 @@ Type: feature
 Scope: internal
 Risk: medium
 Parallel: true
-Depends on: 0140
+Depends on: 0140,0138,0143
 Tags: uml,w2,p0
 
 ## Goal
@@ -48,6 +48,7 @@ List safe capability projections and expiry. Preview explicit keys, span or whol
 
 ## Acceptance criteria
 
+- Honor TA sample approval when required. Show waiting and rejection. Bind explicit approval to snapshot and profile digest. Drift invalidates approval. Disable whole-book launch without support and never continue on timeout.
 - strict session and CSRF enforced
 - No endpoint data leaks
 - Preview becomes stale on change

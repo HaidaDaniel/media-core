@@ -49,9 +49,9 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 
 ## Steps
 
-1. Read internal/app/notes.go at package app. Existing edition notes cannot return to a particular text version.
+1. Read internal/app/notes.go at AddWorkNote. Existing edition notes cannot return to a particular text version.
 2. Persist named bookmarks against a checked anchor with list, add and explicit removal through browser services. Preserve notes and current progress. Report stale bookmarks after a change.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary. Upgrade a populated previous schema twice. Prove rollback on migration failure and retained rows after reopen.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright. Upgrade a populated previous schema twice. Prove rollback on migration failure and retained rows after reopen.
 
 ## Acceptance criteria
 
@@ -83,6 +83,7 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Persist named bookmarks against a checked anchor with list, add and explicit removal through browser services. Preserve notes and current progress. Report stale bookmarks after a change. Verify double tap creates one entry, reopening restores position, stale marker offers old version, removal leaves history unchanged. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`

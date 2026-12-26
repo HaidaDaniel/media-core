@@ -52,6 +52,7 @@ Deep link from Work and Content into authenticated Reader. Render plain text wit
 
 ## Acceptance criteria
 
+- Simulate a lost mount while reading. Show unavailable and retain last confirmed position without falling back to placeholder text.
 - 360px has no horizontal text scroll
 - Back and refresh preserve pinned chapter
 - Focus follows navigation

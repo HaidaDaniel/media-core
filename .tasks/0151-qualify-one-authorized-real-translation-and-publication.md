@@ -8,7 +8,7 @@ Type: test
 Scope: docs
 Risk: critical
 Parallel: false
-Depends on: 0150,0117
+Depends on: 0150,0117,0180
 Tags: uml,w2,p0
 
 ## Goal
@@ -46,10 +46,11 @@ Blocked until separate approval of TA release, profile, rights-cleared input and
 
 1. Read internal/library/translations.go at ReadTranslationChapter. Mock inference cannot establish real submission, resource usage or a readable result.
 2. Blocked until separate approval of TA release, profile, rights-cleared input and one chapter budget. Verify approved artifact and backup. Submit once via MC. Observe real endpoint, hashes and provenance. Review text manually before selecting the version. Stop further dispatch.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 
+- Check installed 0180 and separately authorized adapter identity first. No interaction with owner experiments.
 - Exact input revision and returned bytes agree
 - real run ID verified on assigned worker
 - selection readable in MC review

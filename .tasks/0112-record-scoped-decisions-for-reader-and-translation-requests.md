@@ -47,10 +47,11 @@ Record separate operator dispositions on reader, identity extension and a bounde
 
 1. Read docs/decisions.md at ADR-0023. The existing scope explicitly excludes reader and remote translation queue.
 2. Record separate operator dispositions on reader, identity extension and a bounded request ledger. Specify allowed operations and compatibility for each. Refusal blocks only dependent capabilities. Do not permit inference by implication.
-3. Review every decision against the cited code. No runtime changes or application tests for this documentation contract.
+3. Review every decision against the cited code. Require the actual operator decision. No runtime changes or application tests for this documentation contract.
 
 ## Acceptance criteria
 
+- A negative disposition keeps the relevant feature blocked even if this decision record closes.
 - Every decision links evidence from the operator
 - Exclusions stay effective until explicitly superseded
 - No implementation or invented consent
@@ -74,6 +75,7 @@ Record separate operator dispositions on reader, identity extension and a bounde
 
 ## Verification
 
+- `{"id":"decision","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Record an actual operator decision separately for reader, identity and ledger. A declined feature must remain disabled in dependent work.","evidenceRef":"docs/decisions.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"test -s docs/decisions.md && git diff --check HEAD~1 HEAD","evidenceRef":"docs/decisions.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"python3 scripts/check-planning.py","evidenceRef":"docs/decisions.md"}`
 

@@ -153,15 +153,15 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0114](../.tasks/0114-capture-a-coherent-library-root-beside-the-database-archive.md) | Capture a coherent library root beside the database archive | 0086 | high | W1 | todo |
 | [0115](../.tasks/0115-verify-paired-recovery-on-a-completely-empty-destination.md) | Verify paired recovery on a completely empty destination | 0114 | high | W1 | todo |
 | [0116](../.tasks/0116-prove-rollback-before-updating-the-existing-nas-library.md) | Prove rollback before updating the existing NAS library | 0111, 0115 | critical | W1 | todo |
-| [0117](../.tasks/0117-stage-safe-storage-and-validate-the-installed-catalog-rollout.md) | Stage Safe storage and validate the installed catalog rollout | 0116, 0113 | critical | W1 | todo |
+| [0117](../.tasks/0117-stage-safe-storage-and-validate-the-installed-catalog-rollout.md) | Stage Safe storage and validate the installed catalog rollout | 0116, 0113, 0181 | critical | W1 | todo |
 | [0118](../.tasks/0118-enforce-source-permission-at-the-acquisition-boundary.md) | Enforce source permission at the acquisition boundary | 0098 | high | W1 | todo |
-| [0119](../.tasks/0119-respect-manual-policy-and-a-single-acquisition-budget-per-tick.md) | Respect manual policy and a single acquisition budget per tick | 0092 | high | W1 | todo |
+| [0119](../.tasks/0119-respect-manual-policy-and-a-single-acquisition-budget-per-tick.md) | Respect manual policy and a single acquisition budget per tick | 0092, 0118 | high | W1 | todo |
 | [0120](../.tasks/0120-keep-stable-chapter-keys-and-snapshot-order-alongside-integer-aliases.md) | Keep stable chapter keys and snapshot order alongside integer aliases | 0084, 0112 | high | W1 | todo |
 | [0121](../.tasks/0121-freeze-watcher-inventory-and-replay-consumer-examples.md) | Freeze watcher inventory and replay consumer examples | 0088 | medium | W1 | todo |
 | [0122](../.tasks/0122-persist-explicit-watch-ownership-and-observation-checkpoints.md) | Persist explicit watch ownership and observation checkpoints | 0121 | high | W1 | todo |
 | [0123](../.tasks/0123-connect-media-core-to-the-existing-watcher-mcp-tools.md) | Connect Media Core to the existing watcher MCP tools | 0121 | high | W1 | todo |
 | [0124](../.tasks/0124-bind-an-approved-url-or-existing-watch-through-browser-services.md) | Bind an approved URL or existing watch through browser services | 0122, 0123 | high | W1 | todo |
-| [0125](../.tasks/0125-expose-bounded-check-now-and-honest-scan-diagnostics.md) | Expose bounded check now and honest scan diagnostics | 0124 | medium | W1 | todo |
+| [0125](../.tasks/0125-expose-bounded-check-now-and-honest-scan-diagnostics.md) | Expose bounded check now and honest scan diagnostics | 0124, 0128 | medium | W1 | todo |
 | [0126](../.tasks/0126-reconcile-a-silent-inventory-without-assuming-one-through-count.md) | Reconcile a silent inventory without assuming one through count | 0122, 0123 | high | W1 | todo |
 | [0127](../.tasks/0127-resume-both-event-projections-after-cursor-loss-or-disconnect.md) | Resume both event projections after cursor loss or disconnect | 0126, 0119 | high | W1 | todo |
 | [0128](../.tasks/0128-add-and-manage-a-supported-source-from-work-details.md) | Add and manage a supported source from work details | 0124 | medium | W1 | todo |
@@ -169,9 +169,9 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0130](../.tasks/0130-show-inventory-differences-and-download-history-in-content.md) | Show inventory differences and download history in Content | 0129, 0128 | medium | W1 | todo |
 | [0131](../.tasks/0131-preserve-producer-identity-and-paginate-release-history.md) | Preserve producer identity and paginate release history | 0043 | medium | W1 | todo |
 | [0132](../.tasks/0132-bind-inbox-confirmation-to-the-previewed-file-and-edition.md) | Bind inbox confirmation to the previewed file and edition | 0099 | medium | W1 | todo |
-| [0133](../.tasks/0133-qualify-the-first-watch-and-acquisition-through-the-real-ui.md) | Qualify the first watch and acquisition through the real UI | 0130 | high | W1 | todo |
+| [0133](../.tasks/0133-qualify-the-first-watch-and-acquisition-through-the-real-ui.md) | Qualify the first watch and acquisition through the real UI | 0130, 0127 | high | W1 | todo |
 | [0134](../.tasks/0134-verify-downloader-provenance-and-permitted-source-access.md) | Verify downloader provenance and permitted source access | 0111 | high | W1 | todo |
-| [0135](../.tasks/0135-activate-the-qualified-acquisition-path-on-the-existing-nas.md) | Activate the qualified acquisition path on the existing NAS | 0117, 0134, 0133 | critical | W1 | todo |
+| [0135](../.tasks/0135-activate-the-qualified-acquisition-path-on-the-existing-nas.md) | Activate the qualified acquisition path on the existing NAS | 0117, 0134, 0133, 0161 | critical | W1 | todo |
 | [0136](../.tasks/0136-freeze-translation-exchange-v1-with-offline-fixtures.md) | Freeze translation exchange v1 with offline fixtures | 0103 | medium | W2-B | todo |
 | [0137](../.tasks/0137-fence-chapter-writes-and-finalization-against-source-changes.md) | Fence chapter writes and finalization against source changes | 0089 | high | W2-A | todo |
 | [0138](../.tasks/0138-select-an-immutable-readable-translation-per-verified-chapter.md) | Select an immutable readable translation per verified chapter | 0137, 0112 | high | W2-A | todo |
@@ -180,27 +180,27 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0141](../.tasks/0141-serve-assigned-immutable-inputs-to-a-scoped-worker.md) | Serve assigned immutable inputs to a scoped worker | 0140 | high | W2-A | todo |
 | [0142](../.tasks/0142-accept-attributed-chapter-results-with-repeatable-receipts.md) | Accept attributed chapter results with repeatable receipts | 0141, 0137 | high | W2-A | todo |
 | [0143](../.tasks/0143-reconcile-monotone-worker-progress-and-interruption-states.md) | Reconcile monotone worker progress and interruption states | 0141 | high | W2-A | todo |
-| [0144](../.tasks/0144-expose-profile-choice-and-sparse-requests-to-browser-sessions.md) | Expose profile choice and sparse requests to browser sessions | 0140 | medium | W2-A | todo |
+| [0144](../.tasks/0144-expose-profile-choice-and-sparse-requests-to-browser-sessions.md) | Expose profile choice and sparse requests to browser sessions | 0140, 0138, 0143 | medium | W2-A | todo |
 | [0145](../.tasks/0145-review-and-publish-attributed-selections-through-a-session.md) | Review and publish attributed selections through a session | 0138, 0142 | high | W2-A | todo |
 | [0146](../.tasks/0146-choose-profile-and-chapters-and-follow-a-request-in-content.md) | Choose profile and chapters and follow a request in Content | 0144 | medium | W2-A | todo |
 | [0147](../.tasks/0147-present-quality-and-publish-a-selected-translation-version.md) | Present quality and publish a selected translation version | 0145, 0146, 0143 | medium | W2-A | todo |
 | [0148](../.tasks/0148-recover-interrupted-requests-and-preserve-manual-changes-in-ui.md) | Recover interrupted requests and preserve manual changes in UI | 0147, 0139 | medium | W2-A | todo |
 | [0149](../.tasks/0149-prove-a-complete-browser-round-trip-with-a-fixture-worker.md) | Prove a complete browser round trip with a fixture worker | 0147 | high | W2-B | todo |
 | [0150](../.tasks/0150-require-the-real-translator-adapter-with-loopback-inference.md) | Require the real Translator adapter with loopback inference | 0149 | high | W2-E | todo |
-| [0151](../.tasks/0151-qualify-one-authorized-real-translation-and-publication.md) | Qualify one authorized real translation and publication | 0150, 0117 | critical | W2-E | todo |
+| [0151](../.tasks/0151-qualify-one-authorized-real-translation-and-publication.md) | Qualify one authorized real translation and publication | 0150, 0117, 0180 | critical | W2-E | todo |
 | [0152](../.tasks/0152-persist-one-effective-automation-policy-per-source-and-edition.md) | Persist one effective automation policy per source and edition | 0119, 0140 | high | W3 | todo |
 | [0153](../.tasks/0153-compute-bounded-readable-windows-from-ordered-keys.md) | Compute bounded readable windows from ordered keys | 0120, 0138 | medium | W3 | todo |
-| [0154](../.tasks/0154-reconcile-download-and-translation-demand-in-bounded-ticks.md) | Reconcile download and translation demand in bounded ticks | 0152, 0153, 0127, 0129 | high | W3 | todo |
+| [0154](../.tasks/0154-reconcile-download-and-translation-demand-in-bounded-ticks.md) | Reconcile download and translation demand in bounded ticks | 0152, 0153, 0127, 0129, 0164 | high | W3 | todo |
 | [0155](../.tasks/0155-bound-retries-and-share-capacity-across-active-books.md) | Bound retries and share capacity across active books | 0154, 0143 | high | W3 | todo |
-| [0156](../.tasks/0156-reconcile-publication-after-source-changes-without-replacing-edits.md) | Reconcile publication after source changes without replacing edits | 0152, 0145, 0139 | high | W3 | todo |
+| [0156](../.tasks/0156-reconcile-publication-after-source-changes-without-replacing-edits.md) | Reconcile publication after source changes without replacing edits | 0152, 0145, 0139, 0120 | high | W3 | todo |
 | [0157](../.tasks/0157-expose-effective-policy-preview-and-automation-activity.md) | Expose effective policy preview and automation activity | 0154, 0156, 0155 | medium | W3 | todo |
-| [0158](../.tasks/0158-configure-automation-and-resolve-blocked-chapters-in-activity.md) | Configure automation and resolve blocked chapters in Activity | 0157, 0130, 0148 | medium | W3 | todo |
+| [0158](../.tasks/0158-configure-automation-and-resolve-blocked-chapters-in-activity.md) | Configure automation and resolve blocked chapters in Activity | 0157, 0130, 0148, 0131 | medium | W3 | todo |
 | [0159](../.tasks/0159-qualify-unattended-replenishment-across-restart-with-no-inference.md) | Qualify unattended replenishment across restart with no inference | 0158, 0149 | high | W3 | todo |
 | [0160](../.tasks/0160-expose-verified-original-chapters-and-a-paged-browser-toc.md) | Expose verified original chapters and a paged browser TOC | 0112, 0103 | medium | W4 | todo |
 | [0161](../.tasks/0161-read-originals-in-a-mobile-first-routed-view.md) | Read originals in a mobile first routed view | 0160 | medium | W4 | todo |
 | [0162](../.tasks/0162-resolve-readable-translations-without-exposing-drafts.md) | Resolve readable translations without exposing drafts | 0160, 0138 | medium | W4 | todo |
 | [0163](../.tasks/0163-open-a-published-translation-and-switch-readable-versions.md) | Open a published translation and switch readable versions | 0162, 0161 | medium | W4 | todo |
-| [0164](../.tasks/0164-persist-a-revisioned-reading-anchor-across-devices.md) | Persist a revisioned reading anchor across devices | 0120 | high | W4 | todo |
+| [0164](../.tasks/0164-persist-a-revisioned-reading-anchor-across-devices.md) | Persist a revisioned reading anchor across devices | 0120, 0160 | high | W4 | todo |
 | [0165](../.tasks/0165-continue-reading-on-a-second-device-after-a-closed-session.md) | Continue reading on a second device after a closed session | 0164, 0163 | medium | W4 | todo |
 | [0166](../.tasks/0166-make-reading-typography-and-themes-accessible.md) | Make reading typography and themes accessible | 0161 | medium | W4 | todo |
 | [0167](../.tasks/0167-bookmark-a-versioned-passage-without-changing-progress.md) | Bookmark a versioned passage without changing progress | 0165 | medium | W4 | todo |
@@ -210,12 +210,15 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0171](../.tasks/0171-verify-mobile-continuation-and-large-books-with-isolated-browsers.md) | Verify mobile continuation and large books with isolated browsers | 0165, 0166 | medium | W4 | todo |
 | [0172](../.tasks/0172-expose-read-only-readiness-and-redacted-operational-status.md) | Expose read only readiness and redacted operational status | 0113, 0157 | medium | W5 | todo |
 | [0173](../.tasks/0173-witness-the-first-real-book-in-the-installed-mobile-reader.md) | Witness the first real book in the installed mobile reader | 0151, 0163, 0135 | critical | W5 | todo |
-| [0174](../.tasks/0174-rehearse-upgrades-and-restore-the-integrated-nas-installation.md) | Rehearse upgrades and restore the integrated NAS installation | 0172, 0159, 0171, 0117 | critical | W5 | todo |
-| [0175](../.tasks/0175-witness-stage-a-on-three-to-five-permitted-chapters.md) | Witness stage A on three to five permitted chapters | 0173, 0174, 0125 | critical | W5 | todo |
+| [0174](../.tasks/0174-rehearse-upgrades-and-restore-the-integrated-nas-installation.md) | Rehearse upgrades and restore the integrated NAS installation | 0172, 0159, 0171, 0117, 0180 | critical | W5 | todo |
+| [0175](../.tasks/0175-witness-stage-a-on-three-to-five-permitted-chapters.md) | Witness stage A on three to five permitted chapters | 0173, 0174, 0125, 0134 | critical | W5 | todo |
 | [0176](../.tasks/0176-witness-stage-b-restart-and-replay-on-ten-chapters.md) | Witness stage B restart and replay on ten chapters | 0175 | critical | W5 | todo |
 | [0177](../.tasks/0177-measure-sustained-acquisition-and-translation-on-fifty-chapters.md) | Measure sustained acquisition and translation on fifty chapters | 0176 | critical | W5 | todo |
 | [0178](../.tasks/0178-prove-daily-reading-and-replenishment-on-a-hundred-or-more-chapters.md) | Prove daily reading and replenishment on a hundred or more chapters | 0177 | critical | W5 | todo |
 | [0179](../.tasks/0179-record-operator-disposition-and-daily-maintenance-procedure.md) | Record operator disposition and daily maintenance procedure | 0178 | high | W5 | todo |
+| [0180](../.tasks/0180-install-the-verified-reader-and-exchange-with-dispatch-disabled.md) | Install the verified reader and exchange with dispatch disabled | 0150, 0163, 0117 | critical | W2-E | todo |
+| [0181](../.tasks/0181-fail-closed-on-changed-storage-identity-in-every-content-writer.md) | Fail closed on changed storage identity in every content writer | 0113, 0114 | high | W1 | todo |
+| [0182](../.tasks/0182-choose-a-staged-book-and-edition-without-entering-internal-ids.md) | Choose a staged book and edition without entering internal IDs | 0132, 0128 | medium | W1 | todo |
 
 ## Execution path and observable increments
 
@@ -253,14 +256,14 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
-| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174 | F, G |
+| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181 | E |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174, 0180 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
 
 ## Planning verification boundary

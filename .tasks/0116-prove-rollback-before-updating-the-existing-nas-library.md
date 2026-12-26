@@ -46,7 +46,7 @@ With the approved window freeze writers and timers, capture the installed versio
 
 1. Read docs/engineering/backup-restore.md at Restore contract. Installed version may predate content backups and no restore on Safe has been witnessed.
 2. With the approved window freeze writers and timers, capture the installed version and matching data with supported tools to another medium. Verify restore on empty private paths. Establish Safe subfolder and previous path rollback without changing production pointers.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

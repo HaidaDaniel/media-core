@@ -45,10 +45,11 @@ Run a strict fixture worker against production-shaped MC and drive the real UI f
 
 1. Read tests/integration/qualification/translator_mock.py at TranslationJob. The current smoke reads a local path and never sends a result back.
 2. Run a strict fixture worker against production-shaped MC and drive the real UI from preview through receipt and selection. Check output hashes, auth boundaries, restart, stale return and manual override. No TA dependency.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
+- With translation disabled, manual, timer and stale replay before and after restart produce zero executable assignments and zero outbound worker calls.
 - One requested subset readable via service
 - Swapped source refused
 - Post-restart replay has one receipt
@@ -73,6 +74,7 @@ Run a strict fixture worker against production-shaped MC and drive the real UI f
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/integration","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Run a strict fixture worker against production-shaped MC and drive the real UI from preview through receipt and selection. Check output hashes, auth boundaries, restart, stale return and manual override. No TA dependency. Verify one requested subset readable via service, swapped source refused, post-restart replay has one receipt, fixture result explicitly labelled synthetic. Record versions, observed outcomes and limitations.","evidenceRef":"docs/engineering/integration-harness.md"}`

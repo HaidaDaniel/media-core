@@ -46,10 +46,11 @@ With approval trace a permitted source through the installed watch, acquisition,
 
 1. Read web/src/App.tsx at App. Separate component evidence does not prove the same chapter is readable on the phone.
 2. With approval trace a permitted source through the installed watch, acquisition, reviewed real translation and selection to mobile reading. Reuse the exact qualifying run from W2 where possible. No additional dispatch without budget.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 
+- Verify that the installed candidate includes W1 acquisition and the approved W2 and W4 build together. Never downgrade a later matched pair.
 - One correlated book and key across all identifiers
 - readable original and Russian version on phone
 - Replay causes no duplicate

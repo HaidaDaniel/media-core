@@ -50,6 +50,7 @@ Bind confirmed chapter keys to original hashes. Compare exact digests on replay.
 
 ## Acceptance criteria
 
+- Consume the import identity and parent linkage from 0138. Verify migrated 0020 records alongside a distinct imported sibling with no invented translator_run_id.
 - Same bytes idempotent
 - Changed bytes never silently reused
 - Stale parent rejected

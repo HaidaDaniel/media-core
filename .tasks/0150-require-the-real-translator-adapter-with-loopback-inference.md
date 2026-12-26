@@ -45,10 +45,11 @@ Add separate mandatory exchange scenario with pinned TA checkout, verified modul
 
 1. Read tests/integration/run-qualification.sh at translator-mock. A green runner stage can hide entirely absent adapter support.
 2. Add separate mandatory exchange scenario with pinned TA checkout, verified module source, admitted test profile and loopback-only inference. Exercise raw snapshots, process recovery, receipt, UI selection. Fail on missing TA in this scenario only.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
+- Requires separate owner permission even for an isolated TA process using MockProvider. No access to a live worker or experimental config. Honor TA sample approval when required. Show waiting and rejection. Bind explicit approval to snapshot and profile digest. Drift invalidates approval. Disable whole-book launch without support and never continue on timeout.
 - Adapter and service participate
 - Absent import fails strict mode
 - Restart reuses run
@@ -74,6 +75,7 @@ Add separate mandatory exchange scenario with pinned TA checkout, verified modul
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/integration","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/engineering/integration-harness.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Add separate mandatory exchange scenario with pinned TA checkout, verified module source, admitted test profile and loopback-only inference. Exercise raw snapshots, process recovery, receipt, UI selection. Fail on missing TA in this scenario only. Verify adapter and service participate, absent import fails strict mode, restart reuses run, wrong header fixture handled via snapshot contract, no real model calls. Record versions, observed outcomes and limitations.","evidenceRef":"docs/engineering/integration-harness.md"}`

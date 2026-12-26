@@ -26,6 +26,7 @@ Add session operations for confirmed all or missing or selected sets, per-source
 
 ## Files allowed to edit
 
+- internal/library/acquisition*.go
 - internal/library/downloads*.go
 - internal/app/library_api*.go
 - internal/httpapi/browser_library*.go
@@ -49,6 +50,7 @@ Add session operations for confirmed all or missing or selected sets, per-source
 
 ## Acceptance criteria
 
+- Race detach and revoke between list, claim and commit. No obsolete attempt may publish. Recover the post-publication pre-finish gap by matching immutable results.
 - Second identical request returns the same job
 - Fresh explicit refresh is distinct
 - Retry excludes already verified bytes

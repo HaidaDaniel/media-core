@@ -50,6 +50,7 @@ Implement paged range, selected and whole-book preview, profile expiry and confi
 
 ## Acceptance criteria
 
+- Honor TA sample approval when required. Show waiting and rejection. Bind explicit approval to snapshot and profile digest. Drift invalidates approval. Disable whole-book launch without support and never continue on timeout.
 - Sparse selection payload matches preview
 - Offline cannot launch
 - Lost response recovered

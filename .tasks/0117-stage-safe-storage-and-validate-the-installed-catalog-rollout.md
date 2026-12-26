@@ -8,7 +8,7 @@ Type: deployment
 Scope: docs
 Risk: critical
 Parallel: false
-Depends on: 0116,0113
+Depends on: 0116,0113,0181
 Tags: uml,w1,p0
 
 ## Goal
@@ -46,7 +46,7 @@ Authorize exact artifact separately. Copy verified content to Safe without movin
 
 1. Read docs/engineering/deployment.md at Upgrading. The installed MC may lack the production bearer routes and enabled content root.
 2. Authorize exact artifact separately. Copy verified content to Safe without moving originals. Rehearse explicit migration on a copy before maintenance. Switch the matched service pair only on success. Keep timers, external acquisition and TA off. Verify local phone access.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

@@ -46,7 +46,7 @@ Authorize fifty total chapters. Bound concurrency and request cadence. Capture i
 
 1. Read docs/engineering/load-profile.md at load. No sustained hardware measurements support unattended work.
 2. Authorize fifty total chapters. Bound concurrency and request cadence. Capture interval throughput, p95, temperature where available, storage, memory and retry budget. Compare first and last windows under the same workload.
-3. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
+3. Check the exact approved scope, device and recovery procedure before action. Report observed before and after states with versions and rollback evidence. No new unit code for this operator exercise.
 
 ## Acceptance criteria
 

@@ -49,6 +49,7 @@ Freeze selected version and ordered keys. Generate bounded UTF-8 TXT and minimal
 
 ## Acceptance criteria
 
+- Require explicit export authorization distinct from reading and worker transfer. Deny missing or expired permission before emitting any bytes.
 - Parse output offline for order and escaped text
 - Missing chapter blocks silent partial output
 - Stale revision refused

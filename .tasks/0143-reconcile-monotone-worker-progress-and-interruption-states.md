@@ -50,6 +50,7 @@ Accept generation and sequence checked heartbeat, per-key states and bounded red
 
 ## Acceptance criteria
 
+- Bind every worker operation to a restoration epoch independent of the restored DB. Reject replay across epochs even with identical generation and key. Honor TA sample approval when required. Show waiting and rejection. Bind explicit approval to snapshot and profile digest. Drift invalidates approval. Disable whole-book launch without support and never continue on timeout.
 - Older message ignored
 - Partial keys retained
 - Late result after withdraw cannot publish

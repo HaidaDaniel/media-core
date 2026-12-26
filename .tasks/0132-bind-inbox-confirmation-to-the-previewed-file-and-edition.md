@@ -48,7 +48,7 @@ Issue bounded identity digest for preview and require same bytes and edition on 
 
 1. Read internal/library/import_external.go at PreviewInboxImport. Changing the inbox name after preview can confirm the wrong file or duplicate override.
 2. Issue bounded identity digest for preview and require same bytes and edition on UI confirmation. Invalidate stale preview and ignore out of order replies. Preserve existing CLI dry run.
-3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
+3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. Drive the mounted view and verify the client payload plus visible error recovery through Playwright.
 
 ## Acceptance criteria
 
@@ -80,6 +80,7 @@ Issue bounded identity digest for preview and require same bytes and edition on 
 
 ## Verification
 
+- `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/app ./internal/httpapi","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/progress.md"}`
 

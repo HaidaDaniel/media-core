@@ -9,7 +9,7 @@ Scope: internal,tests
 Risk: high
 Parallel: true
 Depends on: 0126,0119
-Tags: uml,w1,p1
+Tags: uml,w1,p0
 
 ## Goal
 
@@ -89,7 +89,7 @@ Add bounded MCP mode to existing tick. Spool deduped events for both consumers, 
 
 ## Notes
 
-- Milestone: W1. Unified Media Library · media-core · P1 · complexity complex · lane A, Go SQLite and transactional recovery.
+- Milestone: W1. Unified Media Library · media-core · P0 · complexity complex · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/cli/acquisition*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
 - Stop for an unapproved scope change, real access or an incompatible published contract.
