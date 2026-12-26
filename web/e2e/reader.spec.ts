@@ -36,7 +36,7 @@ test.beforeAll(async ({ request }) => {
   secret = readFileSync(path.join(state, "owner-secret")).toString("hex");
   const book = path.join(library, "inbox", "book");
   mkdirSync(book, { recursive: true });
-  writeFileSync(path.join(book, "0001.txt"), "第一章\n\n<script>literal</script>\n" + "Ж".repeat(180));
+  writeFileSync(path.join(book, "0001.txt"), "第一章".repeat(120) + "\n\n<script>literal</script>\n" + "Ж".repeat(180));
   for (let n = 3; n <= 52; n++) {
     writeFileSync(path.join(book, String(n).padStart(4, "0") + ".txt"), "原文 " + n);
   }
@@ -144,4 +144,58 @@ test("read a sparse original from Work and Content without changing progress", a
   await expect(page).toHaveURL(first);
   expect(reads.every(r => r.startsWith("GET ") && new URL(r.slice(4)).searchParams.get("chapter") !== "2")).toBe(true);
   expect(await progress()).toEqual(before);
+});
+
+test("device reading preferences persist, reflow at double zoom and reset", async ({ page }) => {
+  await page.goto(origin + "/login");
+  await login(page);
+  await page.waitForURL(origin + "/");
+  await page.goto(origin + "/works/" + workID);
+  await page.getByRole("link", { name: /Read original/ }).click();
+  const settings = page.getByText("Reading settings", { exact: true });
+  await expect(settings).toBeVisible();
+  await settings.click();
+  const theme = page.getByLabel("Page theme");
+  const article = page.getByRole("article");
+  const reader = page.locator(".reader");
+  const defaultSize = await article.evaluate(element => getComputedStyle(element).fontSize);
+  const shellColor = await page.locator("body").evaluate(element => getComputedStyle(element).color);
+  for (const color of ["dark", "light"]) {
+    await theme.selectOption(color);
+    await theme.focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("Font size")).toBeFocused();
+    await expect(page.getByLabel("Font size")).toHaveCSS("outline-style", "solid");
+  }
+  await page.getByLabel("Font size").selectOption("1.75");
+  await page.getByLabel("Line spacing").selectOption("2");
+  await page.getByLabel("Text width").selectOption("32");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Chapter 1", exact: true })).toBeFocused();
+  await expect(reader).toHaveAttribute("data-theme", "light");
+  await expect(article).toHaveCSS("font-size", "28px");
+  await expect(article).toHaveCSS("line-height", "56px");
+  await expect(reader).toHaveCSS("max-width", "512px");
+  await expect(page.locator("body")).toHaveCSS("color", shellColor);
+  // Exercise both visual viewport magnification and actual text reflow.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 2 });
+  await expect.poll(() => page.evaluate(() => visualViewport?.scale)).toBe(2);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { name: "Chapter 3", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("heading", { name: "Chapter 1", exact: true })).toBeFocused();
+  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+  await cdp.detach();
+  await page.setViewportSize({ width: 720, height: 900 });
+  await reader.evaluate(element => { (element as HTMLElement).style.zoom = "2"; });
+  await settings.click();
+  expect(await reader.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("link", { name: "Next chapter" }).tap();
+  await expect(page.getByRole("heading", { name: "Chapter 3", exact: true })).toBeFocused();
+  await expect(article).toHaveCSS("font-size", "28px");
+  await page.getByRole("button", { name: "Reset settings" }).click();
+  await page.reload();
+  await expect(reader).toHaveAttribute("data-theme", "dark");
+  await expect(article).toHaveCSS("font-size", defaultSize);
 });

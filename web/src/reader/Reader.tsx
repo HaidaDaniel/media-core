@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ReaderFrame } from "./ReaderFrame";
 import { ApiError, get } from "../api/client";
 import { Button } from "../ui";
 
@@ -157,7 +158,7 @@ export function Reader() {
   const last = confirmed.current;
   const previous = last && last.identity === identity && last.chapter !== Number(chapter);
   const current = result?.request === request ? result : undefined;
-  return <section className="reader">
+  return <ReaderFrame>
     {!valid ? <p role="alert">Invalid chapter link.</p>
       : !current ? <p role="status">Loading original…</p>
       : !current.data ? <ReaderFailure error={current.error} retry={() => setAttempt(n => n + 1)} />
@@ -165,5 +166,5 @@ export function Reader() {
       : <ChapterView key={request} current={current.data} endpoint={endpoint} />}
     {previous && !current?.data &&
       <Link to={"/read/" + identity + "/" + last.chapter}>Return to chapter {last.chapter}</Link>}
-  </section>;
+  </ReaderFrame>;
 }

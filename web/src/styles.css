@@ -1085,7 +1085,11 @@ legend {
   max-width: 44rem;
   margin: 0 auto;
   overflow-wrap: anywhere;
-  padding: var(--space-4) 0 max(var(--space-6), env(safe-area-inset-bottom));
+  padding: max(var(--space-4), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right))
+    max(var(--space-6), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
+  color: var(--fg);
+  background: var(--bg);
+  border-radius: var(--radius-md);
 }
 
 .reader-meta {
@@ -1109,7 +1113,7 @@ legend {
   border-block: 1px solid var(--border);
 }
 
-.reader-toc summary {
+.reader summary {
   display: list-item;
   line-height: 44px;
 }
@@ -1126,6 +1130,50 @@ legend {
 
 .reader article {
   padding-block: var(--space-5);
-  font: 1.15rem/1.8 Georgia, serif;
+  font: var(--reading-size)/var(--reading-spacing) Georgia, serif;
   white-space: pre-wrap;
+}
+
+.reader[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fffcf5;
+  --bg-raised: #f1ede5;
+  --fg: #26242a;
+  --fg-strong: #17161a;
+  --muted: #5d5863;
+  --accent: #244d99;
+  --accent-strong: #dae5fb;
+  --border: #c8c2b7;
+  --border-strong: #827d74;
+  --focus-ring: 2px solid var(--accent);
+}
+
+.reader-settings > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-3) var(--space-5);
+  align-items: end;
+}
+
+.reader-settings label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.reader-settings select {
+  width: 100%;
+  padding: var(--space-2);
+  color: var(--fg);
+  background-color: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.reader .ui-button,
+.reader select {
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
 }
