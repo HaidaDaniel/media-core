@@ -1,6 +1,6 @@
 # Task 0166 - Make reading typography and themes accessible
 
-State: review
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
