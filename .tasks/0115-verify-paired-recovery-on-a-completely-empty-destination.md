@@ -1,6 +1,6 @@
 # Task 0115 - Verify paired recovery on a completely empty destination
 
-State: doing
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
