@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/HaidaDaniel/media-core/internal/app"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/library"
+	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
 func TestReaderPinnedOriginal(t *testing.T) {
@@ -108,5 +110,34 @@ func TestReaderContentLimits(t *testing.T) {
 	resp, raw = doJSON(t, srv, http.MethodGet, base+"?chapter=1", h, nil)
 	if resp.StatusCode != 500 || !strings.Contains(string(raw), "storage_error") || len(raw) > 1024 {
 		t.Fatalf("unbounded read %d %d", resp.StatusCode, len(raw))
+	}
+}
+
+func TestReaderExcludesNonBooks(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	h, _ := browserSession(t, srv)
+	_, edition := seedWork(t, svc, "review160-anime", []store.TitleInput{titleInput("Anime", domain.TitleOriginal)}, appKind(domain.KindAnime))
+	if edition == nil {
+		t.Fatal("missing fixture")
+	}
+	ctx := context.Background()
+	if _, err := svc.BindLibrarySource(ctx, app.BindSourceRequest{Provider: "local", SourceID: "anime", EditionID: *edition, Language: "en", Title: "Script"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.PublishLibraryRevision(ctx, app.PublishRevisionRequest{Provider: "local", SourceID: "anime", Language: "en", Title: "Script", Chapters: publishChapters(map[int]string{1: "anime episode script"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/library-browser/editions/" + *edition + "/reader/local/anime/" + res.RevisionID
+	for _, suffix := range []string{"?chapter=1", "?page=1"} {
+		resp, raw := doJSON(t, srv, http.MethodGet, base+suffix, h, nil)
+		if resp.StatusCode != 404 {
+			t.Errorf("non-book edition %s got %d %s", suffix, resp.StatusCode, raw)
+		}
+	}
+
+	data, _, err := svc.ReadLibrarySourceChapter(ctx, "local", "anime", res.RevisionID, 1)
+	if err != nil || string(data) != "anime episode script" {
+		t.Fatal("existing library access changed", err)
 	}
 }

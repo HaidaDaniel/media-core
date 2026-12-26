@@ -27,6 +27,7 @@ func OriginalSnapshot(ctx context.Context, db *sql.DB, root, edition, provider, 
 	var source string
 	var count int
 	err = db.QueryRowContext(ctx, `SELECT s.id,r.chapter_count FROM content_sources s
+ JOIN editions e ON e.id=s.edition_id AND e.kind IN ('web_novel','light_novel','book')
  JOIN content_revisions r ON s.id=r.source_id
  WHERE s.edition_id=? AND s.provider=? AND s.external_id=? AND r.revision_id=? AND r.inventory_sha256=?`,
 		edition, provider, externalID, revision, revision).Scan(&source, &count)
