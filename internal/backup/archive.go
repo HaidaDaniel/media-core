@@ -29,6 +29,7 @@ import (
 // database; v1 is still accepted by restore.
 const (
 	ArchiveFormatName = "media-core-snapshot-v2"
+	PairedFormatName  = "media-core-snapshot-v3"
 	archiveFormatV1   = "media-core-snapshot-v1"
 	ArtworkDirName    = artwork.CacheDirName
 )
@@ -57,10 +58,11 @@ var ErrInvalid = errors.New("backup: invalid backup options")
 
 // Options selects one snapshot archive creation.
 type Options struct {
-	StateDir  string
-	DestDir   string
-	Name      string
-	Overwrite bool
+	StateDir    string
+	DestDir     string
+	Name        string
+	Overwrite   bool
+	LibraryRoot string // explicit opt-in to offline paired backup
 }
 
 // App is the build identity of the binary that created the archive.
@@ -104,6 +106,7 @@ type Manifest struct {
 	Schema    int              `json:"schema"`
 	DB        DBInfo           `json:"db"`
 	Artwork   *ArtworkManifest `json:"artwork,omitempty"`
+	Library   *ContentManifest `json:"library,omitempty"`
 }
 
 // Result is one published archive.
@@ -140,7 +143,7 @@ func acquirePublishLock(destDir string) (*os.File, error) {
 }
 
 // Create publishes one consistent snapshot archive of the state database
-// into DestDir. It holds the shared maintenance lock, so normal writers may
+// into DestDir. Without LibraryRoot it holds the shared lock, so writers may
 // keep running; the snapshot contains every commit made before the VACUUM
 // INTO finished, including WAL commits, and no claim is made about later
 // commits. The archive holds the snapshot database, the manifest and only
@@ -169,7 +172,14 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 		stateDir = resolved
 	}
 	final := filepath.Join(destDir, name)
-	if insideStateDir(stateDir, final) {
+	mode := store.LockShared
+	if opts.LibraryRoot != "" {
+		if err := validateContentPaths(opts.LibraryRoot, stateDir, destDir, final); err != nil {
+			return nil, err
+		}
+		mode = store.LockExclusive
+	}
+	if insideStateDir(stateDir, final) || insideStateDir(final, stateDir) {
 		return nil, fmt.Errorf("%w: the archive must not be published inside the state directory", ErrInvalid)
 	}
 	if err := os.MkdirAll(destDir, 0o700); err != nil {
@@ -183,7 +193,7 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("backup: stat target: %w", err)
 	}
 
-	lock, err := store.AcquireMaintenanceLock(opts.StateDir, store.LockShared)
+	lock, err := store.AcquireMaintenanceLock(opts.StateDir, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +234,14 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 	}
 	defer db.Close()
 
+	var pair *contentSnapshot
+	if opts.LibraryRoot != "" {
+		pair, err = planContent(ctx, db, opts.LibraryRoot, staging)
+		if err != nil {
+			return nil, err
+		}
+		defer pair.close()
+	}
 	if err := store.CheckSchema(db); err != nil {
 		return nil, err
 	}
@@ -251,6 +269,13 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if pair != nil {
+		manifest.Format = PairedFormatName
+		manifest.Library, err = pair.capture(ctx, snapPath, staging)
+		if err != nil {
+			return nil, err
+		}
+	}
 	manifestPath := filepath.Join(staging, ManifestFileName)
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -260,6 +285,15 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("backup: write manifest: %w", err)
 	}
 
+	if archivePrePublishHook != nil {
+		archivePrePublishHook(staging)
+	}
+
+	if pair != nil {
+		if err := pair.validate(ctx, staging, manifest); err != nil {
+			return nil, err
+		}
+	}
 	if opts.Overwrite {
 		if _, err := os.Lstat(final); err == nil {
 			setAside, err = setAsideName(destDir, final)
@@ -273,10 +307,6 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 	} else if _, err := os.Lstat(final); err == nil {
 		return nil, fmt.Errorf("%w: %s", ErrExists, final)
 	}
-	if archivePrePublishHook != nil {
-		archivePrePublishHook(staging)
-	}
-
 	if err := os.Rename(staging, final); err != nil {
 		if _, statErr := os.Lstat(final); statErr == nil {
 			return nil, fmt.Errorf("%w: %s", ErrExists, final)
@@ -284,6 +314,11 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("backup: publish: %w", err)
 	}
 	published = true
+	if pair != nil {
+		if err := syncDirectory(destDir); err != nil {
+			return nil, fmt.Errorf("backup: pair published, destination sync failed: %w", err)
+		}
+	}
 	// The new archive is fully in place, so the set-aside copy of the
 	// replaced archive can go; a crash before this point loses neither.
 	if setAside != "" {

@@ -164,3 +164,77 @@ registry is required to cover every live table in the schema ledger, and
 ## Retention of automatic archives
 
 The timer-created prefix `media-core-auto-` and a `.verified` marker identify archives eligible for retention. `scripts/backup_retention.py` keeps the newest 7 daily, 4 weekly and 3 monthly UTC buckets, preserves the newest verified archive, and never deletes manual or unknown archives or symlinks. It runs only after a successful backup-and-restore smoke, under a bounded lock, and supports `--dry-run`. Retention bounds local archive growth only; it does not replace an independent copy on another physical medium.
+
+## Offline paired capture (0114)
+
+The default command above continues to write v2, even when
+`MEDIA_CORE_LIBRARY_ROOT` is set. For an initialized content library only,
+request a **v3** archive explicitly. This is an offline operation.
+
+1. Stop serve, MCP, acquisition timers and all other writers. Pause manual
+   inbox transfers and keep filesystems mounted throughout. Check the state
+   and library directories against your installation. Use a fresh private
+   destination on an independent volume with room for the database, selected
+   covers, the entire persistent library and the manifest. Keep the previous
+   verified backup.
+2. Run the following command with absolute paths. The explicit library path
+   overrides `MEDIA_CORE_LIBRARY_ROOT`. A missing root is an error.
+
+   ```sh
+   media-core backup create --with-library --state-dir "$STATE" \
+     --library-root "$LIBRARY" --dest "$BACKUPS" --name "$NEW_NAME"
+   ```
+
+3. Accept only a successful response for the final archive with
+   `format` equal to `media-core-snapshot-v3`. Never use hidden staging
+   directories as backups. A busy state returns `locked`. Correct the source
+   inconsistency or free space before retrying. If directory sync fails after
+   rename, inspect the published directory and retain any set-aside copy.
+4. Protect credentials, owner secret, environment files, TLS material,
+   service overrides and mount configuration in a separate restricted backup.
+   Keep secrets out of the library, including inbox and quarantine. The
+   archive contains personal content and database records and needs private
+   storage. It provides no encryption.
+5. Continue existing verified v2 backups. The current restore command rejects
+   v3. Paired restore to a fresh destination and cutover require 0115 and
+   subsequent qualification. Do not feed v3 into the existing rotation job.
+
+The maintenance lock is exclusive from planning the file copy through
+publication. The v2 DB and artwork fields remain. The same manifest now pins
+`library.rows` for content sources, revisions, chapters, translation versions
+and translation chapters, and `library.files[]` with relative `name`, byte
+`size` and `sha256`. The archived DB hash binds the actual rows, including
+historical references and user changes. The sibling `library/` includes
+blobs, sources, translations, artwork, snapshots, inbox and quarantine.
+Staging and unrelated top-level files are excluded. Reject missing fixed
+directories, symlinks, hard-linked files and special entries in the copied
+trees. Keep library, state and archive separate.
+
+The block estimate is a preflight check. Later write failures still abort.
+The copy validates the staged revision inventory, provenance and translation
+bindings, compares the source tree, bytes and SQLite data version again,
+and checks staged files before publication. Bound sources without revisions
+and unreferenced blobs left by draft edits are retained. This check cannot
+coordinate an external writer ignoring the maintenance window. A hard kill
+may leave hidden staging files. Never activate an archive based on their
+presence.
+
+### Local evidence for 0114
+
+Go 1.27.1 on Linux, schema 20, disposable synthetic data. The initial
+`TestBackupPairedLibrary` failed at the unrecognized flag (exit 2).
+`go test -count=1 ./internal/backup ./internal/cli -run 'Test(Paired|BackupPaired)'`
+then passed. Two revisions, a rewritten draft chapter and the inbox matched
+the packaged bytes and database. Removing either a historical source blob
+or the corrected translation blocked publication. Reinstating both allowed
+the same name to succeed. Cancellation, truncated staging, concurrent DB
+write, same-size inbox change with preserved mtime, added file and replaced
+root all kept the prior archive. An open handle refused the exclusive lock.
+
+Manual check with a freshly built CLI, disposable `init` and
+`library reconcile --dry-run`, one six-byte inbox file and a separate private
+state file. The ordinary archive held only DB and manifest. The paired
+archive added library, matched the independently computed DB and inbox
+digests and excluded the private state file. A symlink in inbox produced
+`invalid_argument` without a final archive. No real NAS, model or restore
+was exercised.

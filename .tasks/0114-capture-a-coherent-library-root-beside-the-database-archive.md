@@ -1,7 +1,7 @@
 # Task 0114 - Capture a coherent library root beside the database archive
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
 Type: feature

@@ -51,11 +51,24 @@ type BackupResult struct {
 // commit made before the snapshot finished and the archive excludes
 // everything from the state directory except the database itself.
 func (s *Service) CreateBackup(ctx context.Context, req BackupRequest) (BackupResult, error) {
+	return createBackup(ctx, filepath.Dir(s.db.Path()), "", req)
+}
+
+// CreatePairedBackup requires stopped writers and no open service handle.
+func CreatePairedBackup(ctx context.Context, stateDir, root string, req BackupRequest) (BackupResult, error) {
+	if root == "" {
+		return BackupResult{}, NewAppError(ErrInvalidArgument, "missing library root")
+	}
+	return createBackup(ctx, stateDir, root, req)
+}
+
+func createBackup(ctx context.Context, stateDir, root string, req BackupRequest) (BackupResult, error) {
 	res, err := backup.Create(ctx, backup.Options{
-		StateDir:  filepath.Dir(s.db.Path()),
-		DestDir:   req.DestDir,
-		Name:      req.Name,
-		Overwrite: req.Overwrite,
+		StateDir:    stateDir,
+		LibraryRoot: root,
+		DestDir:     req.DestDir,
+		Name:        req.Name,
+		Overwrite:   req.Overwrite,
 	})
 	if err != nil {
 		return BackupResult{}, newBackupError(err)
