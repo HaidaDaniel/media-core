@@ -1,7 +1,7 @@
 # Task 0160 - Expose verified original chapters and a paged browser TOC
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
 Type: feature
