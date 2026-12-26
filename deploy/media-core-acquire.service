@@ -1,6 +1,6 @@
 [Unit]
 Description=MediaCore bounded acquisition tick (one cycle)
-Documentation=man:media-core(1)
+Documentation=man:systemd.service(5)
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/media-core/acquire.env

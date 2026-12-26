@@ -496,3 +496,48 @@ migration. Nothing was deployed, no NAS was contacted, no tag was created.
 - The operator-run migration procedure is
   [nas-deployment-runbook.md](../proposals/unified-media-library/nas-deployment-runbook.md);
   it stays PROPOSED and unexecuted until an operator runs and records it.
+
+## Optional Safe volume startup checks (0113)
+
+The three `safe-volume.conf` examples under `deploy/media-core.service.d`,
+`deploy/media-core-acquire.service.d` and `deploy/media-core-backup.service.d`
+form one opt-in set. Leave them uninstalled for stock catalog use. A running
+installation needs an inventory, verified rollback copy and approved window
+before changing paths. Do not guess the mount from the disk label.
+
+- With writers stopped, verify the local filesystem mount, UUID, free space,
+  directory ownership and backup destination. Check as the service account
+  that `/usr/bin/findmnt -nro UUID -M /srv/safe` and
+  `/usr/bin/findmnt -nro UUID -T /srv/safe/media-core/library` both return
+  the expected single value. Blank, ambiguous or unreadable identity must
+  stop rollout. Use a dedicated pre-existing private library (0700, same
+  media-core UID and GID). Do not use a symlink, nested mount or bind alias.
+- Render all three files together. Replace every example mount and library
+  path with canonical absolute paths without spaces or shell metacharacters.
+  Replace both occurrences of `REPLACE_SAFE_UUID` in each with the verified
+  filesystem UUID. Keep SQLite local in `/var/lib/media-core`. Check the
+  existing `/etc/media-core/acquire.env` against both paths. Preserve the
+  absolute `/opt/media-core/media-core` binary for serve, tick and smoke.
+  The example LAN override can still select the listener.
+- Inspect the merged service definitions and run `systemd-analyze verify`
+  on the rendered units before enabling any schedule. The manager asserts
+  the mount, then each service checks the selected paths and UUID before
+  starting. The tick replaces its old writable paths. Backup keeps the
+  existing online v2 smoke with read-only library access. Schedule offline
+  [paired backups](backup-restore.md) separately.
+- Stop on a failed preflight. Inspect the mount and namespace from the
+  service account before retrying. Keep the previous units and environment
+  together for rollback with timers stopped. Never create a replacement root
+  under an absent mount. These checks apply to startup. Task 0181 covers
+  direct commands and changes while processes are running.
+
+Local evidence on Linux amd64 with Go 1.27.1 and systemd 255.
+`go test -count=1 -v -run TestSafeVolumeOverrides ./tests/packaging`
+first failed on the missing drop-in. Sandbox verification then exposed
+the missing media-core man page in the optional tick example. With its
+documentation reference corrected, all three preflight scripts passed
+on two successive starts with simulated matching UUIDs and unchanged UID,
+mode and inode. Absent root, missing or wrong mount, different target UUID,
+environment drift and symlink all refused. The temporary unit copies
+including Trusted LAN passed systemd-analyze. `bash scripts/check-acquire-units.sh`
+passed. No host service, actual mount, installer or NAS was used.

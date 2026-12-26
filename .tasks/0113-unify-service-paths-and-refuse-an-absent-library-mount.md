@@ -1,7 +1,7 @@
 # Task 0113 - Unify service paths and refuse an absent library mount
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
 Type: feature

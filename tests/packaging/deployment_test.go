@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -240,5 +241,101 @@ func TestDeploymentUnitsDetectCorruption(t *testing.T) {
 				t.Fatalf("corrupted %s passed verification (%s)", tc.file, out)
 			}
 		})
+	}
+}
+
+func TestSafeVolumeOverrides(t *testing.T) {
+	root := repoRoot(t)
+	units := map[string]string{}
+	for _, name := range []string{"media-core.service", "media-core-acquire.service", "media-core-backup.service"} {
+		drop := name + ".d/safe-volume.conf"
+		units[name] = unitText(t, root, name)
+		units[drop] = unitText(t, root, drop)
+		requireUnitLines(t, name, units[name], "User=media-core\n", "Group=media-core\n", "ProtectSystem=strict")
+		config := units[drop]
+		requireUnitLines(t, drop, config, "RequiresMountsFor=/srv/safe\n", "AssertPathIsMountPoint=/srv/safe\n", "UMask=0077", "Environment=MEDIA_CORE_STATE_DIR=/var/lib/media-core\n", "Environment=MEDIA_CORE_LIBRARY_ROOT=/srv/safe/media-core/library\n")
+		switch name {
+		case "media-core-acquire.service":
+			requireUnitLines(t, drop, config, "ExecStart=\nExecStart=/opt/media-core/media-core acquire tick --state-dir /var/lib/media-core --library-root /srv/safe/media-core/library", "ReadWritePaths=\nReadWritePaths=/var/lib/media-core /srv/safe/media-core/library")
+		case "media-core.service":
+			requireUnitLines(t, drop, config, "ReadWritePaths=/srv/safe/media-core/library")
+			if strings.Contains(config, "ExecStart=") {
+				t.Fatal("overrides existing LAN mode")
+			}
+		case "media-core-backup.service":
+			requireUnitLines(t, name, units[name], "Environment=MEDIA_CORE_BIN=/opt/media-core/media-core")
+			if strings.Contains(config, "ReadWritePaths=") {
+				t.Fatal("catalog smoke needs no write access to library")
+			}
+		}
+		prefix := "ExecStartPre=:/bin/sh -ec '"
+		_, rest, ok := strings.Cut(config, prefix)
+		guard, _, closed := strings.Cut(rest, "'\n")
+		if !ok || !closed {
+			t.Fatalf("%s missing preflight", name)
+		}
+		t.Run(name, func(t *testing.T) { exerciseMountGuard(t, guard) })
+	}
+	units[trustedLanDropIn] = unitText(t, root, trustedLanDropIn)
+	if out, err := verifyUnitsInSandbox(t, units); err != nil {
+		t.Fatalf("safe units: %s (%v)", out, err)
+	}
+}
+
+func exerciseMountGuard(t *testing.T, guard string) {
+	base := t.TempDir()
+	mount := filepath.Join(base, "safe")
+	root := filepath.Join(mount, "media-core/library")
+	fixture := filepath.Join(base, "findmnt")
+	if err := os.WriteFile(fixture, []byte(`#!/bin/sh
+case "$*" in
+ "-nro UUID -M $MOUNT") echo "$MOUNT_UUID" ;;
+ "-nro UUID -T $MEDIA_CORE_LIBRARY_ROOT") echo "$ROOT_UUID" ;;
+ *) exit 1 ;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	guard = strings.NewReplacer("/usr/bin/findmnt", fixture, "/srv/safe", mount, "REPLACE_SAFE_UUID", "expected").Replace(guard)
+	run := func(mountID, rootID, selected string) error {
+		cmd := exec.Command("/bin/sh", "-ec", guard)
+		cmd.Env = []string{"MOUNT=" + mount, "MOUNT_UUID=" + mountID, "ROOT_UUID=" + rootID, "MEDIA_CORE_LIBRARY_ROOT=" + selected, "MEDIA_CORE_STATE_DIR=/var/lib/media-core"}
+		return cmd.Run()
+	}
+	if run("expected", "expected", root) == nil {
+		t.Fatal("accepted absent root")
+	}
+	if _, err := os.Stat(mount); !os.IsNotExist(err) {
+		t.Fatal("created root")
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, values := range [][3]string{{"", "expected", root}, {"wrong", "expected", root}, {"expected", "wrong", root}, {"expected", "expected", mount}} {
+		if run(values[0], values[1], values[2]) == nil {
+			t.Fatalf("accepted %v", values)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := run("expected", "expected", root); err != nil {
+			t.Fatalf("restart %d: %v", i, err)
+		}
+	}
+	after, err := os.Stat(root)
+	if err != nil || !os.SameFile(before, after) || after.Mode() != before.Mode() || after.Sys().(*syscall.Stat_t).Uid != before.Sys().(*syscall.Stat_t).Uid {
+		t.Fatalf("root changed: %v", err)
+	}
+	if err := os.Rename(root, root+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root+".old", root); err != nil {
+		t.Fatal(err)
+	}
+	if run("expected", "expected", root) == nil {
+		t.Fatal("accepted symlink")
 	}
 }
