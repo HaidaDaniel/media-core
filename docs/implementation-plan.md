@@ -1,8 +1,8 @@
 # Implementation plan and requirement coverage
 
-This is the inventory of **73 implementation tasks, 0005–0077**: the original 45 MVP tasks, 14 post-implementation remediation tasks, 6 post-implementation audit tasks, 6 final readiness/reliability tasks and one Trusted LAN deployment-readiness task. Tasks 0005–0076 are implemented and done; 0077 starts as todo. Existing 0001 canceled, 0002 done and 0003 todo remain unchanged. No task here authorizes production deployment.
+The inventory covers implementation tasks from 0005 onward, including follow-up fixes and tooling. No task here authorizes production deployment.
 
-The task Markdown is the execution contract: context, narrow allowed paths, steps, invariants, acceptance, negative cases, focused verification and review questions. Verification entries are JSON objects; each task records its own evidence when run. Use the installed APK 0.6.0 syntax.
+Task Markdown defines context, editable paths, steps, invariants, acceptance, negative cases, focused verification and review questions. Each task records its own evidence against JSON verification entries. Use the pinned APK 0.6.6 build and the [file ownership rules](task-system.md).
 
 ## Task inventory and explicit dependency summary
 
@@ -144,6 +144,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 
 | [0106](../.tasks/0106-fix-rating-test-recorded-at-ordering-flake.md) | Fix rating test recorded_at ordering flake | 0105 | low | M4 | todo |
 | [0107](../.tasks/0107-pin-the-reviewed-apk-build-for-supervised-tasks.md) | Pin the reviewed APK build for Supervised tasks | 0106 | low | M4 | todo |
+| [0108](../.tasks/0108-separate-supervised-edits-from-apk-lifecycle-files.md) | Separate supervised edits from APK lifecycle files | 0107 | low | M4 | todo |
 
 ## Execution path and observable increments
 
@@ -188,7 +189,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107 | F, G |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048 | A, C, G |
 
 ## Planning verification boundary

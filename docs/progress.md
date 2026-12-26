@@ -360,3 +360,11 @@ handoff. Project enrollment and permission to run a task remain separate.
 A frozen install and the planning check passed. Both the old and updated
 CLI flag the same three out-of-repository patterns in closed task 0101.
 This migration leaves that historical contract intact.
+
+## 0108 · Supervised task planning
+
+For cards tagged `INTERACTIVE`, the planning check now requires explicit
+ownership of the task file and progress log in `Documentation updates`.
+The worker receives only its named outputs. Ordinary cards retain their
+existing scope checks. Regression tests cover tag matching, ownership,
+path restrictions, duplicates and file count limits.

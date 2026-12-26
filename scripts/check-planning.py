@@ -40,6 +40,31 @@ def safe_path(value):
     return value and not value.startswith(('/', '~')) and '..' not in Path(value).parts and '\\' not in value
 
 
+def check_edit_scope(task_id, text, card):
+    allowed = bullets(section(text, 'Files allowed to edit'))
+    require(len(allowed) == len(set(allowed)), f'{task_id}: duplicate allowed paths')
+    for value in allowed:
+        require(safe_path(value), f'{task_id}: unsafe allowed path {value}')
+    progress = 'docs/progress.md'
+    if 'INTERACTIVE' not in {tag.strip() for tag in field(text, 'Tags').split(',')}:
+        require(progress in allowed, f'{task_id}: lifecycle progress path absent')
+        require(card in allowed, f'{task_id}: own task path absent')
+        return
+
+    # APK rewrites the card on claim. Keep lifecycle paths in a section it preserves.
+    updates = bullets(section(text, 'Documentation updates'))
+    lifecycle = [line for line in updates if line.startswith(('APK manages ', 'Integration owner updates '))]
+    require(len(lifecycle) == 2 and set(lifecycle) == {f'APK manages {card}', f'Integration owner updates {progress}'},
+            f'{task_id}: expected own card and progress in Documentation updates')
+    require(1 <= len(allowed) <= 64, f'{task_id}: expected 1 to 64 worker files')
+    for value in allowed:
+        parts = Path(value).parts
+        require(bool(parts) and value == Path(value).as_posix() and value == value.strip()
+                and not any(ch in value for ch in '*?[]{}')
+                and '.git' not in parts and '.tasks' not in parts and value != progress,
+                f'{task_id}: expected an exact non-lifecycle worker path, got {value}')
+
+
 def main():
     tasks = {}
     for path in sorted((ROOT / '.tasks').rglob('*.md')):
@@ -72,12 +97,7 @@ def main():
             require(bool(section(text, heading)), f'{task_id}: missing {heading}')
         for value in bullets(section(text, 'Context files')):
             require(safe_path(value) and (ROOT / value).is_file(), f'{task_id}: absent/unsafe context {value}')
-        allowed = bullets(section(text, 'Files allowed to edit'))
-        require(len(allowed) == len(set(allowed)), f'{task_id}: duplicate allowed paths')
-        for value in allowed:
-            require(safe_path(value), f'{task_id}: unsafe allowed path {value}')
-        require('docs/progress.md' in allowed, f'{task_id}: lifecycle progress path absent')
-        require(task['path'].relative_to(ROOT).as_posix() in allowed, f'{task_id}: own task path absent')
+        check_edit_scope(task_id, text, task['path'].relative_to(ROOT).as_posix())
         checks = []
         for line in bullets(section(text, 'Verification')):
             try:
