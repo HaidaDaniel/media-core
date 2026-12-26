@@ -188,6 +188,14 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0149](../.tasks/0149-prove-a-complete-browser-round-trip-with-a-fixture-worker.md) | Prove a complete browser round trip with a fixture worker | 0147 | high | W2-B | todo |
 | [0150](../.tasks/0150-require-the-real-translator-adapter-with-loopback-inference.md) | Require the real Translator adapter with loopback inference | 0149 | high | W2-E | todo |
 | [0151](../.tasks/0151-qualify-one-authorized-real-translation-and-publication.md) | Qualify one authorized real translation and publication | 0150, 0117 | critical | W2-E | todo |
+| [0152](../.tasks/0152-persist-one-effective-automation-policy-per-source-and-edition.md) | Persist one effective automation policy per source and edition | 0119, 0140 | high | W3 | todo |
+| [0153](../.tasks/0153-compute-bounded-readable-windows-from-ordered-keys.md) | Compute bounded readable windows from ordered keys | 0120, 0138 | medium | W3 | todo |
+| [0154](../.tasks/0154-reconcile-download-and-translation-demand-in-bounded-ticks.md) | Reconcile download and translation demand in bounded ticks | 0152, 0153, 0127, 0129 | high | W3 | todo |
+| [0155](../.tasks/0155-bound-retries-and-share-capacity-across-active-books.md) | Bound retries and share capacity across active books | 0154, 0143 | high | W3 | todo |
+| [0156](../.tasks/0156-reconcile-publication-after-source-changes-without-replacing-edits.md) | Reconcile publication after source changes without replacing edits | 0152, 0145, 0139 | high | W3 | todo |
+| [0157](../.tasks/0157-expose-effective-policy-preview-and-automation-activity.md) | Expose effective policy preview and automation activity | 0154, 0156, 0155 | medium | W3 | todo |
+| [0158](../.tasks/0158-configure-automation-and-resolve-blocked-chapters-in-activity.md) | Configure automation and resolve blocked chapters in Activity | 0157, 0130, 0148 | medium | W3 | todo |
+| [0159](../.tasks/0159-qualify-unattended-replenishment-across-restart-with-no-inference.md) | Qualify unattended replenishment across restart with no inference | 0158, 0149 | high | W3 | todo |
 
 ## Execution path and observable increments
 
@@ -225,12 +233,12 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
-| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150 | A, B, C, D |
+| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151 | F |
-| R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098 | B, C, F |
+| R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133 | E |
 | R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
