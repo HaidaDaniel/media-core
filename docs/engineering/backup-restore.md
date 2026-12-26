@@ -238,3 +238,8 @@ archive added library, matched the independently computed DB and inbox
 digests and excluded the private state file. A symlink in inbox produced
 `invalid_argument` without a final archive. No real NAS, model or restore
 was exercised.
+
+The initial aggregate check caught losing same-name requests reaching
+pre-publication validation. Rechecking the target under the destination lock
+before staging fixed the regression. The existing eight-publisher test passed
+three consecutive focused runs without changing its assertions.

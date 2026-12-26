@@ -213,6 +213,15 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 		_ = publishLock.Close()
 	}()
 
+	// Another publisher can win while we wait for the destination lock.
+	// Reject a losing request before doing any staging or validation.
+	if !opts.Overwrite {
+		if _, err := os.Lstat(final); err == nil {
+			return nil, fmt.Errorf("%w: %s", ErrExists, final)
+		} else if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("backup: stat target: %w", err)
+		}
+	}
 	staging, err := os.MkdirTemp(destDir, ".staging-")
 	if err != nil {
 		return nil, fmt.Errorf("backup: create staging: %w", err)
