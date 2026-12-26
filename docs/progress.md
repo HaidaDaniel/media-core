@@ -368,3 +368,13 @@ ownership of the task file and progress log in `Documentation updates`.
 The worker receives only its named outputs. Ordinary cards retain their
 existing scope checks. Regression tests cover tag matching, ownership,
 path restrictions, duplicates and file count limits.
+
+## 0109 · Supervised handoff checklist
+
+The first Media Core handoff produced the checklist in
+[the task system guide](task-system.md#supervised-handoff-for-media-core).
+The visible OpenCode worker supplied the edit. The integration owner
+committed the sealed files as `bbe723b` and ran the five APK checks.
+An independent Codex review passed on that commit
+(`evidence-1798298454968-aoygm6`). APK recorded completion in `c0b5c14`.
+The integration owner handled these steps separately from W2 observation.
