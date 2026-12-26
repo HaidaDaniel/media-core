@@ -393,3 +393,5 @@ W0 C05. Reconciled historical proposal numbers, process contracts and evidence b
 W0 C06. Recorded offline evidence and moved three unsupported sibling exclusions in completed 0101 to prose without changing their meaning or lifecycle.
 
 W0 C07. Proposed ownership, contracts and fault tests. Accepted ADRs remain unchanged.
+
+W0 C08. Documented 22 user journeys, bounded automation and the three acceptance milestones.
