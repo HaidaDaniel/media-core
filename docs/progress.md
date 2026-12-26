@@ -423,3 +423,5 @@ W0 C16. [Campaign handoff](unified-media-library/README.md) covers 72 MC and 7 R
 0121 · Added [Watcher consumer examples](integration-contract.md#watcher-consumer-examples-0121). Local checks passed for 1/211 partial recovery, exact identity, mixed pages, empty cursor and a SQLite restart between consumers. Inventory is a proposed contract, with no production adapter changes.
 
 0121 · Review reproduced a conflicting legacy work alias selecting another bound book and a flat release number converting count-only input into a job. The test decoder now validates the effective source and rejects mixed release shapes. The independent probes pass after the fix. Generic import behavior is unchanged.
+
+0121 · Done. Candidate `d4189bc940b7463d1b9d41a03e72ea7d20eb1669` passed the contracts suite, all nine example checksums, planning checks, independent review `review-1798317862414-ntxoob` and APK gate. Evidence `evidence-1798317839877-j0ej8y` and `evidence-1798317916606-9d95w9`. Production inventory support remains outside this task.

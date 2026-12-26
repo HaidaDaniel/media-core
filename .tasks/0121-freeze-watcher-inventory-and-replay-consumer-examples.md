@@ -1,6 +1,6 @@
 # Task 0121 - Freeze watcher inventory and replay consumer examples
 
-State: review
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: testing
