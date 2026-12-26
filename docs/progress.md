@@ -411,3 +411,5 @@ W0 review A. Registered 0180 for an authorized disabled exchange rollout. Tighte
 W0 C14. Integrated the campaign DAG and pending specifications. Review B added 0181 for runtime mount loss and 0182 for local selection without IDs. No new claim or active implementation.
 
 W0 C15. Both independent planning reviews rechecked substantive fixes. Added journey coverage, operator stages and execution constraints. Future decisions and deployment remain unclaimed.
+
+W0 C16. [Campaign handoff](unified-media-library/README.md) covers 72 MC and 7 RW todo cards plus 10 pending TA specifications. Planning checks do not authorize assignment, NAS changes, source access or inference.

@@ -1,0 +1,59 @@
+{
+  "protocol": "apk-worker-v1",
+  "runId": "uml-w0-20261226",
+  "role": "verify",
+  "status": "completed",
+  "reason": "W0 audit and registration in isolated planning branches. No implementation claims. TA registration pending owner registry synchronization. Commit ranges cover reviewed planning material before the final containing handoff.",
+  "evidence": [
+    "00-baselines.md",
+    "00-verification-matrix.md",
+    "execution/campaign-manifest.json",
+    "review/findings-and-resolutions.md",
+    "review/final-readiness.md"
+  ],
+  "commitIds": [
+    "18e4b8f5fd11e07ca7bc2e279d57bed2d7af2344",
+    "43a8b8cf4f4c72700983db12b85219e8a323d07c",
+    "d66a8f925fc39317be140f727fa8e50952a7eced",
+    "a00274c6b2cffa96254b217ad2bd8af3e2d48bd7",
+    "797cd2c345deb7b47d86c6f606e2d5e2fbfd8fd1",
+    "a70f55f37b8f375ed9a674bb2b9385ac3e618de4",
+    "9dffcf12602db69eb8eeb547206255f1e4f55e49",
+    "3f7acc959733bb8fef734bc7b333aa741c9d4f14",
+    "f95f2395676c1c3dfcab659080c36a06d690b6bf",
+    "edd449d40982d01cb8b30f4ccaf980468f08b673",
+    "1884cc1e0ad7b54819e35ffbfa58eade5955a972",
+    "11eb272cd2973e465922b4821408ba27bb0ac7c3",
+    "9cabef8e88ed8e25f16542f7f7991b6c00c1a79a",
+    "e46433a83523292ee7b232561c8367f84c82bfd7",
+    "8e2224ce0b779da1b4be296cbb2ebcfec9a8c0b7",
+    "f4e6a1340736ddfa1f23c6f974bacc72681a86ba",
+    "b09736a188e2d384ce03ace048be123fdb2c3b06",
+    "9524254d331bc1c23844640b07ff7b8d2c93de50",
+    "90875761c3a04b3f5761df22ea680c7e0ad31f29",
+    "d39c815fc82c9d8350f3444ff977b4136a7c48c0"
+  ],
+  "diffId": {
+    "media-core": "6b61457269170cbc9554dae737641f93b47eb4dc..e46433a83523292ee7b232561c8367f84c82bfd7",
+    "release-watcher": "f6c85a1f42b5939058a1f40b26d66a5bc7eac577..90875761c3a04b3f5761df22ea680c7e0ad31f29",
+    "translator-agent": "766b77e112f597b31429ff22467cf58e67250cb5..d39c815fc82c9d8350f3444ff977b4136a7c48c0"
+  },
+  "provenance": {
+    "integrationOwner": "codex-uml-w0",
+    "platform": "codex",
+    "research": [
+      "ui",
+      "watcher",
+      "translator"
+    ],
+    "reviews": [
+      "review_a",
+      "review_b"
+    ]
+  },
+  "reviewFindings": [
+    "A architecture changes requested then focused recheck passed",
+    "B scope and dependency changes applied and rechecked",
+    "Approval of implementation, real inference and deployment remains external"
+  ]
+}
