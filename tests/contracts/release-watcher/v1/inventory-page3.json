@@ -1,0 +1,36 @@
+{
+  "request": {
+    "watch_id": "watch_fixture",
+    "limit": 100,
+    "after": "key-B",
+    "generation": "g1"
+  },
+  "result": {
+    "structuredContent": {
+      "schema_version": "1.0",
+      "watch_id": "watch_fixture",
+      "publication_id": "pub_fixture",
+      "source_id": "src_fixture",
+      "external_work_reference": "ncode:N1234A",
+      "canonical_source": "narou/n1234a",
+      "generation": "g1",
+      "complete": true,
+      "total_count": 211,
+      "observed_at": "2026-12-01T09:00:00Z",
+      "next_cursor": "",
+      "items": [
+        {"external_id": "N1234A/201", "number": 201, "kind": "chapter", "title": "Part 201", "order": 201, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/202", "number": 202, "kind": "chapter", "title": "Part 202", "order": 202, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/203", "number": 203, "kind": "chapter", "title": "Part 203", "order": 203, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/204", "number": 204, "kind": "chapter", "title": "Part 204", "order": 204, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/205", "number": 205, "kind": "chapter", "title": "Part 205", "order": 205, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/206", "number": 206, "kind": "chapter", "title": "Part 206", "order": 206, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/207", "number": 207, "kind": "chapter", "title": "Part 207", "order": 207, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/208", "number": 208, "kind": "chapter", "title": "Part 208", "order": 208, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/209", "number": 209, "kind": "chapter", "title": "Part 209", "order": 209, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/210", "number": 210, "kind": "chapter", "title": "Part 210", "order": 210, "removed": false, "updated_at": null},
+        {"external_id": "N1234A/211", "number": 211, "kind": "chapter", "title": "Part 211", "order": 211, "removed": false, "updated_at": null}
+      ]
+    }
+  }
+}

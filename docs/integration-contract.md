@@ -134,3 +134,90 @@ Checked the upstream [version 1.0 contract](https://github.com/HaidaDaniel/relea
 ## Translation and metadata boundaries
 
 Translator Agent and future manga translators can be referenced using edition language, publication/content/translation_project references, tags and translation_of links. They own translation execution and assets; Media Core owns personal history. No OCR, image editing, acquisition, rendering or models are implemented. Optional metadata providers return provenance-bearing proposals, never silently accepted identities; manual entry remains reliable. See [domain-model.md](domain-model.md) and [application-contract.md](application-contract.md).
+
+## Watcher consumer examples (0121)
+
+[Golden examples](../tests/contracts/release-watcher/v1/) are synthetic.
+Their [SHA256SUMS](../tests/contracts/release-watcher/v1/SHA256SUMS) file has
+SHA-256 `3e5ead992dae313341e40b67f51b63e3edab65f55930c3ca6f20da97c66ff344`.
+Review changes jointly before updating the checksums or copying examples.
+No adjacent checkout, live connection or downloader is required.
+
+### Existing event protocol
+
+Producer reference is Release Watcher
+[`f6c85a1`](https://github.com/HaidaDaniel/release-watcher/tree/f6c85a1f42b5939058a1f40b26d66a5bc7eac577),
+`internal/app/dto.go` EventsResult and `internal/mcp/tools.go` listEvents,
+toolResult and toolErrorCode. The CLI wraps the page in a 1.0 envelope.
+The MCP result carries the page directly in `structuredContent`. The examples
+omit JSON-RPC framing and the redundant text rendering. Require successful
+tool completion before reading the result. The test adapter wraps the raw
+page for the existing importer, preserving event JSON and unknown fields.
+
+Use the configured producer and filter together with watch, publication
+and source IDs. In this fixture `ncode:N1234A` selects the confirmed
+`narou/n1234a` binding. A release ID such as `N1234A/212` is distinct from
+all three local producer IDs. Reject mismatched binding, release or ncode
+before projecting anything. The test adapter enforces the binding. The
+existing generic import command may retain unbound events.
+
+| Example | Expected observation |
+| --- | --- |
+| `events-cli.json`, `events-mcp.json` | Same ordered events at one detection time. The first is count-only. The second identifies chapter 212. |
+| `events-empty.json` | Silent initial observation, or no new events. Retain the last acknowledged cursor. |
+| `cursor-lost.json` | Unknown cursor. Stop side effects and reconcile inventory and bounded history before resuming. |
+| `events-reappear.json` | A removal retains the identity. A later addition clears the tombstone. |
+
+Read in producer order by detection time and event ID. Do not skip ties by
+resuming from a timestamp alone. Acknowledge a page only after both consumers
+have durable outcomes or recoverable pending work. Replaying divergent
+payloads with one ID must stop at the import conflict before acquisition.
+Current independent consumers do not supply a joint checkpoint. Durable
+watch links and coordinated application are follow-up tasks 0122 and 0127.
+
+### Proposed inventory v1 for Release Watcher 0038
+
+This is a consumer contract candidate for `list_release_inventory`.
+Production availability requires the producer, bilateral review and the
+0040/0133 contract and process checks. Until then keep the existing event
+import path and do not advertise inventory support.
+
+Each example pairs request arguments with the relevant MCP result fields.
+Use the existing snake_case convention. The first request supplies a
+`watch_id` and limit of 1–100. Continue with the opaque `after` value and
+the generation returned in the first page. Keep the binding, generation,
+observation instant and total stable. Start over after a gap or generation
+change. Inventory cursors are scoped separately from event cursors.
+
+- `inventory-partial.json` has one observed release, a reported total of
+  211 and `complete=false`. Such a scan cannot establish additions,
+  removals or backfill. No identities can be inferred from the difference.
+- `inventory-page1.json` through `inventory-page3.json` expose 100, 100 and
+  11 entries in one authoritative generation. `complete=true` describes
+  producer certainty. Publication also requires consuming through the empty
+  final cursor and accounting for every identity. The total includes the
+  returned tombstones. This first complete catalog is silent.
+- Each item has a stable external ID, kind, label, order, removed state
+  and optional update time. Only this numbered Narou fixture constrains
+  the positive integer to the external ID suffix. Retain sparse order and
+  tombstones. Other source formats require their own agreed mapping.
+
+### Local evidence
+
+Go 1.27.1 on Linux, disposable SQLite schema 20. The event-only probe
+returned zero of 211 identities. With the separate test decoder,
+`go test -count=1 -run '^TestWatcher' ./tests/contracts` passed. The
+inventory round trips kept all 211 identities, and a partial, interrupted,
+foreign or mixed-generation result exposed no baseline. An unsupported
+major in the envelope or a later event left both stores and the queue empty.
+
+The replay test stops after two metadata inserts and one count-only
+acquisition receipt, then closes and reopens the database. Import reported
+two replays. Acquisition replayed the first receipt and queued exactly
+chapter 212 once. A second replay kept that job ID. Conflicting payloads
+preserved the original. Removal and reappearance retained one remote row.
+This verifies the existing import and acquisition services on fixtures.
+The MCP decoder and cursor decision in these tests are examples only.
+
+Verify the fixture bytes with
+`(cd tests/contracts/release-watcher/v1 && sha256sum -c SHA256SUMS)`.

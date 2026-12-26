@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "ok": true,
+  "data": {
+    "events": [
+      {
+        "schema_version": "1.0",
+        "event_id": "evt_001",
+        "event_type": "release.added",
+        "watch_id": "watch_fixture",
+        "publication_id": "pub_fixture",
+        "source_id": "src_fixture",
+        "external_work_reference": "ncode:N1234A",
+        "publication": {
+          "source_type": "naro",
+          "original_url": "https://ncode.syosetu.com/n1234a/",
+          "status": "ongoing",
+          "status_known": true
+        },
+        "release_ids": [],
+        "releases": [],
+        "detected_at": "2026-12-02T09:00:00Z",
+        "previous_count": 211,
+        "current_count": 212,
+        "count_delta": 1
+      },
+      {
+        "schema_version": "1.0",
+        "event_id": "evt_002",
+        "event_type": "release.added",
+        "watch_id": "watch_fixture",
+        "publication_id": "pub_fixture",
+        "source_id": "src_fixture",
+        "external_work_reference": "ncode:N1234A",
+        "publication": {
+          "source_type": "naro",
+          "original_url": "https://ncode.syosetu.com/n1234a/",
+          "status": "ongoing",
+          "status_known": true
+        },
+        "release_ids": [
+          "N1234A/212"
+        ],
+        "releases": [
+          {
+            "external_id": "N1234A/212",
+            "kind": "chapter",
+            "number": "212",
+            "title": "Part 212",
+            "url": "https://ncode.syosetu.com/n1234a/212/"
+          }
+        ],
+        "detected_at": "2026-12-02T09:00:00Z"
+      }
+    ],
+    "next_cursor": "evt_002"
+  }
+}

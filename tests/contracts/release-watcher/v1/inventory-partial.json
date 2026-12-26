@@ -1,0 +1,24 @@
+{
+  "request": {
+    "watch_id": "watch_fixture",
+    "limit": 100
+  },
+  "result": {
+    "structuredContent": {
+      "schema_version": "1.0",
+      "watch_id": "watch_fixture",
+      "publication_id": "pub_fixture",
+      "source_id": "src_fixture",
+      "external_work_reference": "ncode:N1234A",
+      "canonical_source": "narou/n1234a",
+      "generation": "g0",
+      "complete": false,
+      "total_count": 211,
+      "observed_at": "2026-11-30T09:00:00Z",
+      "next_cursor": "",
+      "items": [
+        {"external_id": "N1234A/1", "number": 1, "kind": "chapter", "title": "Prologue", "order": 1, "removed": false, "updated_at": null}
+      ]
+    }
+  }
+}

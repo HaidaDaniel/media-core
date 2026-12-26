@@ -1,7 +1,7 @@
 # Task 0121 - Freeze watcher inventory and replay consumer examples
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: testing
 Type: test

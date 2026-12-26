@@ -1,0 +1,9 @@
+{
+  "isError": true,
+  "structuredContent": {
+    "error": {
+      "code": "not_found",
+      "message": "cursor not found"
+    }
+  }
+}
