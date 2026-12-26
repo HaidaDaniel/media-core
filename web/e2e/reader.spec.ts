@@ -153,8 +153,21 @@ test("device reading preferences persist, reflow at double zoom and reset", asyn
   await page.goto(origin + "/works/" + workID);
   await page.getByRole("link", { name: /Read original/ }).click();
   const settings = page.getByText("Reading settings", { exact: true });
-  await expect(settings).toBeVisible();
-  await settings.click();
+  const checkSettingsFocus = async (width: number) => {
+    await page.setViewportSize({ width, height: 740 });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Chapter 1", exact: true })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(settings).toBeFocused();
+    expect(await settings.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const header = document.querySelector(".shell-header")!.getBoundingClientRect();
+      return box.top >= Math.max(0, header.bottom) && box.bottom <= innerHeight &&
+        document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === el;
+    })).toBe(true);
+  };
+  await checkSettingsFocus(360);
+  await page.keyboard.press("Enter");
   const theme = page.getByLabel("Page theme");
   const article = page.getByRole("article");
   const reader = page.locator(".reader");
@@ -170,6 +183,8 @@ test("device reading preferences persist, reflow at double zoom and reset", asyn
   await page.getByLabel("Font size").selectOption("1.75");
   await page.getByLabel("Line spacing").selectOption("2");
   await page.getByLabel("Text width").selectOption("32");
+  await checkSettingsFocus(320);
+  await checkSettingsFocus(360);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Chapter 1", exact: true })).toBeFocused();
   await expect(reader).toHaveAttribute("data-theme", "light");

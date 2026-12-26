@@ -1177,3 +1177,17 @@ legend {
   min-height: 44px;
   white-space: normal;
 }
+
+/* The administration header can wrap on narrow screens. Let it scroll
+   away while reading so it cannot cover a reverse-tabbed control. */
+.shell-main:has(.reader) > .shell-header {
+  position: static;
+}
+
+.reader :focus-visible {
+  scroll-margin-block: var(--space-3);
+}
+
+.reader h1:focus-visible {
+  scroll-margin-top: 9rem;
+}
