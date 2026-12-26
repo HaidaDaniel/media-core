@@ -36,3 +36,9 @@ docs/project-map.md
 /tmp/apk/
 .agentic/task-reconciliations.jsonl
 .agentic/task-recoveries.jsonl
+
+# Local APK verification and workspace state
+.agentic/task-locks/
+.agentic/verification-runs.jsonl
+.agentic/verification-runs.append.lock
+.agentic/verify/

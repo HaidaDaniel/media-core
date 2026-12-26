@@ -143,6 +143,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0105](../.tasks/0105-split-ci-go-checks-and-surface-failures.md) | Split CI Go checks and surface test failures | 0104 | low | M6 | todo |
 
 | [0106](../.tasks/0106-fix-rating-test-recorded-at-ordering-flake.md) | Fix rating test recorded_at ordering flake | 0105 | low | M4 | todo |
+| [0107](../.tasks/0107-pin-the-reviewed-apk-build-for-supervised-tasks.md) | Pin the reviewed APK build for Supervised tasks | 0106 | low | M4 | todo |
 
 ## Execution path and observable increments
 
@@ -187,7 +188,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102 | F, G |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048 | A, C, G |
 
 ## Planning verification boundary

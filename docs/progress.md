@@ -350,3 +350,13 @@ No deployment, tag, push or publication has been performed. `scripts/build-relea
 - Independent review round 1 (`opencode-media-closure-review-20261215`) passed with three minor findings, all fixed in the candidate: the runbook step-2 backup-smoke block now has a literal first-install fallback command instead of prose; the both-modes regression test also pins wrong-scope bearer 403 in assets mode; the qualification summary records `skipped_stages` explicitly so a skipped optional stage cannot be misread as a PASS from `result` alone. A pre-existing full-suite failure found by canonical verification (migration pin 19 vs embedded 0020 at parent `c3cb9a8`) was corrected pin-only under two operator-approved amendment epochs recorded in the task Notes.
 - The first GitHub CI run on the pushed closure range (49553832271) failed in Go checks. Local reproduction under Go 1.26 `-race` and with `-count=20` pinpointed a pre-existing order-dependent flake in the 0099 test `TestImportSingleFileDuplicateDetectionAndOverride`: its two seed INSERTs were iterated from a Go map, so `work_titles` could be inserted before the parent `works` row and trip the foreign key. Task 0104 fixes the seed to a deterministic ordered slice (test-only); the focused test passes `-count=50` and under `-race` on both toolchains, and the remaining map ranges in the package are assertion-only.
 - Task 0105 split the CI Go checks into build/vet/test/race steps with `::error::` annotations (review caught and fixed an errexit trap in the capture snippet). The diagnostic run (49569535308) localized the remaining failure to `Go test` / `internal/app` / `TestRatingSetChangeClear`, green locally on Go 1.26.0, 1.26.12 and 1.27.1 including cold caches. Task 0106 addresses the identified mechanism: the test's raw SQL ordered observations by millisecond `recorded_at`, which ties on the fast runner and falls back to random UUID order, while the product selection orders by `observed_at` first. The test queries now order by `observed_at` (distinct by construction; the correction test gets explicit distinct ObservedAt values), the two analogous store-test queries match, and the CI annotation grep also surfaces `_test.go:<line>:` detail lines.
+
+## 0107 · APK development tooling
+
+The root lockfile selects the reviewed APK source `773b69a` for Supervised
+tasks. Check a frozen install and the task verification record before
+handoff. Project enrollment and permission to run a task remain separate.
+
+A frozen install and the planning check passed. Both the old and updated
+CLI flag the same three out-of-repository patterns in closed task 0101.
+This migration leaves that historical contract intact.

@@ -200,3 +200,14 @@ Architecture and dependency decisions for Media Core. Add a new entry for every 
 - Context: M5 extends the manual ImportInbox to single-file works (.epub, .pdf, .txt). EPUB parses on the stdlib (archive/zip + encoding/xml). No stdlib path extracts text from real-world PDFs: content streams are flate-compressed and font-encoded, and a hand-rolled extractor would be unreliable exactly where imports must be trustworthy.
 - Decision: Add `github.com/ledongthuc/pdf` (pseudo-version v0.0.0-20261209143936-5d80f2d4399e, BSD-3-Clause-style license derived from the Go authors, pure Go, single dependency on golang.org/x/text which the module already requires) as the PDF text extractor for single-file imports. Extraction is best-effort: an unextractable or encrypted PDF quarantines with a reason like any other invalid import; extracted text is never published without operator confirmation through the preview flow.
 - Consequences: One new direct dependency in go.mod/go.sum, recorded here per the no-dependencies-without-decisions rule. The dependency executes no commands and touches no network at runtime. If it proves unreliable in practice, the fallback is quarantining PDFs with an explicit reason, which the import flow already supports.
+
+## ADR-0027 — APK for Supervised tasks · 0107
+
+Pin the root development CLI to `773b69aee32ba1882299dcc8db797da3dbfa6eaa`.
+Orchestrator checks the source, tarball integrity and installed CLI before
+it selects a task. A version banner of `0.6.6` alone cannot identify that
+build. Keep application dependencies and deployment unchanged.
+
+To roll back, restore `github:HaidaDaniel/AgenticProjectKit#v0.6.6` and its lockfile together.
+Run a frozen install before using the restored CLI. Keep local task
+evidence and recheck eligibility before delegating work.
