@@ -413,3 +413,37 @@ func openReadonly(t *testing.T, path string) *sql.DB {
 	}
 	return db
 }
+
+func TestWatchLinkUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := buildFixture(t, dir, 20)
+	seedFixture(t, db, 20)
+	// A collision in the last table must roll back the entire new migration.
+	if _, err := db.Exec("CREATE TABLE watch_inbox (blocker INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RunMigrations(db); err == nil {
+		t.Fatal("migration ignored an existing inbox")
+	}
+	var partial int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name='watch_links'").Scan(&partial); err != nil || partial != 0 {
+		t.Fatalf("partial migration: %d %v", partial, err)
+	}
+	if _, err := db.Exec("DROP TABLE watch_inbox"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n := ledgerRowCount(t, dir); n != 20 {
+		t.Fatalf("failed upgrade recorded %d rows", n)
+	}
+	for i := 0; i < 2; i++ {
+		current := migrateToCurrent(t, dir)
+		if current < 21 {
+			t.Fatalf("missing watch ledger at %d", current)
+		}
+		assertLedgerComplete(t, dir, current)
+		assertSeedSurvives(t, dir, 20)
+	}
+}

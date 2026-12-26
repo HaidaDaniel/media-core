@@ -89,6 +89,8 @@ var exportTableRegistry = []struct {
 	{"acquisition_runs", "id"},
 	{"acquisition_remote_chapters", "provider, source_id, number"},
 	{"acquisition_event_state", "event_id"},
+	{"watch_links", "producer, watch_id"},
+	{"watch_inbox", "seq"},
 	{"schema_migrations", "version"},
 }
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
@@ -405,5 +406,41 @@ func TestExportRegistryCoversSchema(t *testing.T) {
 		if !registry[name] {
 			t.Fatalf("the live table %s is missing from the export registry", name)
 		}
+	}
+}
+
+func TestWatchLinkExport(t *testing.T) {
+	svc := newTestService(t)
+	_, edition := seedExportHistory(t, svc)
+	s, err := library.New(svc.db.DB(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := s.BindSource(ctx, "narou", "n1234a", edition, "ja", "Example"); err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.ConfirmWatch(ctx, library.WatchIdentity{Producer: "release-watcher", WatchID: "watch_fixture", PublicationID: "pub_fixture", RemoteSourceID: "src_fixture", Provider: "narou", SourceID: "n1234a", EditionID: edition}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../tests/contracts/release-watcher/v1/events-cli.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env struct {
+		Data struct{ Events []json.RawMessage }
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ObserveWatch(ctx, w, library.WatchObservation{State: "active", Events: env.Data.Events, NextCursor: "evt_002"}); err != nil {
+		t.Fatal(err)
+	}
+	_, export := exportDocument(t, svc)
+	links := tableRowsFrom(t, export, "watch_links")
+	inbox := tableRowsFrom(t, export, "watch_inbox")
+	if len(links) != 1 || links[0]["edition_id"] != edition || links[0]["event_cursor"] != "evt_002" || len(inbox) != 2 || inbox[0]["event_id"] != "evt_001" || inbox[1]["event_id"] != "evt_002" {
+		t.Fatalf("exported links=%v inbox=%v", links, inbox)
 	}
 }
