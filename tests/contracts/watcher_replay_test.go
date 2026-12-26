@@ -46,9 +46,15 @@ func decodeEventTool(raw []byte) ([]byte, *importer.Decoded, error) {
 	for _, event := range decoded.Events {
 		var binding watchBinding
 		if err := json.Unmarshal(event.Raw, &binding); err != nil || binding != fixtureBinding ||
+			event.ExternalWorkRef == nil || *event.ExternalWorkRef != binding.Work ||
 			event.Publication == nil || event.Publication.SourceType != "naro" ||
 			event.Publication.OriginalURL != "https://ncode.syosetu.com/n1234a/" {
 			return nil, nil, errors.New("event outside watch binding")
+		}
+		// Acquisition can fall back to flat chapter fields when arrays
+		// are empty. Only the nested producer shape is negotiated here.
+		if event.ReleaseID != nil || event.ReleaseNumber != nil || event.ReleaseURL != nil || event.ReleaseTitle != nil {
+			return nil, nil, errors.New("flat release fields in nested watcher page")
 		}
 		if len(event.ReleaseIDs) != len(event.Releases) {
 			return nil, nil, errors.New("inconsistent releases")
@@ -242,6 +248,10 @@ func TestWatcherRejectsIncompatiblePageBeforeEffects(t *testing.T) {
 		checkWatchState(t, db, 0, 0, 0, 0)
 	}
 	for _, tc := range []struct{ from, to string }{
+		{`"external_work_reference":`, `"external_work_ref":"ncode:N7777B","external_work_reference":`},
+		{`"release_ids": []`, `"release_number":"301","release_id":"N7777B/301","release_ids":[]`},
+		{`"release_ids": []`, `"release_number":"301","release_ids":[]`},
+		{`"release_ids": [`, `"release_url":"https://ncode.syosetu.com/n7777b/212/","release_ids":[`},
 		{"watch_fixture", "watch_other"}, {"pub_fixture", "pub_other"}, {"src_fixture", "src_other"},
 		{"ncode:N1234A", "ncode:N7777B"}, {"n1234a/", "n7777b/"}, {"N1234A/212", "N7777B/212"},
 		{"evt_002", "evt_foreign"}, {"1.0", "2.0"},

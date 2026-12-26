@@ -421,3 +421,5 @@ W0 C16. [Campaign handoff](unified-media-library/README.md) covers 72 MC and 7 R
 0114 · Done. Candidate `3568dc40f04e856e642d145e325821e47fd9341d` passed APK scope, the four Go packages and the manual CLI check. Independent review `review-1798317505004-d4msbr` passed after both counterexamples were fixed. Gate passed with evidence `evidence-1798317485013-8h4cph`, `evidence-1798317493720-z8yprq` and `evidence-1798317520973-pemjjr`. No real data or NAS involved.
 
 0121 · Added [Watcher consumer examples](integration-contract.md#watcher-consumer-examples-0121). Local checks passed for 1/211 partial recovery, exact identity, mixed pages, empty cursor and a SQLite restart between consumers. Inventory is a proposed contract, with no production adapter changes.
+
+0121 · Review reproduced a conflicting legacy work alias selecting another bound book and a flat release number converting count-only input into a job. The test decoder now validates the effective source and rejects mixed release shapes. The independent probes pass after the fix. Generic import behavior is unchanged.

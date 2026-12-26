@@ -163,6 +163,16 @@ all three local producer IDs. Reject mismatched binding, release or ncode
 before projecting anything. The test adapter enforces the binding. The
 existing generic import command may retain unbound events.
 
+Check the effective decoded reference as well as the producer's spelling.
+The legacy importer prefers `external_work_ref` over
+`external_work_reference`. A conflicting short form can otherwise select a
+different bound source. For this nested MCP example reject flat
+`release_id`, `release_number`, `release_title` and `release_url` fields.
+In particular, a flat number could turn a count-only event with empty
+arrays into a chapter job. Retain separate compatibility for existing
+file imports. These guards are part of the future consumer contract and
+apply only to the test adapter today.
+
 | Example | Expected observation |
 | --- | --- |
 | `events-cli.json`, `events-mcp.json` | Same ordered events at one detection time. The first is count-only. The second identifies chapter 212. |
