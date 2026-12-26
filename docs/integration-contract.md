@@ -137,7 +137,9 @@ Translator Agent and future manga translators can be referenced using edition la
 
 ## Watcher consumer examples (0121)
 
-[Golden examples](../tests/contracts/release-watcher/v1/) are synthetic.
+The [first inventory page](../tests/contracts/release-watcher/v1/inventory-page1.json)
+and [event page](../tests/contracts/release-watcher/v1/events-mcp.json)
+are part of a synthetic example set.
 Their [SHA256SUMS](../tests/contracts/release-watcher/v1/SHA256SUMS) file has
 SHA-256 `3e5ead992dae313341e40b67f51b63e3edab65f55930c3ca6f20da97c66ff344`.
 Review changes jointly before updating the checksums or copying examples.
