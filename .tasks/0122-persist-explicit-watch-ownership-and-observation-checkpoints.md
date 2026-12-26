@@ -1,6 +1,6 @@
 # Task 0122 - Persist explicit watch ownership and observation checkpoints
 
-State: doing
+State: review
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: migration

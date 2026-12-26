@@ -1,7 +1,6 @@
 package library
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/HaidaDaniel/media-core/internal/importer"
 )
 
 // WatchIdentity separates the two source namespaces. SourceID is the
@@ -265,19 +266,12 @@ func spoolWatch(ctx context.Context, tx *sql.Tx, w WatchLink, events []json.RawM
 	return nil
 }
 
-// Keep original wire bytes, while allowing harmless key reordering or
-// whitespace changes on replay. Preserve numeric literals without float loss.
+// Match the metadata projection's equality rule while retaining the first wire payload.
 func sameWatchEvent(a, b []byte) bool {
-	canonical := func(raw []byte) []byte {
-		var obj map[string]any
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&obj); err != nil {
-			return nil
-		}
-		body, _ := json.Marshal(obj)
-		return body
+	left, err := importer.CanonicalJSON(a)
+	if err != nil {
+		return false
 	}
-	left := canonical(a)
-	return left != nil && bytes.Equal(left, canonical(b))
+	right, err := importer.CanonicalJSON(b)
+	return err == nil && left == right
 }

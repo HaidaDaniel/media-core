@@ -158,3 +158,24 @@ func TestWatchLinkPageAtomicity(t *testing.T) {
 		t.Fatalf("retry %+v %v", got, err)
 	}
 }
+
+func TestWatchLinkNumericReplay(t *testing.T) {
+	s, _, w := watchFixture(t)
+	observe := func(num string) error {
+		raw := watchRaw(1)
+		event := append(raw[:len(raw)-1], `,"extension":`+num+"}"...)
+		next, err := s.ObserveWatch(t.Context(), w, WatchObservation{State: "active", Events: []json.RawMessage{event}})
+		if err == nil {
+			w = next
+		}
+		return err
+	}
+	for _, n := range []string{"9007199254740992", "9007199254740992.0"} {
+		if err := observe(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := observe("9007199254740993"); !errors.Is(err, ErrSourceConflict) {
+		t.Fatal(err)
+	}
+}
