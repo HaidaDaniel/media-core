@@ -208,6 +208,14 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0169](../.tasks/0169-offer-book-exports-and-targeted-retranslation-from-reader.md) | Offer book exports and targeted retranslation from Reader | 0168, 0163, 0148 | medium | W4 | todo |
 | [0170](../.tasks/0170-compare-two-published-versions-in-a-wide-reader.md) | Compare two published versions in a wide reader | 0163 | low | W4 | todo |
 | [0171](../.tasks/0171-verify-mobile-continuation-and-large-books-with-isolated-browsers.md) | Verify mobile continuation and large books with isolated browsers | 0165, 0166 | medium | W4 | todo |
+| [0172](../.tasks/0172-expose-read-only-readiness-and-redacted-operational-status.md) | Expose read only readiness and redacted operational status | 0113, 0157 | medium | W5 | todo |
+| [0173](../.tasks/0173-witness-the-first-real-book-in-the-installed-mobile-reader.md) | Witness the first real book in the installed mobile reader | 0151, 0163, 0135 | critical | W5 | todo |
+| [0174](../.tasks/0174-rehearse-upgrades-and-restore-the-integrated-nas-installation.md) | Rehearse upgrades and restore the integrated NAS installation | 0172, 0159, 0171, 0117 | critical | W5 | todo |
+| [0175](../.tasks/0175-witness-stage-a-on-three-to-five-permitted-chapters.md) | Witness stage A on three to five permitted chapters | 0173, 0174, 0125 | critical | W5 | todo |
+| [0176](../.tasks/0176-witness-stage-b-restart-and-replay-on-ten-chapters.md) | Witness stage B restart and replay on ten chapters | 0175 | critical | W5 | todo |
+| [0177](../.tasks/0177-measure-sustained-acquisition-and-translation-on-fifty-chapters.md) | Measure sustained acquisition and translation on fifty chapters | 0176 | critical | W5 | todo |
+| [0178](../.tasks/0178-prove-daily-reading-and-replenishment-on-a-hundred-or-more-chapters.md) | Prove daily reading and replenishment on a hundred or more chapters | 0177 | critical | W5 | todo |
+| [0179](../.tasks/0179-record-operator-disposition-and-daily-maintenance-procedure.md) | Record operator disposition and daily maintenance procedure | 0178 | high | W5 | todo |
 
 ## Execution path and observable increments
 
@@ -249,10 +257,10 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
-| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151 | F |
+| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135 | F, G |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
 
 ## Planning verification boundary
