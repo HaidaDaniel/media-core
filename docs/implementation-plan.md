@@ -196,6 +196,18 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0157](../.tasks/0157-expose-effective-policy-preview-and-automation-activity.md) | Expose effective policy preview and automation activity | 0154, 0156, 0155 | medium | W3 | todo |
 | [0158](../.tasks/0158-configure-automation-and-resolve-blocked-chapters-in-activity.md) | Configure automation and resolve blocked chapters in Activity | 0157, 0130, 0148 | medium | W3 | todo |
 | [0159](../.tasks/0159-qualify-unattended-replenishment-across-restart-with-no-inference.md) | Qualify unattended replenishment across restart with no inference | 0158, 0149 | high | W3 | todo |
+| [0160](../.tasks/0160-expose-verified-original-chapters-and-a-paged-browser-toc.md) | Expose verified original chapters and a paged browser TOC | 0112, 0103 | medium | W4 | todo |
+| [0161](../.tasks/0161-read-originals-in-a-mobile-first-routed-view.md) | Read originals in a mobile first routed view | 0160 | medium | W4 | todo |
+| [0162](../.tasks/0162-resolve-readable-translations-without-exposing-drafts.md) | Resolve readable translations without exposing drafts | 0160, 0138 | medium | W4 | todo |
+| [0163](../.tasks/0163-open-a-published-translation-and-switch-readable-versions.md) | Open a published translation and switch readable versions | 0162, 0161 | medium | W4 | todo |
+| [0164](../.tasks/0164-persist-a-revisioned-reading-anchor-across-devices.md) | Persist a revisioned reading anchor across devices | 0120 | high | W4 | todo |
+| [0165](../.tasks/0165-continue-reading-on-a-second-device-after-a-closed-session.md) | Continue reading on a second device after a closed session | 0164, 0163 | medium | W4 | todo |
+| [0166](../.tasks/0166-make-reading-typography-and-themes-accessible.md) | Make reading typography and themes accessible | 0161 | medium | W4 | todo |
+| [0167](../.tasks/0167-bookmark-a-versioned-passage-without-changing-progress.md) | Bookmark a versioned passage without changing progress | 0165 | medium | W4 | todo |
+| [0168](../.tasks/0168-export-a-verified-selection-as-epub-or-plain-text.md) | Export a verified selection as EPUB or plain text | 0162 | medium | W4 | todo |
+| [0169](../.tasks/0169-offer-book-exports-and-targeted-retranslation-from-reader.md) | Offer book exports and targeted retranslation from Reader | 0168, 0163, 0148 | medium | W4 | todo |
+| [0170](../.tasks/0170-compare-two-published-versions-in-a-wide-reader.md) | Compare two published versions in a wide reader | 0163 | low | W4 | todo |
+| [0171](../.tasks/0171-verify-mobile-continuation-and-large-books-with-isolated-browsers.md) | Verify mobile continuation and large books with isolated browsers | 0165, 0166 | medium | W4 | todo |
 
 ## Execution path and observable increments
 
@@ -228,14 +240,14 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084, 0096 | A, C |
 | R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038 | A, C |
 | R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040, 0106 | A, D, E |
-| R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054 | B |
+| R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054, 0161, 0163, 0164, 0165, 0166, 0167, 0169, 0170 | B |
 | R06 | [Domain](domain-model.md), [Web](web-ui.md) | 0016, 0017, 0018, 0021, 0028, 0035, 0036, 0041, 0046 | A, D |
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
 | R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
-| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159 | A, B, C, D |
+| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
