@@ -417,3 +417,5 @@ W0 C16. [Campaign handoff](unified-media-library/README.md) covers 72 MC and 7 R
 0114 · Implemented offline paired library capture behind `backup create --with-library`. Focused checks and local CLI observations are in [backup evidence](engineering/backup-restore.md#local-evidence-for-0114). Paired restore is separate task 0115.
 
 0114 · Independent review asked for file identity and empty directory checks. Added both, reproduced the failures and repeated the reviewer cases successfully. Awaiting verification and fresh review.
+
+0114 · Done. Candidate `3568dc40f04e856e642d145e325821e47fd9341d` passed APK scope, the four Go packages and the manual CLI check. Independent review `review-1798317505004-d4msbr` passed after both counterexamples were fixed. Gate passed with evidence `evidence-1798317485013-8h4cph`, `evidence-1798317493720-z8yprq` and `evidence-1798317520973-pemjjr`. No real data or NAS involved.
