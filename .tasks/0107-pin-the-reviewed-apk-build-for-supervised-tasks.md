@@ -77,7 +77,9 @@ Use the reviewed Agentic Project Kit development dependency in media-core so the
 
 ## Verification
 
-- `{"id":"reviewed-pin","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"node -e \"const assert=require('node:assert/strict'),fs=require('node:fs'),s='773b69aee32ba1882299dcc8db797da3dbfa6eaa',m='agentic-project-kit',l=fs.readFileSync('pnpm-lock.yaml','utf8');assert.equal(require('./package.json').devDependencies[m],'github:HaidaDaniel/AgenticProjectKit#'+s);assert.ok(l.includes('/tar.gz/'+s));assert.ok(l.includes('sha512-LkfXPwP8w88HITKc2TC2XU54Cklq9qsP5wgNX9plMECSqz3FjKq/pY6rdZgM3TiLu6g1rV5AKpU2iHgARw1nqg=='));assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('node_modules/'+m+'/package.json')).digest('hex'),'822aa9a069dcb201c1bf40b8b3bc622cc9058ac9b3a18816e2597ce8d3ef76ad')\""}`
+- `{"id":"reviewed-pin","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"node -e \"require('node:assert/strict').equal(require('./package.json').devDependencies['agentic-project-kit'],'github:HaidaDaniel/AgenticProjectKit#773b69aee32ba1882299dcc8db797da3dbfa6eaa')\""}`
+- `{"id":"tarball","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"grep -Fq '/tar.gz/773b69aee32ba1882299dcc8db797da3dbfa6eaa' pnpm-lock.yaml && grep -Fq 'sha512-LkfXPwP8w88HITKc2TC2XU54Cklq9qsP5wgNX9plMECSqz3FjKq/pY6rdZgM3TiLu6g1rV5AKpU2iHgARw1nqg==' pnpm-lock.yaml"}`
+- `{"id":"installed-artifact","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"echo '822aa9a069dcb201c1bf40b8b3bc622cc9058ac9b3a18816e2597ce8d3ef76ad  node_modules/agentic-project-kit/package.json' | sha256sum -c -"}`
 - `{"id":"cli","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"node node_modules/agentic-project-kit/dist/cli/index.js --version && git diff --check HEAD~1 HEAD"}`
 - `{"id":"planning","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"python3 scripts/check-planning.py"}`
 
