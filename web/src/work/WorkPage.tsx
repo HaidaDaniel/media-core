@@ -32,6 +32,7 @@ import {
   workRelations,
 } from "../relations/relationsApi";
 import { getEdition, getWork, type EditionViewWire, type WorkViewWire } from "./workApi";
+import { isBook, OriginalLinks } from "../reader/OriginalLinks";
 import { ReleasesPanel } from "./releases/ReleasesPanel";
 
 function errorMessage(e: unknown): string {
@@ -407,6 +408,7 @@ export function WorkPage(): JSX.Element {
                   ))}
                 </ul>
               )}
+              {isBook(summary.kind) && <OriginalLinks edition={summary.id} />}
               <ReleasesPanel editionId={summary.id} />
               {rel && rel.edges.length > 0 && (
                 <>

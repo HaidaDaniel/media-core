@@ -1,0 +1,142 @@
+// Build the production SPA into an overlay, leaving tracked webassets alone.
+// Only the disposable server and its inbox see this synthetic book.
+import { expect, test, type Page } from "@playwright/test";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repo = path.dirname(web);
+const address = "127.0.0.1:18161";
+const origin = "http://" + address;
+let workDir: string, library: string, secret: string, workID: string, edition: string;
+let server: ChildProcess;
+
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(180_000);
+  workDir = mkdtempSync(path.join(tmpdir(), "media-reader-"));
+  const bin = path.join(workDir, "media-core");
+  const dist = path.join(workDir, "dist");
+  const overlay = path.join(workDir, "overlay.json");
+  const state = path.join(workDir, "state");
+  library = path.join(workDir, "library");
+  execFileSync("pnpm", ["exec", "vite", "build", "--outDir", dist], { cwd: web });
+  const Replace: Record<string, string> = {};
+  for (const file of readdirSync(dist, { recursive: true, withFileTypes: true })) {
+    if (!file.isFile()) continue;
+    const name = path.join(file.parentPath, file.name);
+    Replace[path.join(repo, "internal/webassets/dist", path.relative(dist, name))] = name;
+  }
+  writeFileSync(overlay, JSON.stringify({ Replace }));
+  execFileSync("go", ["build", "-overlay", overlay, "-o", bin, "./cmd/media-core"], { cwd: repo });
+  execFileSync(bin, ["init", "--state-dir", state]);
+  execFileSync(bin, ["owner", "generate", "--state-dir", state]);
+  secret = readFileSync(path.join(state, "owner-secret")).toString("hex");
+  const book = path.join(library, "inbox", "book");
+  mkdirSync(book, { recursive: true });
+  writeFileSync(path.join(book, "0001.txt"), "第一章\n\n<script>literal</script>\n" + "Ж".repeat(180));
+  for (let n = 3; n <= 52; n++) {
+    writeFileSync(path.join(book, String(n).padStart(4, "0") + ".txt"), "原文 " + n);
+  }
+  server = spawn(bin, ["serve", "--state-dir", state, "--listen", address], {
+    cwd: workDir, env: { ...process.env, MEDIA_CORE_LIBRARY_ROOT: library }, stdio: "ignore",
+  });
+  await expect.poll(async () => {
+    try { return (await request.get(origin + "/api/v1/library-browser/status")).status(); }
+    catch { return 0; }
+  }, { timeout: 15000 }).toBe(401);
+  const post = async (route: string, data: unknown, csrf = "") => {
+    const response = await request.post(origin + "/api/v1/" + route, {
+      headers: { Origin: origin, "X-CSRF-Token": csrf }, data,
+    });
+    const result = await response.json();
+    if (!result.ok) throw new Error(route + " " + result.error.code);
+    return result.data;
+  };
+  const { csrf_token } = await post("session", { owner_secret: secret });
+  const title = "夜の旅";
+  const created = await post("works", {
+    request_id: "reader-create", titles: [{ text: title, language: "ja", kind: "original", preferred: true, provenance: "manual" }],
+    kind: "web_novel", language: "ja",
+  }, csrf_token);
+  workID = created.work_id;
+  edition = created.edition_id;
+  const source = { provider: "narou", source_id: "n1234a", language: "ja", title };
+  await post("library-browser/sources", { ...source, edition_id: edition }, csrf_token);
+  const imported = await post("library-browser/import", { ...source, name: "book" }, csrf_token);
+  expect(imported.chapters).toBe(51);
+});
+
+test.afterAll(async () => {
+  if (server && server.exitCode === null) {
+    await new Promise<void>((resolve) => {
+      server.once("exit", () => resolve());
+      server.kill("SIGTERM");
+    });
+  }
+  if (workDir) rmSync(workDir, { recursive: true, force: true });
+});
+
+async function login(page: Page) {
+  await page.getByLabel("Owner secret").fill(secret);
+  await page.getByRole("button", { name: /sign in/i }).click();
+}
+
+test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
+
+test("read a sparse original from Work and Content without changing progress", async ({ page }) => {
+  await page.goto(origin + "/login");
+  await login(page);
+  await page.waitForURL(origin + "/");
+  const progress = async () => (await (await page.request.get(origin + "/api/v1/editions/" + edition)).json()).data.progress;
+  const before = await progress();
+  const reads: string[] = [];
+  page.on("request", req => { if (req.url().includes("/reader/")) reads.push(req.method() + " " + req.url()); });
+  await page.goto(origin + "/works/" + workID);
+  await page.getByRole("link", { name: /Read original/ }).tap();
+  const heading = (n: number) => page.getByRole("heading", { name: "Chapter " + n, exact: true });
+  await expect(heading(1)).toBeFocused();
+  await expect(page.locator("article p").filter({ hasText: "<script>literal</script>" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const first = page.url();
+  await page.getByRole("link", { name: "Next chapter" }).tap();
+  await expect(heading(3)).toBeFocused();
+  const third = page.url();
+  await page.reload();
+  await expect(heading(3)).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(first);
+  await expect(heading(1)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(heading(3)).toBeFocused();
+  await page.getByText("Table of contents", { exact: true }).click();
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByRole("link", { name: "Chapter 52" })).toBeVisible();
+  expect(page.url()).toBe(third);
+  renameSync(library, library + ".offline");
+  try {
+    await page.getByRole("link", { name: "Next chapter" }).click();
+    await expect(page.getByRole("alert")).toContainText("unavailable");
+    await expect(page.getByRole("link", { name: "Return to chapter 3" })).toHaveAttribute("href", new URL(third).pathname);
+    await expect(page.locator("article")).toHaveCount(0);
+  } finally { renameSync(library + ".offline", library); }
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(heading(4)).toBeFocused();
+  await page.context().clearCookies();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("alert")).toContainText("expired");
+  await page.getByRole("link", { name: "Sign in again" }).click();
+  await login(page);
+  await expect(heading(3)).toBeFocused();
+  expect(page.url()).toBe(third);
+  await page.goto(origin + "/content");
+  await page.getByLabel("Source id", { exact: true }).fill("n1234a");
+  await page.getByRole("button", { name: "Find source" }).click();
+  await page.getByRole("link", { name: /Read original/ }).click();
+  await expect(heading(1)).toBeFocused();
+  await expect(page).toHaveURL(first);
+  expect(reads.every(r => r.startsWith("GET ") && new URL(r.slice(4)).searchParams.get("chapter") !== "2")).toBe(true);
+  expect(await progress()).toEqual(before);
+});

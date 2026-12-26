@@ -10,6 +10,7 @@
 // distinct fields, never from one shared counter.
 import { useEffect, useState } from "react";
 import type { FormEvent, JSX } from "react";
+import { isBook, ReadOriginal } from "../reader/OriginalLinks";
 import { ApiError } from "../api/client";
 import { Button, Card, EmptyState, Input, Skeleton } from "../ui";
 import {
@@ -153,6 +154,9 @@ export function ContentPage(): JSX.Element {
       {view !== null && (
         <Card>
           <h2>{view.source.title}</h2>
+          {editionContent?.edition.id === view.source.edition_id && isBook(editionContent.edition.kind) && (
+            <ReadOriginal view={view} />
+          )}
           <p>{view.source.source.provider}/{view.source.source.id} · {view.source.language}</p>
           <p className="content-hint">
             Published: {currentRevision !== undefined ? `${currentRevision.chapter_count} chapter(s) (current revision)` : "unknown"} ·{" "}

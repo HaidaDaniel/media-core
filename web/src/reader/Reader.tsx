@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError, get } from "../api/client";
+import { Button } from "../ui";
+
+interface Contents {
+  edition_id: string;
+  source: { provider: string; id: string };
+  revision: string;
+  total: number;
+  page: number;
+  limit: number;
+  toc: { number: number; title?: string }[];
+}
+interface Chapter extends Contents {
+  chapter: number;
+  text: string;
+  source_sha256: string;
+  previous?: number;
+  next?: number;
+}
+
+function failureMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.isUnauthorized) return "Session expired.";
+    if (error.code === "not_found") return "Chapter or revision missing.";
+  }
+  return "Original unavailable. Check library storage and try again.";
+}
+
+function pin(data: Contents) {
+  return [data.edition_id, data.source.provider, data.source.id, data.revision].map(encodeURIComponent).join("/");
+}
+
+function ReaderFailure({ error, retry }: { error: unknown; retry: () => void }) {
+  const expired = error instanceof ApiError && error.isUnauthorized;
+  return <div role="alert">
+    <p>{failureMessage(error)}</p>
+    {expired ? <a href={window.location.pathname}>Sign in again</a> : <Button onClick={retry}>Retry</Button>}
+  </div>;
+}
+
+function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: string }) {
+  const [page, setPage] = useState(current.page);
+  const [result, setResult] = useState<Contents>(current);
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  const loading = result.page !== page;
+  const pages = Math.ceil(current.total / current.limit);
+
+  useEffect(() => {
+    if (!loading) return;
+    const controller = new AbortController();
+    get<Contents>(endpoint + "?page=" + page, controller.signal).then(response => {
+      if (controller.signal.aborted) return;
+      if (pin(response) !== pin(current) || response.page !== page || response.limit !== current.limit) {
+        throw new Error("Inconsistent contents");
+      }
+      setResult(response);
+    }).catch(err => { if (!controller.signal.aborted) setError(err); });
+    return () => controller.abort();
+  }, [page, loading, attempt, endpoint, current]);
+
+  return <details className="reader-toc">
+    <summary>Table of contents</summary>
+    <nav aria-label="Contents pages">
+      <Button disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous page</Button>
+      <span role="status">{loading && error === null ? "Loading…" : result.page + " / " + pages}</span>
+      <Button disabled={loading || page === pages} onClick={() => setPage(page + 1)}>Next page</Button>
+    </nav>
+    {error !== null && <ReaderFailure error={error} retry={() => { setError(null); setAttempt(n => n + 1); }} />}
+    {!loading && <ul>{result.toc.map(entry => (
+      <li key={entry.number}>
+        <Link aria-current={entry.number === current.chapter ? "page" : undefined}
+          to={"/read/" + pin(current) + "/" + entry.number}>
+          Chapter {entry.number}{entry.title ? " · " + entry.title : ""}
+        </Link>
+      </li>
+    ))}</ul>}
+  </details>;
+}
+
+function ChapterView({ current, endpoint }: { current: Chapter; endpoint: string }) {
+  const navigate = useNavigate();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const base = "/read/" + pin(current) + "/";
+  useEffect(() => {
+    heading.current?.focus();
+    heading.current?.scrollIntoView?.({ block: "start" });
+    const move = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat ||
+          event.defaultPrevented || window.getSelection()?.toString() ||
+          (event.target instanceof Element && event.target.closest("input,textarea,select,button,details,[contenteditable]"))) return;
+      const target = event.key === "ArrowLeft" ? current.previous : event.key === "ArrowRight" ? current.next : undefined;
+      if (target) {
+        event.preventDefault();
+        navigate(base + target);
+      }
+    };
+    window.addEventListener("keydown", move);
+    return () => window.removeEventListener("keydown", move);
+  }, [base, current, navigate]);
+
+  const title = current.toc.find(item => item.number === current.chapter)?.title;
+  return <>
+    <header>
+      <p className="reader-meta">Original · {current.source.provider} / {current.source.id}</p>
+      <h1 tabIndex={-1} ref={heading}>Chapter {current.chapter}</h1>
+      {title && <p>{title}</p>}
+    </header>
+    <TableOfContents current={current} endpoint={endpoint} />
+    <article aria-label="Original text">
+      {current.text.split(/\r\n?|\n/).map((line, i) => line && <p key={i}>{line}</p>)}
+    </article>
+    <nav aria-label="Chapter navigation">
+      {current.previous && <Link to={base + current.previous}>Previous chapter</Link>}
+      {current.next ? <Link to={base + current.next}>Next chapter</Link> : <span>End of this revision</span>}
+    </nav>
+  </>;
+}
+
+export function Reader() {
+  const { edition = "", provider = "", source = "", revision = "", chapter = "" } = useParams();
+  const identity = [edition, provider, source, revision].map(encodeURIComponent).join("/");
+  const valid = [edition, provider, source].every(value => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
+    && /^[0-9a-f]{64}$/.test(revision) && /^[1-9]\d*$/.test(chapter) && Number.isSafeInteger(Number(chapter));
+  const endpoint = "/library-browser/editions/" + edition + "/reader/" + provider + "/" + source + "/" + revision;
+  const [attempt, setAttempt] = useState(0);
+  const request = identity + "/" + chapter + "/" + attempt;
+  const [result, setResult] = useState<{ request: string; data?: Chapter; error?: unknown }>();
+  const confirmed = useRef<{ identity: string; chapter: number } | null>(null);
+
+  useEffect(() => {
+    if (!valid) return;
+    const controller = new AbortController();
+    get<Chapter>(endpoint + "?chapter=" + chapter, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      if (pin(data) !== identity || data.chapter !== Number(chapter) || !/^[0-9a-f]{64}$/.test(data.source_sha256)) {
+        throw new Error("Inconsistent chapter");
+      }
+      if (data.text && data.toc.length) confirmed.current = { identity, chapter: data.chapter };
+      setResult({ request, data });
+    }).catch(error => { if (!controller.signal.aborted) setResult({ request, error }); });
+    return () => controller.abort();
+  }, [valid, identity, request, endpoint, chapter]);
+
+  const last = confirmed.current;
+  const previous = last && last.identity === identity && last.chapter !== Number(chapter);
+  const current = result?.request === request ? result : undefined;
+  return <section className="reader">
+    {!valid ? <p role="alert">Invalid chapter link.</p>
+      : !current ? <p role="status">Loading original…</p>
+      : !current.data ? <ReaderFailure error={current.error} retry={() => setAttempt(n => n + 1)} />
+      : !current.data.text || !current.data.toc.length ? <p role="status">No chapters available.</p>
+      : <ChapterView key={request} current={current.data} endpoint={endpoint} />}
+    {previous && !current?.data &&
+      <Link to={"/read/" + identity + "/" + last.chapter}>Return to chapter {last.chapter}</Link>}
+  </section>;
+}

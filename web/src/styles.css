@@ -1068,3 +1068,64 @@ legend {
 .content-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .content-page ul { margin: 0.5rem 0; padding-left: 1.25rem; }
 .content-page li { font-size: 0.875rem; }
+
+/* Reader keeps the session shell and uses the existing dark palette. */
+.reader-link,
+.reader a,
+.reader summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.reader {
+  max-width: 44rem;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-4) 0 max(var(--space-6), env(safe-area-inset-bottom));
+}
+
+.reader-meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.reader h1 {
+  scroll-margin-top: 6rem;
+}
+
+.reader nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.reader-toc {
+  border-block: 1px solid var(--border);
+}
+
+.reader-toc summary {
+  display: list-item;
+  line-height: 44px;
+}
+
+.reader-toc ul {
+  list-style: none;
+  padding: 0;
+}
+
+.reader-toc [aria-current] {
+  color: var(--fg-strong);
+  font-weight: bold;
+}
+
+.reader article {
+  padding-block: var(--space-5);
+  font: 1.15rem/1.8 Georgia, serif;
+  white-space: pre-wrap;
+}
