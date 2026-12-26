@@ -37,6 +37,10 @@ func Restore(ctx context.Context, req RestoreRequest) (RestoreResult, error) {
 	if err != nil {
 		return RestoreResult{}, newRestoreError(err)
 	}
+	return restorePayload(res), nil
+}
+
+func restorePayload(res *backup.RestoreResult) RestoreResult {
 	return RestoreResult{
 		StateDir: res.StateDir,
 		Schema:   res.Schema,
@@ -45,7 +49,24 @@ func Restore(ctx context.Context, req RestoreRequest) (RestoreResult, error) {
 			Size:   res.DB.Size,
 			SHA256: res.DB.SHA256,
 		},
-	}, nil
+	}
+}
+
+// StagedPair identifies two inactive roots. This command does not start a
+// worker, change the configured roots or rewrite queued work in the snapshot.
+type StagedPair struct {
+	RestoreResult
+	LibraryRoot     string `json:"library_root"`
+	Status          string `json:"status"`
+	DispatchStarted bool   `json:"dispatch_started"`
+}
+
+func StagePair(ctx context.Context, archive, target string) (StagedPair, error) {
+	res, err := backup.StagePair(ctx, archive, target)
+	if err != nil {
+		return StagedPair{}, newRestoreError(err)
+	}
+	return StagedPair{RestoreResult: restorePayload(&res.RestoreResult), LibraryRoot: res.LibraryRoot, Status: "staged"}, nil
 }
 
 // newRestoreError maps restore failures to stable v1 error codes: an
@@ -54,7 +75,7 @@ func Restore(ctx context.Context, req RestoreRequest) (RestoreResult, error) {
 // path is an invalid argument and everything else is a storage failure.
 func newRestoreError(err error) *AppError {
 	switch {
-	case errors.Is(err, backup.ErrDestinationExists):
+	case errors.Is(err, backup.ErrDestinationExists), errors.Is(err, backup.ErrPairExists):
 		return NewAppError(ErrConflict, err.Error())
 	case errors.Is(err, store.ErrLocked):
 		return NewAppError(ErrLocked, err.Error())

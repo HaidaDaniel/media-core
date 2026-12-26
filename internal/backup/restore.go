@@ -269,6 +269,9 @@ func validateArchive(archive string) (validatedArchive, error) {
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return validatedArchive{}, fmt.Errorf("%w: manifest is not valid JSON", ErrArchiveInvalid)
 	}
+	if manifest.Library != nil {
+		return validatedArchive{}, fmt.Errorf("%w: library requires paired restore", ErrArchiveInvalid)
+	}
 	switch manifest.Format {
 	case archiveFormatV1:
 		if artworkDir != "" || manifest.Artwork != nil {

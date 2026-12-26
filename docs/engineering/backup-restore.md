@@ -195,9 +195,9 @@ request a **v3** archive explicitly. This is an offline operation.
    Keep secrets out of the library, including inbox and quarantine. The
    archive contains personal content and database records and needs private
    storage. It provides no encryption.
-5. Continue existing verified v2 backups. The current restore command rejects
-   v3. Paired restore to a fresh destination and cutover require 0115 and
-   subsequent qualification. Do not feed v3 into the existing rotation job.
+5. Continue existing verified v2 backups. Catalog restore rejects v3. Use
+   the separate staging procedure below. Cutover needs a qualified rollback
+   and explicit approval. Do not feed v3 into the existing rotation job.
 
 The maintenance lock is exclusive from planning the file copy through
 publication. The v2 DB and artwork fields remain. The same manifest now pins
@@ -251,3 +251,81 @@ valid, and an empty staged directory could disappear undetected. Rechecking
 the database file identity and the complete directory inventory now rejects
 both. Focused retry tests also covered a valid unaligned imported translation
 and a missing translation manifest.
+
+## Stage a paired v3 archive on an empty volume
+
+Use an offline, trusted copy of the complete archive, including empty
+directories. Hashes detect damage but do not authenticate its creator.
+Keep the original installation, credentials and backups intact. Check the
+mounted destination identity, free space for a complete copy, owner and
+private permissions first. The command cannot identify the intended disk.
+Use a private existing parent outside all state, content and backup trees,
+with no concurrent writers or mount changes. Use clean absolute paths
+without symlink components. The final name must be absent, even if empty.
+Linux and a filesystem supporting atomic no-replace rename and directory
+sync are required. Use a build matching the archived schema.
+
+```sh
+media-core restore "$ARCHIVE" --stage-pair "$RECOVERY_PARENT/trial-01"
+```
+
+1. Keep the archive immutable while staging. Never point services at the
+   trial directory. This mode ignores live state and library environment
+   settings. It rejects both `--state-dir` and `--force`.
+2. The CLI copies into a private sibling, checks the exact v3 inventory,
+   hashes, sizes, artwork, SQLite integrity and schema, then checks row
+   counts, foreign keys, Reconcile, provenance and translation bindings.
+   Valid unused blobs survive draft edits. An invalid content address
+   stops both paired capture and restore. Retain any affected archive for
+   investigation. Never discard the only copy of an edit.
+3. On success require `ok=true`, `status=staged`, `dispatch_started=false`,
+   the expected DB digest and both returned paths. One rename publishes
+   `trial-01/state/` (database and selected covers), `trial-01/library/`
+   and the original manifest as a receipt. This layout is for inspection.
+   It is no longer an archive. Check historical and current chapters,
+   notes and the latest edits before considering any service change.
+4. On validation failure, stop and check the archive against a trusted
+   independent copy. Retry only after correcting the cause. A hard stop
+   may leave private hidden `.restore-pair-*` debris. Never activate it.
+   If the final name exists after interruption or parent sync failure,
+   preserve and inspect it. A repeat returns `conflict`. Use a new name
+   for another trial. There is no automatic swap or cleanup of old roots.
+5. Staging starts no workers and changes no service configuration. Archived
+   policies, queue entries and API key records remain in the restored DB.
+   Before a separately authorized cutover, keep timers and dispatch stopped,
+   review pending jobs, restore protected settings separately and review
+   credential rotation. Switch both paths together only after a verified
+   rollback drill. Keep both previous paths available to revert together.
+   NAS inventory, restore rehearsal and rollout are separate tasks 0111,
+   0116 and 0117.
+
+### Local evidence for 0115
+
+Linux amd64, Go 1.27.1, schema 20, temporary directories and synthetic
+data. Before implementation `TestRestoreStagePair` exited 2 on the unknown
+flag. The following focused check passed after implementation.
+
+```sh
+go test -count=1 -run 'Test(StagePair|RestoreStagePair|BackupPairedLibrary)' ./internal/backup ./internal/cli ./tests/acceptance
+```
+
+With both original paths renamed away, the acceptance test read two
+original revisions, the edited translation with its original binding,
+current and superseded notes and progress history. Missing and same-size
+damaged historical and edited blobs prevented publication. Even a wrong
+current pointer with a matching new manifest hash failed reconciliation.
+An inconsistent schema, bad DB digest, extra staging file, linked file
+and missing empty directory also failed. Cancellation and truncation left
+no final name. A competing empty directory survived publication refusal.
+A retry into the absent name yielded exactly one pair. Selected artwork
+survived, and capture refused a malformed orphan.
+
+Manual CLI check with a fresh `go build -o "$BIN" ./cmd/media-core`,
+`init`, `library reconcile --dry-run`, a six-byte inbox fixture, v2 and
+v3 backups. Moved the original roots offline. Changing the archived fixture
+from `manual` to `broken` produced `invalid_argument` and no destination.
+Restoring the fixture and repeating the command yielded both roots, the
+matching database SHA-256 and original inbox bytes with dispatch false.
+The next attempt returned `conflict`. Separate v2 restore produced the
+exact catalog bytes. Neither original path was recreated. No physical
+disk failure, power cut, NAS, external source or inference was tested.

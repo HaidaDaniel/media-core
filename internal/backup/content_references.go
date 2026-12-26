@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/HaidaDaniel/media-core/internal/library"
 )
@@ -55,6 +56,11 @@ func checkReferences(ctx context.Context, snap, root string, m *ContentManifest)
 	}
 	files := make(map[string]string, len(m.Files))
 	for _, f := range m.Files {
+		// Reconcile permits unreferenced blobs left by edits. They still
+		// have to match their content address in both capture and restore.
+		if strings.HasPrefix(f.Name, "blobs/") && (len(f.SHA256) != 64 || f.Name != filepath.Join("blobs", f.SHA256[:2], f.SHA256)) {
+			return fmt.Errorf("backup: invalid content address %q", f.Name)
+		}
 		files[f.Name] = f.SHA256
 	}
 	dir, err := os.OpenRoot(root)

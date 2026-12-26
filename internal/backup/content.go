@@ -108,8 +108,12 @@ func planContent(ctx context.Context, db *sql.DB, srcPath, root, staging string)
 }
 
 func scanContent(ctx context.Context, root *os.Root) ([]contentEntry, error) {
+	return scanTrees(ctx, root, contentDirs)
+}
+
+func scanTrees(ctx context.Context, root *os.Root, dirs []string) ([]contentEntry, error) {
 	var entries []contentEntry
-	for _, dir := range contentDirs {
+	for _, dir := range dirs {
 		info, err := root.Lstat(dir)
 		if err != nil {
 			return nil, err
@@ -134,7 +138,9 @@ func scanContent(ctx context.Context, root *os.Root) ([]contentEntry, error) {
 			if stat, ok := info.Sys().(*syscall.Stat_t); ok && !info.IsDir() && stat.Nlink != 1 {
 				return fmt.Errorf("%w: linked library file %q", ErrInvalid, name)
 			}
-			entries = append(entries, contentEntry{name, info})
+			if name != "." {
+				entries = append(entries, contentEntry{name, info})
+			}
 			return nil
 		})
 		if err != nil {
@@ -194,20 +200,9 @@ func (s *contentSnapshot) capture(ctx context.Context, snapPath, staging string)
 			}
 			continue
 		}
-		out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		file, err := e.copyFile(ctx, s.root, target)
 		if err != nil {
 			return nil, err
-		}
-		file, err := e.transfer(ctx, s.root, out)
-		if err == nil {
-			err = out.Sync()
-		}
-		closeErr := out.Close()
-		if err != nil {
-			return nil, err
-		}
-		if closeErr != nil {
-			return nil, closeErr
 		}
 		manifest.Files = append(manifest.Files, file)
 	}
@@ -215,6 +210,18 @@ func (s *contentSnapshot) capture(ctx context.Context, snapPath, staging string)
 		return nil, err
 	}
 	return manifest, nil
+}
+
+func (e contentEntry) copyFile(ctx context.Context, root *os.Root, target string) (ContentFile, error) {
+	out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return ContentFile{}, err
+	}
+	file, err := e.transfer(ctx, root, out)
+	if err == nil {
+		err = out.Sync()
+	}
+	return file, errors.Join(err, out.Close())
 }
 
 type cancelReader struct {
