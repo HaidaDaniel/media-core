@@ -30,12 +30,56 @@ DEV scratch root; no NAS path is claimed.
 
 - Work and Edition are the existing catalog entities. `Source` is `provider` + `source_id`
   (canonical lowercase), bound explicitly to one Edition. No title-based binding.
-- Chapter identity is `(source_id, number)`, where `number` is a positive integer from the
+- The v1 chapter alias is `(source_id, number)`, where `number` is a positive integer from the
   producer external id (e.g. `N2166FE/211` → 211). The canonical filename is `NNNN.txt`
   (zero-padded, width grows past 9999). The subtitle is metadata only and never changes identity
   or filename.
 - Revision identity is `inventory_sha256` over canonical JSON of
   `[{number, filename, source_sha256}]`, using `json` with sorted keys and compact separators.
+
+### Stable chapter keys and reading order (0120, ADR-0028)
+
+Schema 22 assigns one opaque key per source and immutable numeric alias,
+including every previously stored chapter. Identity is the internal source ID
+and the key together. The external chapter reference starts unknown. A
+confirmed binding is unique within a source and cannot be retargeted. Updating
+a title or changing bytes at a known alias retains the key. A different
+external identity at that alias or the same external identity at another
+alias requires operator review. Stop the import of that mapping and retain
+the last confirmed snapshot. Legacy publication has no external chapter
+field and cannot independently detect source renumbering.
+
+`Store.ChapterOrder(ctx, sourceID, revision, generation)` uses the internal
+content source ID. Zero requests the latest generation. Use the returned
+positive generation to pin subsequent reads. First publication and migration
+project only actual members in numeric order. Insertion shares the content
+transaction, so a failed publication cannot leave new aliases. A new revision
+inherits previously observed labels for matching aliases, with numeric
+ordering until a complete order is confirmed for that revision.
+
+`Store.ConfirmChapterOrder` accepts the reviewed, complete sequence of
+key/number pairs from the current source revision with its expected order
+generation. It appends an immutable generation, preserving any earlier order
+even if the inventory digest is unchanged. Replaying the same confirmation
+is safe. A stale competing edit, unknown key, duplicate member, changed
+binding or missing member aborts the entire operation. A fractional label
+such as `1.5`, a volume, extra, prologue or epilogue can describe an existing
+alias. Labels cannot mint a new member. `ChapterPlacement.NarouNumber`
+returns an alias only for an exact numbered Narou chapter reference.
+This projection issues no downloads and grants no provider permission.
+The v1 inventory, machine reads and numeric reader links retain their existing
+shape and ordering. The new order service has no browser editor.
+
+On Linux amd64 with Go 1.27.1 the pre-change upgrade test failed because
+the runner ignored a conflicting order table. With 0022,
+`go test -count=1 -v -run TestChapterKey ./internal/library ./tests/contracts ./internal/app ./tests/migrations`
+passed all five tests. Observed rollback to a populated schema 21, two
+successful upgrades/reopens, stable keys through disappearance and return,
+unchanged inventory and integer reads, independent order generations for
+1.5 and extra, replay without duplication, atomic rejection of both identity
+conflicts, rejection of unsupported fetches and export of keys and both
+generations. Disposable state only. Restore the paired pre-upgrade snapshot
+with the previous binary for rollback.
 
 ## Storage layout and de-duplication
 

@@ -447,3 +447,55 @@ func TestWatchLinkUpgrade(t *testing.T) {
 		assertSeedSurvives(t, dir, 20)
 	}
 }
+
+func TestChapterKeysUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := buildFixture(t, dir, 21)
+	seedFixture(t, db, 21)
+	_, err := db.Exec(`
+ INSERT INTO editions(id,work_id,kind,created_at,updated_at) VALUES ('e','work-fixture','book','now','now');
+ INSERT INTO content_sources(id,provider,external_id,edition_id,language,title,current_revision,created_at,updated_at)
+ VALUES ('s','local','story','e','ja','Story','r2','now','now');
+ INSERT INTO content_revisions VALUES ('s','r1','r1',2,'original','{}','now'),('s','r2','r2',1,'updated','{}','now');
+ INSERT INTO content_chapters VALUES ('s','r1',1,'0001.txt','h1',NULL),('s','r1',3,'0003.txt','h3',NULL),('s','r2',3,'0003.txt','h4',NULL);
+ CREATE TABLE chapter_order(blocker INTEGER);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RunMigrations(db); err == nil {
+		t.Fatal("accepted conflicting order table")
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name='chapter_keys'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("partial upgrade %d: %v", n, err)
+	}
+	if _, err := db.Exec("DROP TABLE chapter_order"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ledgerRowCount(t, dir) != 21 {
+		t.Fatal("recorded failed migration")
+	}
+	var first string
+	for pass := 0; pass < 2; pass++ {
+		current := migrateToCurrent(t, dir)
+		assertLedgerComplete(t, dir, current)
+		assertSeedSurvives(t, dir, 21)
+		check := openRaw(t, dir)
+		var key string
+		if err := check.QueryRow(`SELECT count(*),max(k.chapter_key) FROM chapter_order o JOIN chapter_keys k USING(source_id,number)
+   JOIN content_revisions r USING(source_id,revision_id) WHERE o.number=3 AND r.inventory_sha256=o.revision_id AND
+   r.inventory_json IN ('original','updated')`).Scan(&n, &key); err != nil || n != 2 || key == "" || pass > 0 && first != key {
+			t.Fatalf("bad mapping on open %d: %q %d %v", pass, key, n, err)
+		}
+		if err := check.QueryRow(`SELECT count(*) FROM chapter_keys WHERE source_id='s'`).Scan(&n); err != nil || n != 2 {
+			t.Fatalf("expected two sparse aliases, got %d: %v", n, err)
+		}
+		first = key
+		if err := check.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

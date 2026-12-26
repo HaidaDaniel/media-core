@@ -444,3 +444,35 @@ func TestWatchLinkExport(t *testing.T) {
 		t.Fatalf("exported links=%v inbox=%v", links, inbox)
 	}
 }
+
+func TestChapterKeysExport(t *testing.T) {
+	svc := newTestService(t)
+	_, edition := seedExportHistory(t, svc)
+	s, err := library.New(svc.db.DB(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	src, err := s.BindSource(ctx, "local", "story", edition, "ja", "Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.PublishRevision(ctx, library.PublishRequest{Provider: "local", SourceID: "story", Title: "Example", Language: "ja", Chapters: []library.InputChapter{{Number: 3, Text: []byte("III")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := s.ChapterOrder(ctx, src.SourceID, r.RevisionID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order.Entries[0].Kind = "extra"
+	order.Entries[0].Label = "Extra A"
+	if _, err := s.ConfirmChapterOrder(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	_, export := exportDocument(t, svc)
+	keys, orders := tableRowsFrom(t, export, "chapter_keys"), tableRowsFrom(t, export, "chapter_order")
+	if len(keys) != 1 || keys[0]["chapter_key"] != order.Entries[0].Key || len(orders) != 2 || orders[0]["kind"] != "chapter" || orders[1]["label"] != "Extra A" {
+		t.Fatal(keys, orders)
+	}
+}
