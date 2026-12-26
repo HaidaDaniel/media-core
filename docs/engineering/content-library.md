@@ -271,3 +271,12 @@ event state and existing audit surfaces already record the publication, and
 adding a table would require editing `internal/app/export.go`, which is
 outside task 0095's file ownership. A future task may add a dedicated import
 audit table with its export registration.
+
+0120 review regression, Go 1.27.1. After classifying an alias as extra
+in B and rolling back to an older unconfirmed A, publication C must inherit
+A's kind, label and external reference together. The separate global alias
+reservation still prevents rebinding. A focused overlay reproduced an
+incorrect fetch grant when the external reference came from B. After the
+fix both the independent overlay and `go test -count=1 -v -run TestChapterKeys ./internal/library`
+passed, including rejection of rebinding after rollback and rollback of
+all chapter and alias inserts on a post-CAS failure.

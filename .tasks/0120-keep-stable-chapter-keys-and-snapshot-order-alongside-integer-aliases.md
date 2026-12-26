@@ -1,6 +1,6 @@
 # Task 0120 - Keep stable chapter keys and snapshot order alongside integer aliases
 
-State: doing
+State: review
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: migration

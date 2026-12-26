@@ -44,7 +44,7 @@ BEGIN
 
     INSERT INTO chapter_order(source_id,revision_id,generation,position,number,kind,label,external_id)
     SELECT NEW.source_id, NEW.revision_id, 1, NEW.number, NEW.number,
-           COALESCE(o.kind,'chapter'), COALESCE(o.label,CAST(NEW.number AS TEXT)), k.external_id
+           COALESCE(o.kind,'chapter'), COALESCE(o.label,CAST(NEW.number AS TEXT)), o.external_id
     FROM chapter_keys k JOIN content_sources s ON s.id=k.source_id
     LEFT JOIN chapter_order o ON o.rowid=(
         SELECT prev.rowid FROM chapter_order prev

@@ -2,6 +2,7 @@ package library
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -143,6 +144,80 @@ func TestChapterKeysRejectUnknownPlacement(t *testing.T) {
 		change(test.Entries)
 		if _, err := s.ConfirmChapterOrder(ctx, test); err == nil {
 			t.Fatalf("accepted %+v", test)
+		}
+	}
+}
+
+func TestChapterKeysRollback(t *testing.T) {
+	s, _, _ := newTestStore(t)
+	ctx := t.Context()
+	src, err := s.BindSource(ctx, "narou", "n1234a", "e1", "ja", "Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := func(text string) string {
+		t.Helper()
+		r, err := s.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n1234a", Title: "Example", Language: "ja", Chapters: []InputChapter{chapter(3, text)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.RevisionID
+	}
+	get := func(r string) ChapterOrder {
+		o, err := s.ChapterOrder(ctx, src.SourceID, r, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	a := pub("a")
+	b := pub("b")
+	reviewed := get(b)
+	reviewed.Entries[0].Kind = "extra"
+	reviewed.Entries[0].Label = "Extra A"
+	reviewed.Entries[0].ExternalID = "N1234A/3"
+	if _, err = s.ConfirmChapterOrder(ctx, reviewed); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := get(b).Entries[0].NarouNumber("n1234a"); ok {
+		t.Fatal("granted on b")
+	}
+	if _, err = s.RollbackRevision(ctx, "narou", "n1234a", a); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := get(a).Entries[0].NarouNumber("n1234a"); ok {
+		t.Fatal("granted on a")
+	}
+	c := pub("c")
+	if got := get(c).Entries[0]; got != get(a).Entries[0] {
+		t.Fatalf("mixed placement after rollback: %+v", got)
+	}
+	mismatched := get(c)
+	mismatched.Entries[0].ExternalID = "another"
+	if _, err := s.ConfirmChapterOrder(ctx, mismatched); !errors.Is(err, ErrSourceConflict) {
+		t.Fatal("forgot external binding after rollback", err)
+	}
+	if n, ok := get(c).Entries[0].NarouNumber("n1234a"); ok {
+		t.Fatalf("eligible for fetch as chapter %d without any confirmed numeric chapter", n)
+	}
+}
+
+func TestChapterKeysPostCASRollback(t *testing.T) {
+	s, db, _ := newTestStore(t)
+	ctx := t.Context()
+	_, err := s.BindSource(ctx, "narou", "n1234a", "e1", "ja", "Example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reject := errors.New("CAS guard failure")
+	_, err = s.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n1234a", Title: "Example", Language: "ja", Chapters: []InputChapter{chapter(2, "A")}, PostCASGuard: func(*sql.Tx) error { return reject }})
+	if !errors.Is(err, reject) {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"chapter_keys", "chapter_order", "content_chapters"} {
+		var n int
+		if err := db.DB().QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != 0 {
+			t.Fatal(table, n, err)
 		}
 	}
 }
