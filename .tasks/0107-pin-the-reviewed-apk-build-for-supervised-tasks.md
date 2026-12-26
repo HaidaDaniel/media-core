@@ -1,7 +1,7 @@
 # Task 0107 - Pin the reviewed APK build for Supervised tasks
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-w2-apk
 Mode: mvp
 Lane: implementation
 Scope: tooling,docs
