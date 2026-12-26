@@ -1,7 +1,7 @@
 # Task 0108 - Separate supervised edits from APK lifecycle files
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-w2-apk
 Mode: mvp
 Lane: implementation
 Scope: tooling,docs
@@ -76,9 +76,9 @@ Keep Media Core planning checks compatible with the exact worker file list requi
 
 ## Verification
 
-- `{"id":"contracts","type":"automated","environment":"local","required":true,"profile":"deterministic","command":"python3 scripts/test_check_planning.py"}`
-- `{"id":"inventory","type":"automated","environment":"local","required":true,"profile":"deterministic","command":"python3 scripts/check-planning.py"}`
-- `{"id":"whitespace","type":"automated","environment":"local","required":true,"profile":"deterministic","command":"git diff --check HEAD~1 HEAD"}`
+- `{"id":"contracts","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"python3 scripts/test_check_planning.py"}`
+- `{"id":"inventory","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"python3 scripts/check-planning.py"}`
+- `{"id":"whitespace","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"git diff --check HEAD~1 HEAD"}`
 
 ## Documentation updates
 
