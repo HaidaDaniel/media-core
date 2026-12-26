@@ -1,6 +1,6 @@
 # Task 0108 - Separate supervised edits from APK lifecycle files
 
-State: doing
+State: done
 Owner: codex-w2-apk
 Mode: mvp
 Lane: implementation
