@@ -63,3 +63,14 @@ Vite builds static files; Go embeds a staged build under `internal/webassets/dis
 Same host: Hermes launches `media-core mcp`. Different host: Hermes launches SSH without a PTY to run the NAS binary and carry stdio, with a dedicated OS account/key and host-key verification; SQLite remains local to NAS. Exact deployment and client smoke tests belong to [Hermes](hermes.md). Streamable HTTP MCP is an implemented opt-in adapter for clients that cannot launch SSH/stdio (`media-core mcp --http`): it reuses the same in-process services, mounts only `/mcp`, authenticates every request with the state directory's owner secret and configures the SDK's cross-origin guard. Non-loopback use still requires the explicit allow-remote + authenticated TLS + public-origin trio; it never opens a second database over the network.
 
 Release Watcher integration is file/stdin JSON import, never a shared DB or shell tool invoked by MCP. Translation/content providers stay external and optional. No general plugin runtime is designed.
+
+## Approved book boundaries (0112)
+
+[ADR-0028](decisions.md#adr-0028--reader-chapter-identity-and-local-request-ledger)
+allows an owner-session reader over library services and a revisioned,
+edition-specific continuation point. Keep content bytes in the existing
+library root. Persist source-scoped chapter identities and snapshot order
+alongside the immutable numeric inventory. The local SQLite request ledger
+may record bounded translation intent and fixture outcomes. Dispatch stays
+off. No runtime dependency on a worker or changes to Translator Agent are
+part of this approval. Implementation and deployment are separate.

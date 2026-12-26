@@ -211,3 +211,95 @@ build. Keep application dependencies and deployment unchanged.
 To roll back, restore `github:HaidaDaniel/AgenticProjectKit#v0.6.6` and its lockfile together.
 Run a frozen install before using the restored CLI. Keep local task
 evidence and recheck eligibility before delegating work.
+
+## ADR-0028 — Reader, chapter identity and local request ledger
+
+Accepted in three independent parts on 2026-12-26, task 0112. These
+decisions amend ADR-0023 and ADR-0025 only within the boundaries below.
+Closing the card alone grants no capability. If one decision is withdrawn,
+hold the affected tasks, preserve stored data and keep the other two
+decisions independent. This record changes no running installation.
+
+### Reader decision
+
+[Owner response R](#owner-response-r) permits a session-authenticated
+text reader and persistence of reading position across devices. Expose
+bounded chapter and TOC reads from verified original revisions and selected
+published translations. Retain the edition, content revision, chapter key
+and position. A stale save must not silently replace a newer device's
+position. Keep existing manual progress and notes. Never advance progress
+on import, discovery or prefetch. Hold unresolved or corrupt content.
+This supersedes the built-in reader exclusion for books only.
+
+The current [browser adapters](../internal/httpapi/browser_library.go)
+register summaries and mutations. The [library service](../internal/app/library_api.go)
+has ReadLibrarySourceChapter and ReadLibraryTranslationChapter. Reuse
+those boundaries with edition and publication checks. Preserve session
+reads and exact Origin plus CSRF for mutations. Never send machine keys
+or filesystem paths to browsers. A draft stays outside normal reading.
+Implementations begin with 0160 and 0161. Durable continuation also
+depends on chapter identity.
+
+### Chapter identity decision
+
+[Owner response K](#owner-response-k) permits a stable source-scoped
+chapter key and explicit revision order alongside existing positive
+integer aliases. The [chapter model](../internal/library/types.go)
+and [immutable rows](../internal/store/migrations/0015_library.sql)
+preserve existing source, number, filename and digest. Add mappings
+without rewriting any historical inventory, hash, publication or v1
+response. Alias collisions, renumbering without identity evidence and
+unsupported labels require review. Never synthesize a key by filling a
+numeric gap. Use a separate migration in 0120. Old readers continue to
+use supported numbered chapters and cannot write ambiguous mappings.
+
+### Request ledger decision
+
+[Owner response L](#owner-response-l) permits a bounded local request
+ledger and test handlers only. Record intent, exact revision and chapter
+membership, input digests, profile reference, status and receipts with
+bounded attempts. Explicitly separate replay from a new attempt, reject
+changed inputs and stale generations, retain manual edits and require
+separate publication. Use disposable local fixtures to exercise any
+handler or lease. No production dispatch, live worker enrollment,
+automatic inference, remote translation queue, harness modifications,
+provider connections or Translator Agent changes are authorized.
+
+The [existing translation lifecycle](../internal/library/translations.go)
+records versions and finalization. A draft is not evidence of a request,
+execution or approval. Task 0140 may persist the disabled ledger after
+0136. Further worker routes or automation require a separate disposition
+for any behavior beyond a local test handler. Existing bearer scopes and
+the manual import path stay unchanged. A missing or expired profile must
+never fall back to a live endpoint.
+
+### Operator evidence
+
+Direct responses in the Media Core campaign conversation on 2026-12-26
+to the three questions for 0112, recorded verbatim. Each answer applies
+only to the corresponding question.
+
+#### Owner response R
+
+Вопрос — «Разрешаешь встроенную читалку Media Core с сохранением позиции?»
+
+> Да, разрешаю читалку и позицию
+
+#### Owner response K
+
+Вопрос — «Разрешаешь добавить стабильные ключи глав и порядок чтения, сохранив действующие числовые идентификаторы и совместимость API?»
+
+> Да, расширить с сохранением совместимости
+
+#### Owner response L
+
+Вопрос — «Разрешаешь локальный журнал запросов на перевод в Media Core с ограниченными попытками и выключенным запуском переводов? Реальные переводы и изменения Translator Agent сюда не входят.»
+
+> Да, только журнал и тестовые обработчики
+
+### Verification of scope
+
+Reviewed the three code boundaries above against the responses. A request
+to run a real translation, expose a draft as a published book or renumber
+a stored inventory remains outside the accepted changes. The decision
+itself requires neither a migration nor a service restart.

@@ -13,11 +13,20 @@
 - Idempotent Release Watcher file/stdin imports, explicit edition binding, pending imports and release history. Imported publication information never advances personal progress.
 - Hermes same-host stdio and documented SSH stdio bridge for different hosts.
 
+## Approved book features, pending implementation
+
+[ADR-0028](decisions.md#adr-0028--reader-chapter-identity-and-local-request-ledger)
+permits reading verified originals and selected published translations in
+the browser, continuing from a saved position and adding stable chapter
+keys with per-revision order. Existing chapter numbers and v1 API contracts
+remain compatible. The owner also permits a local translation request
+ledger and isolated test handlers. Dispatch remains disabled.
+
 ## Deferred
 
-Provider-specific title normalization, vector search, full graph visualization, content acquisition execution inside media-core (acquisition remains the separate downloader's job), built-in reader/rendering/delivery, translation execution, OCR/inpainting, hosted sync, social features and recommendation engines. Native remote Streamable HTTP MCP is implemented as an opt-in, authenticated transport for clients that cannot launch SSH/stdio; SSH remains the recommended NAS connection.
+Provider-specific title normalization, vector search, full graph visualization, content acquisition execution inside media-core (acquisition remains the separate downloader's job), rendering and delivery beyond the approved book reader, translation execution, OCR/inpainting, hosted sync, social features and recommendation engines. Native remote Streamable HTTP MCP is implemented as an opt-in, authenticated transport for clients that cannot launch SSH/stdio; SSH remains the recommended NAS connection.
 
-Per ADR-0023 the operator approved adding canonical content inventory and a Library API to media-core: original/translation content, a configurable library root, immutable source revisions, multi-version translations and download orchestration. See [content library](engineering/content-library.md). Content acquisition execution, LLM inference, translation pipelines, the built-in reader and a remote translation job queue stay outside media-core. `ContentProvider` and `DeliveryTarget` remain documented extension concepts; a source or translation-project reference can still be an ExternalReference.
+Per ADR-0023 the operator approved adding canonical content inventory and a Library API to media-core: original/translation content, a configurable library root, immutable source revisions, multi-version translations and download orchestration. See [content library](engineering/content-library.md). Content acquisition execution, LLM inference, translation pipelines and a remote translation job queue stay outside media-core. `ContentProvider` and `DeliveryTarget` remain documented extension concepts; a source or translation-project reference can still be an ExternalReference.
 
 Explicit cover discovery is limited to the four verified providers in [artwork providers](engineering/artwork-providers.md), only on user action, with provenance, a hard bounded cache and selected bytes in v2 backups; metadata enrichment beyond covers remains deferred. No microservices, event sourcing, CQRS, graph database, Redis, PostgreSQL, broker, Kubernetes or mandatory Docker. No shared SQLite file with Release Watcher or Translator Agent. No deletion of history as an incidental effect of pausing, dropping or removing an external watch. Destructive purge and automatic merge are outside the MVP.
 

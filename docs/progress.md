@@ -441,3 +441,5 @@ Linux amd64, Go 1.27.1, disposable SQLite. Before the migration TestWatchLinkUpg
 0122 · Review reproduced a replay mismatch for numeric extension 1 versus 1.0. Using importer.CanonicalJSON now preserves the original payload and agrees with metadata replay, including exact integers above the float64 range. Focused interrupted detach, conflict, numeric replay and retry probes passed.
 
 0122 · Done. Candidate `99739c64b4083c71cd3b40e1f27f0464acce6ecf` passed APK verification, independent review and gate. Fresh independent review confirmed exact numeric replay, interrupted rollback and detach across restart. Evidence evidence-1798319523030-rb28x3, evidence-1798319528651-g0tf7n, evidence-1798319566470-vudj2h.
+
+0112 · Recorded direct owner answers in [ADR-0028](decisions.md#adr-0028--reader-chapter-identity-and-local-request-ledger). Reader and saved position approved, stable identity approved with numeric and API compatibility, local ledger and test handlers only. Real translation and changes to Translator Agent remain excluded. Compared the decisions with session routing, the immutable chapter schema and translation finalization. No runtime change.
