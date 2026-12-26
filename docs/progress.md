@@ -389,3 +389,5 @@ W0 C02. Traced the backend and UI. The operator reports a running NAS installati
 W0 C03–04. Independent source and translation audits. Initial partial catalog and strict chapter import counterexamples reproduced with fixtures.
 
 W0 C05. Reconciled historical proposal numbers, process contracts and evidence boundaries.
+
+W0 C06. Recorded offline evidence and moved three unsupported sibling exclusions in completed 0101 to prose without changing their meaning or lifecycle.

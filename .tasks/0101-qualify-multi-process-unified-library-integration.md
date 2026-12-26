@@ -38,9 +38,6 @@ Build an executable multi-process integration qualification for the Unified Medi
 - .tasks/*.md other than 0101's own task file
 - docs/implementation-plan.md
 - internal/library/** other than read-only inspection
-- ../release-watcher/**
-- ../narou-text-downloader/**
-- ../translator-agent/**
 - scripts/check-planning.py
 
 ## Steps
@@ -90,6 +87,8 @@ Build an executable multi-process integration qualification for the Unified Medi
 - docs/progress.md: record evidence when the task changes lifecycle.
 
 ## Notes
+
+- All changes to sibling repositories release-watcher, narou-text-downloader and translator-agent remain forbidden. APK path patterns are repository-relative. W0 moved these three external exclusions here to preserve the boundary without invalid parent traversal globs.
 
 - Milestone: M6. Builds on the 0094 local harness (docs/engineering/integration-harness.md) and requires the 0098 runtime fixes and 0099 import extensions to qualify the full library surface.
 - Pre-verification baseline: release-watcher is a Go module with cmd/ entrypoints; narou-text-downloader is a Node package with a built dist/; translator-agent has active work in its own checkout and must stay untouched. Build artifacts for release-watcher and MediaCore are produced locally by scripts/build-release.sh (CGO-disabled Linux binaries) and go build; nothing is published.
