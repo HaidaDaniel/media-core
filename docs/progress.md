@@ -378,3 +378,8 @@ committed the sealed files as `bbe723b` and ran the five APK checks.
 An independent Codex review passed on that commit
 (`evidence-1798298454968-aoygm6`). APK recorded completion in `c0b5c14`.
 The integration owner handled these steps separately from W2 observation.
+
+## Unified Media Library · W0 planning
+
+Isolated branch, 26 December 2026. See [baselines](unified-media-library/00-baselines.md).
+Planning and registration only. Existing task states and supervised operations remain separate.
