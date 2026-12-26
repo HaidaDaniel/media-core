@@ -112,13 +112,18 @@ test("read a sparse original from Work and Content without changing progress", a
   await page.keyboard.press("ArrowRight");
   await expect(heading(3)).toBeFocused();
   await page.getByText("Table of contents", { exact: true }).click();
-  await page.getByRole("button", { name: "Next page" }).click();
+  await page.getByRole("button", { name: "Next page" }).focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByRole("link", { name: "Chapter 52" })).toBeVisible();
+  await expect(page.getByRole("status")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(heading(3)).toBeVisible();
   expect(page.url()).toBe(third);
   renameSync(library, library + ".offline");
   try {
     await page.getByRole("link", { name: "Next chapter" }).click();
     await expect(page.getByRole("alert")).toContainText("unavailable");
+    await expect(page.getByRole("alert")).toBeFocused();
     await expect(page.getByRole("link", { name: "Return to chapter 3" })).toHaveAttribute("href", new URL(third).pathname);
     await expect(page.locator("article")).toHaveCount(0);
   } finally { renameSync(library + ".offline", library); }

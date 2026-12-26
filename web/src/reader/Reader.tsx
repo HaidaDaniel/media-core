@@ -34,7 +34,9 @@ function pin(data: Contents) {
 
 function ReaderFailure({ error, retry }: { error: unknown; retry: () => void }) {
   const expired = error instanceof ApiError && error.isUnauthorized;
-  return <div role="alert">
+  const alert = useRef<HTMLDivElement>(null);
+  useEffect(() => { alert.current?.focus(); }, []);
+  return <div role="alert" tabIndex={-1} ref={alert}>
     <p>{failureMessage(error)}</p>
     {expired ? <a href={window.location.pathname}>Sign in again</a> : <Button onClick={retry}>Retry</Button>}
   </div>;
@@ -47,6 +49,14 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
   const [attempt, setAttempt] = useState(0);
   const loading = result.page !== page;
   const pages = Math.ceil(current.total / current.limit);
+  const status = useRef<HTMLSpanElement>(null);
+
+  function turnPage(target: number) {
+    // Keep focus inside the open contents before disabling its buttons.
+    // Arrow keys must not navigate chapters during a page transition.
+    status.current?.focus();
+    setPage(target);
+  }
 
   useEffect(() => {
     if (!loading) return;
@@ -64,11 +74,11 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
   return <details className="reader-toc">
     <summary>Table of contents</summary>
     <nav aria-label="Contents pages">
-      <Button disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous page</Button>
-      <span role="status">{loading && error === null ? "Loading…" : result.page + " / " + pages}</span>
-      <Button disabled={loading || page === pages} onClick={() => setPage(page + 1)}>Next page</Button>
+      <Button disabled={loading || page === 1} onClick={() => turnPage(page - 1)}>Previous page</Button>
+      <span role="status" tabIndex={-1} ref={status}>{loading && error === null ? "Loading…" : result.page + " / " + pages}</span>
+      <Button disabled={loading || page === pages} onClick={() => turnPage(page + 1)}>Next page</Button>
     </nav>
-    {error !== null && <ReaderFailure error={error} retry={() => { setError(null); setAttempt(n => n + 1); }} />}
+    {error !== null && <ReaderFailure error={error} retry={() => { status.current?.focus(); setError(null); setAttempt(n => n + 1); }} />}
     {!loading && <ul>{result.toc.map(entry => (
       <li key={entry.number}>
         <Link aria-current={entry.number === current.chapter ? "page" : undefined}

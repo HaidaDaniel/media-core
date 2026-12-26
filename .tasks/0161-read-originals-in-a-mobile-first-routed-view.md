@@ -1,6 +1,6 @@
 # Task 0161 - Read originals in a mobile first routed view
 
-State: doing
+State: review
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
