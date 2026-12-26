@@ -1,7 +1,7 @@
 # Task 0109 - Document supervised APK handoff for media-core
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-supervised
 Mode: mvp
 Lane: implementation
 Scope: docs

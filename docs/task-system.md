@@ -26,3 +26,51 @@ card path with the actual path. APK preserves this section on state changes.
 Run `python3 scripts/check-planning.py` after adding the inventory and
 requirement entries. Orchestrator separately checks the live checkout,
 the allowed files and the project space before delegation.
+
+## Supervised handoff for media-core
+
+This checklist builds on the file ownership rules above and covers local
+planning and handoff only. NAS deployment and the media libraries stay
+outside the task.
+
+Before choosing a card, confirm the toolchain and the checkout:
+
+- The approved APK build is 0.6.6 at `773b69a` (ADR-0027). A `0.6.6`
+  version banner alone does not identify that build.
+- Work starts from a clean checkout whose live branch is `main` and
+  matches `origin/main`. Stop on a dirty checkout or any other branch.
+
+Choose the card:
+
+- The coordinator selects exactly one todo card with `Owner: none` and
+  the exact `INTERACTIVE` tag.
+- Require low or medium risk, every `Depends on` entry completed, and
+  `Files allowed to edit` listing exact editable files with no globs and
+  no task metadata.
+- The planning check `python3 scripts/check-planning.py` above remains
+  part of this workflow.
+
+Run the plan preflight:
+
+```text
+agents plan media-core PREVIOUS_OPERATION --task NNNN
+```
+
+- Replace `NNNN` with the selected card's four-digit task number.
+- Replace `PREVIOUS_OPERATION` with the id of the last CLOSED operation
+  reported by `agents --json`. Omit `PREVIOUS_OPERATION` only for an
+  unused slot; never invent an id.
+- A `READY` result is a read-only preflight. READY cannot prove the
+  worker launched and does not authorize publication.
+
+Launch and confirm:
+
+- READY is not a launch. Starting work requires a separate, explicit
+  order from the coordinator chat.
+- After the order, confirm the worker appears in its own tab in the named
+  Herdr space `media-core`. The space name is exact; a different or
+  unanchored space is a stop.
+- Stop on a refusal or a missing visible worker and report the stop.
+  Never start a hidden fallback.
+- Keep three states distinct: a successful READY plan, a visibly running
+  worker, and a verified result. Report each separately.
