@@ -443,3 +443,5 @@ Linux amd64, Go 1.27.1, disposable SQLite. Before the migration TestWatchLinkUpg
 0122 · Done. Candidate `99739c64b4083c71cd3b40e1f27f0464acce6ecf` passed APK verification, independent review and gate. Fresh independent review confirmed exact numeric replay, interrupted rollback and detach across restart. Evidence evidence-1798319523030-rb28x3, evidence-1798319528651-g0tf7n, evidence-1798319566470-vudj2h.
 
 0112 · Recorded direct owner answers in [ADR-0028](decisions.md#adr-0028--reader-chapter-identity-and-local-request-ledger). Reader and saved position approved, stable identity approved with numeric and API compatibility, local ledger and test handlers only. Real translation and changes to Translator Agent remain excluded. Compared the decisions with session routing, the immutable chapter schema and translation finalization. No runtime change.
+
+0112 · Done. Candidate `8cb2d8ce12003a4c7e190902cb5cd51fabcedb79` passed APK verification, independent review and gate. Three direct dispositions recorded in ADR-0028. Dispatch stays disabled. Evidence evidence-1798319736371-xne6hy, evidence-1798319734473-ogvzz1, evidence-1798319734475-8h2mdi.
