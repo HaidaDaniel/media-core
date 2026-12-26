@@ -147,6 +147,31 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0108](../.tasks/0108-separate-supervised-edits-from-apk-lifecycle-files.md) | Separate supervised edits from APK lifecycle files | 0107 | low | M4 | todo |
 | [0109](../.tasks/0109-document-supervised-apk-handoff-for-media-core.md) | Document supervised APK handoff for media-core | 0108 | low | M4 | todo |
 | [0110](../.tasks/0110-document-supervised-completion-for-media-core.md) | Document supervised completion for media-core | 0109 | low | M4 | todo |
+| [0111](../.tasks/0111-inventory-the-running-nas-and-safe-volume-read-only.md) | Inventory the running NAS and Safe volume read only | 0102 | high | W1 | todo |
+| [0112](../.tasks/0112-record-scoped-decisions-for-reader-and-translation-requests.md) | Record scoped decisions for reader and translation requests | 0103 | medium | W1 | todo |
+| [0113](../.tasks/0113-unify-service-paths-and-refuse-an-absent-library-mount.md) | Unify service paths and refuse an absent library mount | 0102 | high | W1 | todo |
+| [0114](../.tasks/0114-capture-a-coherent-library-root-beside-the-database-archive.md) | Capture a coherent library root beside the database archive | 0086 | high | W1 | todo |
+| [0115](../.tasks/0115-verify-paired-recovery-on-a-completely-empty-destination.md) | Verify paired recovery on a completely empty destination | 0114 | high | W1 | todo |
+| [0116](../.tasks/0116-prove-rollback-before-updating-the-existing-nas-library.md) | Prove rollback before updating the existing NAS library | 0111, 0115 | critical | W1 | todo |
+| [0117](../.tasks/0117-stage-safe-storage-and-validate-the-installed-catalog-rollout.md) | Stage Safe storage and validate the installed catalog rollout | 0116, 0113 | critical | W1 | todo |
+| [0118](../.tasks/0118-enforce-source-permission-at-the-acquisition-boundary.md) | Enforce source permission at the acquisition boundary | 0098 | high | W1 | todo |
+| [0119](../.tasks/0119-respect-manual-policy-and-a-single-acquisition-budget-per-tick.md) | Respect manual policy and a single acquisition budget per tick | 0092 | high | W1 | todo |
+| [0120](../.tasks/0120-keep-stable-chapter-keys-and-snapshot-order-alongside-integer-aliases.md) | Keep stable chapter keys and snapshot order alongside integer aliases | 0084, 0112 | high | W1 | todo |
+| [0121](../.tasks/0121-freeze-watcher-inventory-and-replay-consumer-examples.md) | Freeze watcher inventory and replay consumer examples | 0088 | medium | W1 | todo |
+| [0122](../.tasks/0122-persist-explicit-watch-ownership-and-observation-checkpoints.md) | Persist explicit watch ownership and observation checkpoints | 0121 | high | W1 | todo |
+| [0123](../.tasks/0123-connect-media-core-to-the-existing-watcher-mcp-tools.md) | Connect Media Core to the existing watcher MCP tools | 0121 | high | W1 | todo |
+| [0124](../.tasks/0124-bind-an-approved-url-or-existing-watch-through-browser-services.md) | Bind an approved URL or existing watch through browser services | 0122, 0123 | high | W1 | todo |
+| [0125](../.tasks/0125-expose-bounded-check-now-and-honest-scan-diagnostics.md) | Expose bounded check now and honest scan diagnostics | 0124 | medium | W1 | todo |
+| [0126](../.tasks/0126-reconcile-a-silent-inventory-without-assuming-one-through-count.md) | Reconcile a silent inventory without assuming one through count | 0122, 0123 | high | W1 | todo |
+| [0127](../.tasks/0127-resume-both-event-projections-after-cursor-loss-or-disconnect.md) | Resume both event projections after cursor loss or disconnect | 0126, 0119 | high | W1 | todo |
+| [0128](../.tasks/0128-add-and-manage-a-supported-source-from-work-details.md) | Add and manage a supported source from work details | 0124 | medium | W1 | todo |
+| [0129](../.tasks/0129-request-sparse-downloads-and-recover-a-failed-job-by-identity.md) | Request sparse downloads and recover a failed job by identity | 0126, 0119, 0118 | high | W1 | todo |
+| [0130](../.tasks/0130-show-inventory-differences-and-download-history-in-content.md) | Show inventory differences and download history in Content | 0129, 0128 | medium | W1 | todo |
+| [0131](../.tasks/0131-preserve-producer-identity-and-paginate-release-history.md) | Preserve producer identity and paginate release history | 0043 | medium | W1 | todo |
+| [0132](../.tasks/0132-bind-inbox-confirmation-to-the-previewed-file-and-edition.md) | Bind inbox confirmation to the previewed file and edition | 0099 | medium | W1 | todo |
+| [0133](../.tasks/0133-qualify-the-first-watch-and-acquisition-through-the-real-ui.md) | Qualify the first watch and acquisition through the real UI | 0130 | high | W1 | todo |
+| [0134](../.tasks/0134-verify-downloader-provenance-and-permitted-source-access.md) | Verify downloader provenance and permitted source access | 0111 | high | W1 | todo |
+| [0135](../.tasks/0135-activate-the-qualified-acquisition-path-on-the-existing-nas.md) | Activate the qualified acquisition path on the existing NAS | 0117, 0134, 0133 | critical | W1 | todo |
 
 ## Execution path and observable increments
 
@@ -184,15 +209,15 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
-| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104 | F |
+| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098 | B, C, F |
-| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110 | F, G |
-| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048 | A, C, G |
+| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133 | E |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135 | F, G |
+| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121 | A, C, G |
 
 ## Planning verification boundary
 

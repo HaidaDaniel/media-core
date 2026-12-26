@@ -395,3 +395,5 @@ W0 C06. Recorded offline evidence and moved three unsupported sibling exclusions
 W0 C07. Proposed ownership, contracts and fault tests. Accepted ADRs remain unchanged.
 
 W0 C08. Documented 22 user journeys, bounded automation and the three acceptance milestones.
+
+Unified Media Library W1. Registered 0111–0135 as unclaimed planning-branch tasks. No execution or live authorization.
