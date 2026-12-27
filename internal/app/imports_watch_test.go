@@ -24,6 +24,8 @@ type replayFeed struct {
 	generation, chapters int
 	changed, malformed   int
 	offline, partial     bool
+	breakReset           bool
+	retitle              int64
 	beforeReply          func()
 	onRead               func()
 }
@@ -39,6 +41,14 @@ func (f *replayFeed) Show(_ context.Context, id string) (watcher.Detail, error) 
 }
 
 func (f *replayFeed) Events(_ context.Context, b watcher.Binding, after string, limit int) (watcher.EventPage, error) {
+	if f.breakReset {
+		if after == "evt_8" {
+			return watcher.EventPage{}, watcher.CursorLost
+		}
+		if after == "" {
+			return watcher.EventPage{}, watcher.Unavailable
+		}
+	}
 	if f.onRead != nil {
 		f.onRead()
 		f.onRead = nil
@@ -72,6 +82,9 @@ func (f *replayFeed) Inventory(_ context.Context, b watcher.Binding, after, gene
 	for i := 1; i <= f.chapters; i++ {
 		n := int64(i * 2)
 		p.Items = append(p.Items, watcher.Item{Kind: "chapter", Number: &n, Order: n, ExternalID: fmt.Sprintf("N1234A/%d", n), Removed: new(false)})
+		if n == f.retitle {
+			p.Items[len(p.Items)-1].Title = new("changed before planning")
+		}
 	}
 	if f.beforeReply != nil {
 		f.beforeReply()
@@ -372,4 +385,67 @@ func TestReplaySupersededSnapshotCannotPublish(t *testing.T) {
 	f.assertCount(t, "acquisition_remote_chapters", 3)
 	f.assertCount(t, "watch_replay WHERE ready=1", 1)
 	f.tick(t, "ok")
+}
+
+func TestReplayInterruptedResetKeepsPrefixObligation(t *testing.T) {
+	f := setupReplay(t, true)
+	for n := 1; n <= 23; n++ {
+		f.history = append(f.history, n)
+	}
+	for _, s := range []string{"catching_up", "catching_up", "ok", "ok"} {
+		f.tick(t, s)
+	}
+	f.breakReset = true
+	if r := f.tick(t, watcher.Unavailable.Error()); r.Resets != 1 {
+		t.Fatal(r)
+	}
+	f.assertCount(t, "watch_replay WHERE audit_cursor='' AND audit_repair=1 AND ready=0", 1)
+	f.breakReset = false
+	f.generation, f.chapters = 2, 4
+	f.changed = 4
+	f.tick(t, "quarantined")
+	f.assertCount(t, "download_jobs", 0)
+}
+
+func TestReplayDiscoverySurvivesEditedBatchBoundary(t *testing.T) {
+	f := setupReplay(t, true)
+	f.tick(t, "ok")
+	f.generation, f.chapters = 2, 61
+	f.history = []int{1, 2, 3, 4, 5, 6, 7, 8}
+	f.tick(t, "catching_up")
+	f.generation, f.retitle = 3, 8
+	for range 3 {
+		f.tick(t, "ok")
+	}
+	f.assertCount(t, "watch_download_targets WHERE job_id IS NOT NULL", 58)
+	f.assertCount(t, "download_jobs j,json_each(j.missing_chapters_json)", 58)
+	f.assertCount(t, "download_jobs j,json_each(j.missing_chapters_json) m WHERE m.value=8", 1)
+}
+
+func TestReplayReplansSurvivorsWithoutReopeningFailure(t *testing.T) {
+	f := setupReplay(t, true)
+	f.tick(t, "ok")
+	f.generation, f.chapters = 2, 5
+	id := f.tick(t, "ok").JobID
+	f.generation, f.chapters = 3, 4
+	f.tick(t, "ok")
+	if _, _, err := f.lib.ClaimDispatch(t.Context(), id, time.Minute, library.Dispatch{Scheduled: true}); !errors.Is(err, library.ErrDownloadJobConflict) {
+		t.Fatal(err)
+	}
+	r := f.tick(t, "ok")
+	j, err := f.lib.GetDownloadJob(t.Context(), r.JobID)
+	if err != nil || !slices.Equal(j.MissingChapters, []int{8}) {
+		t.Fatal(j, err)
+	}
+	f.execSQL(t, "UPDATE download_jobs SET status='failed',last_error='exhausted',attempts=max_attempts WHERE status='queued'")
+	f.tick(t, "ok")
+	f.assertCount(t, "download_jobs", 2)
+	f.generation, f.chapters = 4, 5
+	r = f.tick(t, "ok")
+	j, err = f.lib.GetDownloadJob(t.Context(), r.JobID)
+	if err != nil || !slices.Equal(j.MissingChapters, []int{10}) {
+		t.Fatal(j, err)
+	}
+	f.tick(t, "ok")
+	f.assertCount(t, "download_jobs", 3)
 }

@@ -82,7 +82,9 @@ resumes from that inbox before fetching new data.
 
 The first complete inventory is silent. With automatic acquisition enabled,
 a caught-up tick can queue up to 50 later discoveries or changed local
-chapters per watch. Repeating the tick drains larger batches. A remote
+chapters per watch. The outstanding set is keyed by chapter. Repeating
+the tick drains larger batches, including surviving members of a batch
+superseded by a removal. Exhausted attempts need explicit intervention. A remote
 removal does not delete published content. Queued work remains subject to
 the shared attempt limit. `quarantined` means an event ID has divergent
 payloads. Inspect the producer history, original import and both recorded

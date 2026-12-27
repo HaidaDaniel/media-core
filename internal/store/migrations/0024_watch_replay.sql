@@ -36,3 +36,16 @@ CREATE TABLE watch_event_conflicts (
     PRIMARY KEY(producer, watch_id),
     FOREIGN KEY(producer, watch_id) REFERENCES watch_replay(producer, watch_id)
 );
+
+-- Keep the bounded outstanding set independently of the change cursor.
+-- A superseded batch can have individual chapters still needed.
+CREATE TABLE watch_download_targets (
+    producer TEXT NOT NULL,
+    watch_id TEXT NOT NULL,
+    number INTEGER NOT NULL CHECK(number > 0),
+    first_seq INTEGER NOT NULL REFERENCES watch_inventory_changes(seq),
+    refresh INTEGER NOT NULL CHECK(refresh IN (0,1)),
+    job_id TEXT REFERENCES download_jobs(id),
+    PRIMARY KEY(producer,watch_id,number),
+    FOREIGN KEY(producer,watch_id) REFERENCES watch_replay(producer,watch_id)
+);

@@ -96,6 +96,7 @@ var exportTableRegistry = []struct {
 	{"watch_inventory_heads", "producer, watch_id"},
 	{"watch_inventory_changes", "seq"},
 	{"watch_replay", "producer, watch_id"},
+	{"watch_download_targets", "producer, watch_id, number"},
 	{"watch_event_conflicts", "producer, watch_id"},
 	{"schema_migrations", "version"},
 }

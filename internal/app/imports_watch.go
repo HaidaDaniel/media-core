@@ -118,7 +118,7 @@ func (s *Service) replayOne(ctx context.Context, st *library.Store, c WatchReade
 	caughtUp := false
 	// Drain a saturated inbox after a late bind before fetching another page.
 	if pending <= library.MaxWatchPending-2*eventPageSize {
-		batch, done, err := readEventPages(ctx, c, d.Binding, t, r)
+		batch, done, err := readEventPages(ctx, st, c, d.Binding, t, r)
 		if err != nil {
 			return err
 		}
@@ -164,12 +164,17 @@ func (s *Service) replayOne(ctx context.Context, st *library.Store, c WatchReade
 	return err
 }
 
-func readEventPages(ctx context.Context, c WatchReader, b watcher.Binding, t library.ReplayTurn, r *WatchSync) (library.ReplayBatch, bool, error) {
+func readEventPages(ctx context.Context, st *library.Store, c WatchReader, b watcher.Binding, t library.ReplayTurn, r *WatchSync) (library.ReplayBatch, bool, error) {
 	var batch library.ReplayBatch
 	read := func(after string) (watcher.EventPage, error) {
 		page, err := c.Events(ctx, b, after, eventPageSize)
 		if after != "" && errors.Is(err, watcher.CursorLost) {
 			r.Resets++
+			// Persist the restart before trying the producer again. It may
+			// disconnect and later accept the previously lost cursor.
+			if err := st.RestartAudit(ctx, t); err != nil {
+				return page, err
+			}
 			page, err = c.Events(ctx, b, "", eventPageSize)
 		}
 		if err == nil && (page.Next == nil || len(page.Events) > eventPageSize || len(page.Events) == 0 && *page.Next != "") {
@@ -183,7 +188,7 @@ func readEventPages(ctx context.Context, c WatchReader, b watcher.Binding, t lib
 	}
 	audit := live
 	batch = library.ReplayBatch{State: "active", Next: *live.Next, Events: live.Events}
-	if t.Cursor != t.AuditCursor {
+	if t.Cursor != t.AuditCursor && r.Resets == 0 {
 		audit, err = read(t.AuditCursor)
 		if err != nil {
 			return batch, false, err

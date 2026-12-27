@@ -115,6 +115,23 @@ func (t ReplayTurn) check(ctx context.Context, tx *sql.Tx) error {
 	return checkImportBinding(ctx, tx, w)
 }
 
+// RestartAudit must precede a second network read. A restored producer
+// can recognize a lost cursor again without having the same prefix.
+func (s *Store) RestartAudit(ctx context.Context, t ReplayTurn) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := t.check(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE watch_replay SET audit_cursor='',audit_repair=1 WHERE producer=? AND watch_id=?`, t.Producer, t.WatchID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ReplayBatch holds the two bounded reads. Next is empty on an empty
 // live page. A short audit page finishes the prefix pass.
 type ReplayBatch struct {
@@ -348,35 +365,60 @@ func (t ReplayTurn) planInventory(ctx context.Context, tx *sql.Tx, source string
 	if err != nil {
 		return "", 0, err
 	}
-	if !automatic || high <= after {
+	// Discharge completed or failed batches. Only supersession is
+	// retryable here, and only for the still-available subset. Never
+	// resurrect a terminal failure or spend the old budget twice.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM watch_download_targets
+ WHERE producer=? AND watch_id=? AND (NOT ? OR job_id IN (
+ SELECT id FROM download_jobs WHERE provider=? AND source_id=? AND status<>'queued'
+ AND NOT(status='failed' AND COALESCE(last_error,'')=? AND attempts<max_attempts)))`,
+		t.Producer, t.WatchID, automatic, t.Provider, t.SourceID, SupersededJob); err != nil {
+		return "", 0, err
+	}
+	if !automatic {
 		return "", max(high, after), nil
 	}
-	rows, err := tx.QueryContext(ctx, `WITH changes AS (
- SELECT number,MAX(seq) AS last,MAX(change='discovered') AS discovered,MAX(change IN ('changed','restored')) AS edited
- FROM watch_inventory_changes WHERE producer=? AND watch_id=? AND seq>? AND generation IS NOT NULL GROUP BY number)
- SELECT h.number,h.last,c.number IS NOT NULL
- FROM changes h JOIN acquisition_remote_chapters r ON r.provider=? AND r.source_id=? AND r.number=h.number
- JOIN content_sources s ON s.id=?
+	if high > after {
+		// Snapshot the complete delta into per-key demand before advancing.
+		// An edit must not move a discovery past a batch boundary. A newly
+		// verified local chapter may have acquired a separate refresh need.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO watch_download_targets(producer,watch_id,number,first_seq,refresh)
+ SELECT h.producer,h.watch_id,h.number,MIN(h.seq),c.number IS NOT NULL
+ FROM watch_inventory_changes h JOIN content_sources s ON s.id=h.source_id
+ JOIN acquisition_remote_chapters r ON r.provider=s.provider AND r.source_id=s.external_id AND r.number=h.number
  LEFT JOIN content_chapters c ON c.source_id=s.id AND c.revision_id=s.current_revision AND c.number=h.number
- WHERE r.removed_at IS NULL AND ((c.number IS NULL AND h.discovered) OR (c.number IS NOT NULL AND h.edited AND r.dirty))
- ORDER BY h.last LIMIT 51`, t.Producer, t.WatchID, after, t.Provider, t.SourceID, source)
+ WHERE h.producer=? AND h.watch_id=? AND h.generation IS NOT NULL AND h.seq>?
+ AND ((c.number IS NULL AND h.change='discovered') OR
+ (c.number IS NOT NULL AND h.change IN ('changed','restored') AND r.dirty))
+ GROUP BY h.producer,h.watch_id,h.number
+ ON CONFLICT(producer,watch_id,number) DO UPDATE SET refresh=1,job_id=NULL,first_seq=excluded.first_seq
+ WHERE excluded.refresh=1 AND watch_download_targets.refresh=0`, t.Producer, t.WatchID, after); err != nil {
+			return "", 0, err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT d.number,d.refresh,COALESCE(j.max_attempts-j.attempts,3)
+ FROM watch_download_targets d JOIN acquisition_remote_chapters r ON r.provider=? AND r.source_id=? AND r.number=d.number
+ JOIN content_sources s ON s.id=?
+ LEFT JOIN content_chapters c ON c.source_id=s.id AND c.revision_id=s.current_revision AND c.number=d.number
+ LEFT JOIN download_jobs j ON j.id=d.job_id
+ WHERE d.producer=? AND d.watch_id=? AND r.removed_at IS NULL
+ AND (d.job_id IS NULL OR j.status='failed')
+ AND ((c.number IS NULL AND d.refresh=0) OR (c.number IS NOT NULL AND d.refresh=1 AND r.dirty))
+ ORDER BY d.first_seq LIMIT 50`, t.Provider, t.SourceID, source, t.Producer, t.WatchID)
 	if err != nil {
 		return "", 0, err
 	}
 	defer rows.Close()
 	missing, refresh := []int{}, []int{}
-	var end int64
+	attempts := 3
 	for rows.Next() {
-		var n int
-		var present bool
-		if len(missing)+len(refresh) == 50 {
-			high = end
-			break
-		}
-		if err := rows.Scan(&n, &end, &present); err != nil {
+		var n, left int
+		var edited bool
+		if err := rows.Scan(&n, &edited, &left); err != nil {
 			return "", 0, err
 		}
-		if present {
+		attempts = min(attempts, left)
+		if edited {
 			refresh = append(refresh, n)
 		} else {
 			missing = append(missing, n)
@@ -389,16 +431,22 @@ func (t ReplayTurn) planInventory(ctx context.Context, tx *sql.Tx, source string
 		return "", 0, err
 	}
 	if len(missing)+len(refresh) == 0 {
-		return "", high, nil
+		return "", max(high, after), nil
 	}
 	slices.Sort(missing)
 	slices.Sort(refresh)
-	token := "inventory/" + t.WatchID + "/" + strconv.FormatInt(end, 10)
-	in := DownloadJobInput{Provider: t.Provider, SourceID: t.SourceID, RequestedBy: t.Producer, Trigger: "inventory", RefreshToken: token}
+	token := "inventory/" + t.WatchID + "/" + strconv.FormatInt(t.Turn, 10)
+	in := DownloadJobInput{Provider: t.Provider, SourceID: t.SourceID, RequestedBy: t.Producer, Trigger: "inventory", RefreshToken: token, MaxAttempts: attempts}
 	hash, err := downloadRequestHashDetail(t.Provider, t.SourceID, missing, refresh, []int{}, token)
 	if err != nil {
 		return "", 0, err
 	}
 	id, err := insertDownload(ctx, tx, in, in.Trigger, hash, missing, refresh, []int{})
-	return id, high, err
+	if err != nil {
+		return "", 0, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE watch_download_targets SET job_id=? WHERE producer=? AND watch_id=?
+ AND number IN (SELECT value FROM download_jobs,json_each(missing_chapters_json) WHERE download_jobs.id=?
+ UNION SELECT value FROM download_jobs,json_each(refresh_chapters_json) WHERE download_jobs.id=?)`, id, t.Producer, t.WatchID, id, id)
+	return id, max(high, after), err
 }
