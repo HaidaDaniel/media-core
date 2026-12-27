@@ -1,6 +1,6 @@
 # Task 0126 - Reconcile a silent inventory without assuming one through count
 
-State: review
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
