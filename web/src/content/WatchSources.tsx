@@ -8,14 +8,15 @@ function when(value: string | null) {
   return value ? new Date(value).toLocaleString() : "Unknown";
 }
 
-function WatchSource({ source }: { source: SourceWire }) {
+function WatchSource({ source, reload }: { source: SourceWire; reload: number }) {
   const edition = source.edition_id;
   const code = source.source.id;
   const [view, setView] = useState<WatchView>();
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  const [interval, setSeconds] = useState("");
+  const [draft, setDraft] = useState<string>();
+  const interval = draft ?? String(view?.remote?.interval_seconds ?? "");
   const [disconnect, setDisconnect] = useState(false);
   const link = view?.link;
   const remote = view?.remote;
@@ -24,7 +25,7 @@ function WatchSource({ source }: { source: SourceWire }) {
   function accept(next: WatchView) {
     if (next.edition_id !== edition || next.source_id !== code) throw new Error();
     setView(next);
-    if (next.remote) setSeconds(String(next.remote.interval_seconds));
+    if (next.remote) setDraft(value => Number(value) === next.remote?.interval_seconds ? undefined : value);
   }
 
   useEffect(() => {
@@ -37,7 +38,7 @@ function WatchSource({ source }: { source: SourceWire }) {
       .catch(e => { if (live) setError(watchError(e)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [edition, code, refresh]);
+  }, [edition, code, refresh, reload]);
 
   async function change(action: WatchAction) {
     if (busy || !link) return;
@@ -77,7 +78,7 @@ function WatchSource({ source }: { source: SourceWire }) {
           <form className="watch-actions" onSubmit={e => { e.preventDefault(); void change("interval"); }}>
             <label>Interval in seconds
               <Input type="number" min={60} max={9223372036} step={1} required disabled={busy}
-                value={interval} onChange={e => setSeconds(e.target.value)} />
+                value={interval} onChange={e => setDraft(e.target.value)} />
             </label>
             <Button type="submit" disabled={busy || Number(interval) === remote.interval_seconds}>Set interval</Button>
           </form>
@@ -129,7 +130,7 @@ export function WatchSources({ edition, title }: { edition: string; title: strin
         <Button onClick={() => setRefresh(n => n + 1)}>Retry sources</Button>
       </div> : list === undefined ? <p role="status">Loading sources…</p> : <>
         {list.length === 0 && <p>No Narou sources connected.</p>}
-        {list.map(source => <WatchSource key={source.source_id + "/" + refresh} source={source} />)}
+        {list.map(source => <WatchSource key={source.source_id} reload={refresh} source={source} />)}
         <details open={list.length === 0}>
           <summary>Connect a Narou source</summary>
           <WatchForm key={refresh} edition={edition} initialTitle={title} onSaved={() => setRefresh(n => n + 1)} />

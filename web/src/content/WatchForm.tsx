@@ -63,6 +63,7 @@ interface Props {
 }
 
 export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved }: Props) {
+  const pinned = !!edition && !!initialURL;
   const [url, setUrl] = useState(initialURL);
   const [title, setTitle] = useState(initialTitle);
   const [watchID, setWatchID] = useState("");
@@ -92,8 +93,8 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
     invalidate();
     setPending("Checking source…");
     try {
-      const next = await previewWatch({ url: url.trim(), edition_id: target, title: title.trim(), watch_id: watchID.trim() || undefined });
-      if (target && next.edition_id !== target) throw new Error();
+      const next = await previewWatch({ url: pinned ? initialURL : url.trim(), edition_id: target, title: title.trim(), watch_id: watchID.trim() || undefined });
+      if ((target && next.edition_id !== target) || (pinned && next.canonical_url !== initialURL)) throw new Error();
       setView(next);
       if (optionalID.current && next.issue === "watcher_reconciliation_required") optionalID.current.open = true;
       if (next.title) setTitle(next.title);
@@ -115,12 +116,15 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
     intent.current = request;
     try {
       const next = await confirmWatch(request);
-      if (next.source_id !== view.source_id || (request.edition_id && next.edition_id !== request.edition_id)) throw new Error();
-      setView(next);
+      if (next.source_id !== view.source_id || next.canonical_url !== request.url ||
+          (request.edition_id && next.edition_id !== request.edition_id)) throw new Error();
+      // An unbound monitoring failure carries no catalog decision. Keep
+      // the preview token for explicit local fallback on the same book.
+      setView(next.issue && !next.bound ? { ...view, issue: next.issue } : next);
       if (optionalID.current && next.issue === "watcher_reconciliation_required") optionalID.current.open = true;
       if (next.bound && !next.issue && (!monitor || next.link)) {
-        setSaved(true);
         onSaved?.(next);
+        setSaved(true);
       } else if (!next.issue) {
         setError("Confirmation is incomplete. Preview the source again.");
       }
@@ -133,11 +137,11 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
   return <form className="watch-form" onSubmit={e => { e.preventDefault(); void inspect(); }}>
     <fieldset disabled={!!pending}>
       <label>Narou book URL
-        <Input type="url" placeholder="https://ncode.syosetu.com/…" value={url} autoComplete="off" required
+        <Input type="url" readOnly={pinned} placeholder="https://ncode.syosetu.com/…" value={url} autoComplete="off" required
           onChange={e => { setUrl(e.target.value); invalidate(); }} />
       </label>
       <label>Book title
-        <Input value={title} placeholder="Use saved metadata if available" maxLength={512}
+        <Input readOnly={pinned} value={title} placeholder="Use saved metadata if available" maxLength={512}
           onChange={e => { setTitle(e.target.value); invalidate(); }} />
       </label>
       <details ref={optionalID}>
@@ -152,7 +156,7 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
         <small>{view.canonical_url}</small>
         {view.remote && <span>Existing watch · {view.remote.watch_id} · {view.remote.enabled ? "Active" : "Paused"}</span>}
         {view.issue && <p className="watch-warning" role="status">{watchIssue(view.issue)}</p>}
-        {view.bound && <span>{view.link ? "Watch linked" : "Saved locally"} · {view.source_id}</span>}
+        {view.bound && <span>{view.link?.desired === "detached" ? "Disconnected" : view.link ? "Watch linked" : "Saved locally"} · {view.source_id}</span>}
         {!view.title && <p>Enter a title above and preview again.</p>}
         {view.work_id && <a href={"/works/" + encodeURIComponent(view.work_id)}>Open work</a>}
         {candidates && <>

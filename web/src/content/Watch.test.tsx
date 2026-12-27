@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QuickAddPage } from "../add/QuickAddPage";
+import { WatchSources } from "./WatchSources";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -75,4 +76,58 @@ it("requires a title when no metadata is available", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Preview source" }));
   await screen.findByText("Title needed");
   expect(screen.queryByText("Save locally")).toBeNull();
+});
+
+it("retains a separate-work decision when switching to local save after an outage", async () => {
+  const api = vi.fn()
+    .mockResolvedValueOnce(response({ ...book, match: { outcome: "candidates", candidates: [], candidate_token: "separate" } }))
+    .mockResolvedValueOnce(response({ ...book, issue: "watcher_unavailable" }))
+    .mockResolvedValueOnce(response({ ...book, edition_id: "new", work_id: "work", bound: true }));
+  vi.stubGlobal("fetch", api);
+  start();
+  fireEvent.click(await screen.findByText("Create a separate work"));
+  fireEvent.click(screen.getByText("Save and monitor"));
+  await screen.findByText(/Release Watcher is unavailable/);
+  fireEvent.click(screen.getByText("Save locally"));
+  await screen.findByText(/Source saved/);
+  expect(JSON.parse(api.mock.calls[2][1].body)).toMatchObject({ distinct_token: "separate", monitor: false });
+});
+
+const local = { ...book, bound: true, edition_id: "e1", work_id: "work" };
+const sources = { edition: { id: "e1" }, sources: [{ source: {
+  source_id: "row", source: { provider: "narou", id: "n1234a" }, edition_id: "e1", title: "Example", language: "ja",
+} }] };
+function openSources() {
+  render(<WatchSources edition="e1" title="Example" />);
+  fireEvent.click(screen.getByText("Sources and monitoring"));
+}
+
+it("pins the source in monitoring setup and rejects a mismatched preview", async () => {
+  const api = vi.fn().mockResolvedValueOnce(response(sources)).mockResolvedValueOnce(response(local))
+    .mockResolvedValueOnce(response({ ...local, source_id: "n9999a", canonical_url: url.replace("1234", "9999") }));
+  vi.stubGlobal("fetch", api);
+  openSources();
+  fireEvent.click(await screen.findByText("Set up monitoring"));
+  const section = within(screen.getByLabelText("Source n1234a"));
+  expect((section.getByLabelText("Narou book URL") as HTMLInputElement).readOnly).toBe(true);
+  fireEvent.click(section.getByText("Preview source"));
+  await section.findByRole("alert");
+  expect(section.queryByText("Start monitoring")).toBeNull();
+  expect(api).toHaveBeenCalledTimes(3);
+});
+
+it("preserves an interval draft on failed update and refresh", async () => {
+  const status = { ...local, link: { edition_id: "e1", source_id: "n1234a", owned: true, desired: "active", revision: 1 },
+    remote: { enabled: true, interval_seconds: 3600 } };
+  const api = vi.fn().mockResolvedValueOnce(response(sources)).mockResolvedValueOnce(response(status))
+    .mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(response(status));
+  vi.stubGlobal("fetch", api);
+  openSources();
+  fireEvent.change(await screen.findByLabelText("Interval in seconds"), { target: { value: "7200" } });
+  fireEvent.click(screen.getByText("Set interval"));
+  await screen.findByRole("alert");
+  fireEvent.click(screen.getByText("Refresh status"));
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(4));
+  expect((await screen.findByLabelText("Interval in seconds") as HTMLInputElement).value).toBe("7200");
+  expect(screen.getByText("Checks every 3600 seconds")).toBeTruthy();
 });
