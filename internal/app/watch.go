@@ -27,6 +27,7 @@ type WatchConfirmation struct {
 	Monitor   bool   `json:"monitor"`
 	// Only an explicit decision to create a distinct work may bypass a
 	// matching title. Other matches are selected by edition ID.
+	ExpectNew     bool   `json:"expect_new"`
 	DistinctToken string `json:"distinct_token"`
 }
 
@@ -251,9 +252,45 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 	if v.Title == "" {
 		return WatchView{}, NewAppError(ErrInvalidArgument, "confirm a title or supply it manually")
 	}
+	add := v.addition()
+	add.MutationBase = MutationBase{Actor: actor, RequestID: req.RequestID}
+	if req.DistinctToken != "" {
+		choice := ChoiceCreateDistinct
+		add.Choice, add.CandidateToken = &choice, &req.DistinctToken
+	}
+	creating := req.ExpectNew || req.DistinctToken != ""
+	if creating && v.EditionID != "" {
+		// Another session may have confirmed an existing edition between
+		// preview and submit. Only the exact journaled creation is a replay.
+		add.Titles[0].Text = strings.TrimSpace(req.Title)
+		found, prior, err := s.lookupStoredResult(ctx, add, journalRequestHash(add))
+		if err != nil {
+			return WatchView{}, err
+		}
+		if !found || !prior.Created || prior.EditionID == nil || *prior.EditionID != v.EditionID {
+			return WatchView{}, watchConflict()
+		}
+	}
 	if v.Link != nil {
-		// Replaying a confirmation after pause or disconnect must not resume it.
-		return v, nil
+		// Resume the observation half of an interrupted bind by the saved
+		// ID only. Never issue an add or override a later user decision.
+		if !req.Monitor || v.Link.Desired == "detached" || v.Link.Observed != "unknown" {
+			return v, nil
+		}
+		if c == nil {
+			v.Issue = watcher.Disabled
+			return v, nil
+		}
+		detail, err := c.Lookup(ctx, v.CanonicalURL, v.Link.WatchID)
+		if err != nil {
+			v.Issue = watchFailure(err)
+			return v, nil
+		}
+		if err := s.checkWatchTarget(ctx, &v, detail); err != nil {
+			return WatchView{}, err
+		}
+		v.Reconciled = true
+		return observeConfirmation(ctx, st, v, *v.Link, detail.Watch)
 	}
 	if req.Monitor {
 		if c == nil {
@@ -263,8 +300,12 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 		// Require a complete lookup before creating even the local source.
 		detail, err := c.Lookup(ctx, v.CanonicalURL, req.WatchID)
 		if err == nil {
+			priorEdition := v.EditionID
 			if e := s.checkWatchTarget(ctx, &v, detail); e != nil {
 				return WatchView{}, e
+			}
+			if creating && priorEdition != v.EditionID {
+				return WatchView{}, watchConflict()
 			}
 			req.WatchID = detail.Binding.WatchID
 		} else if err != watcher.NotFound {
@@ -273,17 +314,11 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 		}
 	}
 	if v.EditionID == "" {
-		add := v.addition()
-		add.MutationBase = MutationBase{Actor: actor, RequestID: req.RequestID}
-		if req.DistinctToken != "" {
-			choice := ChoiceCreateDistinct
-			add.Choice, add.CandidateToken = &choice, &req.DistinctToken
-		}
 		r, err := s.CreateLibraryEntry(ctx, add)
 		if err != nil {
 			return WatchView{}, err
 		}
-		if r.EditionID == nil {
+		if r.EditionID == nil || creating && !r.Created {
 			return WatchView{}, watchConflict()
 		}
 		v.EditionID, v.WorkID = *r.EditionID, r.WorkID
@@ -317,15 +352,21 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 	if err != nil {
 		return WatchView{}, mapLibraryError(err)
 	}
-	if link.Revision == 1 && !result.Created && watchState(result.Watch) == "paused" {
+	v.Reconciled = result.Reconciled
+	return observeConfirmation(ctx, st, v, link, result.Watch)
+}
+
+func observeConfirmation(ctx context.Context, st *library.Store, v WatchView, link library.WatchLink, remote watcher.Watch) (WatchView, error) {
+	var err error
+	if link.Revision == 1 && !link.Owned && watchState(remote) == "paused" {
 		link, err = st.SetWatchDesired(ctx, link, "paused")
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}
 	}
-	v.Link, v.Remote, v.Reconciled = &link, &result.Watch, result.Reconciled
-	if link.Desired != "detached" && link.Observed != watchState(result.Watch) {
-		link, err = st.ObserveWatch(ctx, link, library.WatchObservation{State: watchState(result.Watch)})
+	v.Link, v.Remote = &link, &remote
+	if link.Desired != "detached" && link.Observed != watchState(remote) {
+		link, err = st.ObserveWatch(ctx, link, library.WatchObservation{State: watchState(remote)})
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}

@@ -270,3 +270,54 @@ func TestBrowserWatchExistingBinding(t *testing.T) {
 		t.Fatal(view, err)
 	}
 }
+
+func TestBrowserWatchRecoverPausedAdoption(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{exists: true, paused: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	req := map[string]any{"url": watchURL, "title": "Paused", "monitor": true, "watch_id": "w1", "request_id": "retry", "expect_new": true}
+	if _, err := db.DB().Exec("CREATE TRIGGER stop_pause BEFORE UPDATE ON watch_links WHEN NEW.desired='paused' BEGIN SELECT RAISE(ABORT,'interrupted'); END"); err != nil {
+		t.Fatal(err)
+	}
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+	if resp.StatusCode != 500 {
+		t.Fatal(string(raw))
+	}
+	if _, err := db.DB().Exec("DROP TRIGGER stop_pause"); err != nil {
+		t.Fatal(err)
+	}
+	resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+	v := expectSuccess(t, resp, raw)
+	link := v["link"].(map[string]any)
+	f.Lock()
+	defer f.Unlock()
+	if link["desired"] != "paused" || link["observed"] != "paused" || link["owned"] != false || f.adds != 0 || f.changes != 0 {
+		t.Fatal(v)
+	}
+}
+
+func TestBrowserWatchStaleCreation(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	f := &browserWatchFixture{}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	_, ed := seedWork(t, svc, "other", []store.TitleInput{titleInput("Same", domain.TitleOriginal)}, appKind(domain.KindWebNovel))
+	req := map[string]any{"url": watchURL, "title": "Same"}
+	resp, raw := doJSON(t, srv, "POST", watchPath+"preview", h, req)
+	token := expectSuccess(t, resp, raw)["match"].(map[string]any)["candidate_token"]
+	resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "title": "Same", "edition_id": *ed, "request_id": "winner"})
+	expectSuccess(t, resp, raw)
+	for key, value := range map[string]any{"distinct_token": token, "expect_new": true} {
+		req := map[string]any{"url": watchURL, "title": "Same", "request_id": "other-tab", "monitor": true, key: value}
+		resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+		if resp.StatusCode != 409 {
+			t.Fatal(string(raw))
+		}
+	}
+	f.Lock()
+	defer f.Unlock()
+	if f.adds != 0 {
+		t.Fatalf("added %d watches on an unchosen edition", f.adds)
+	}
+}
