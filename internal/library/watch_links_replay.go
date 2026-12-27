@@ -178,6 +178,7 @@ func (s *Store) SpoolReplay(ctx context.Context, t ReplayTurn, b ReplayBatch) (R
 		return t, err
 	}
 	seen := map[string]bool{"": true}
+	malformed := false
 	for _, raw := range b.Events {
 		id, err := watchEventID(t.WatchLink, raw)
 		if err != nil {
@@ -185,6 +186,16 @@ func (s *Store) SpoolReplay(ctx context.Context, t ReplayTurn, b ReplayBatch) (R
 		}
 		seen[id] = true
 		var old, ns, status string
+		// A malformed retry can still contradict an already staged event.
+		// Compare identity before asking the importer to decode the rest.
+		err = tx.QueryRowContext(ctx, "SELECT payload FROM watch_inbox WHERE producer=? AND event_id=?", t.Producer, id).Scan(&old)
+		staged := err == nil
+		if staged && !sameWatchEvent([]byte(old), raw) {
+			return t, t.quarantine(ctx, tx, id, []byte(old), raw)
+		}
+		if !staged && !errors.Is(err, sql.ErrNoRows) {
+			return t, err
+		}
 		// A completed inbox item has been compacted into the original import
 		// plus its acquisition disposition. Recognize both before re-spooling.
 		err = tx.QueryRowContext(ctx, `SELECT i.raw_payload,i.namespace,COALESCE(a.status,'')
@@ -199,22 +210,30 @@ func (s *Store) SpoolReplay(ctx context.Context, t ReplayTurn, b ReplayBatch) (R
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return t, err
 		}
+		if staged {
+			continue
+		}
 		// An event accepted by MCP can still be unusable by the metadata
 		// importer. Validate before moving the checkpoint or storing a poison row.
 		msg := ReplayMessage{EventID: id, Raw: raw}
 		decoded, err := importer.DecodeBytes(msg.Envelope(), importer.DefaultEnvelopeBytes, 1)
 		if err != nil || len(decoded.Events) != 1 || decoded.Events[0].EventID != id {
-			return t, ErrInvalidInput
+			// An unrelated bad row must not mask a later divergence.
+			// Refuse the checkpoint, but still inspect other IDs.
+			malformed = true
+			continue
 		}
 		if err := spoolWatch(ctx, tx, t.WatchLink, []json.RawMessage{raw}); err != nil {
-			if errors.Is(err, ErrSourceConflict) {
-				if e := tx.QueryRowContext(ctx, "SELECT payload FROM watch_inbox WHERE producer=? AND event_id=?", t.Producer, id).Scan(&old); e != nil {
-					return t, e
-				}
-				return t, t.quarantine(ctx, tx, id, []byte(old), raw)
-			}
 			return t, err
 		}
+	}
+	if malformed {
+		// Keep valid receipts for possible truncation. Invalid bytes do
+		// not enter the inbox, and neither cursor nor eligibility advances.
+		if err := tx.Commit(); err != nil {
+			return t, err
+		}
+		return t, ErrInvalidInput
 	}
 	if b.StageLiveOnly {
 		// The prefix read has not happened yet. Retain the first raw

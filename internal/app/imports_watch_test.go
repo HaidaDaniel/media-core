@@ -519,3 +519,43 @@ func TestReplayLiveReceiptPrecedesPrefixRead(t *testing.T) {
 		})
 	}
 }
+
+type changedPrefix struct {
+	*replayFeed
+	neighbor bool
+}
+
+func (p changedPrefix) Events(ctx context.Context, b watcher.Binding, after string, limit int) (watcher.EventPage, error) {
+	f := *p.replayFeed
+	if after == "" {
+		f.malformed = 2
+		if p.neighbor {
+			f.history = []int{0, 1, 2}
+		}
+	}
+	page, err := f.Events(ctx, b, after, limit)
+	if after == "" && p.neighbor && err == nil {
+		page.Events[0] = json.RawMessage(strings.Replace(string(page.Events[0]), "release.added", "", 1))
+	}
+	return page, err
+}
+
+func TestReplayMalformedDuplicateComparesStagedOriginal(t *testing.T) {
+	for _, neighbor := range []bool{false, true} {
+		f := setupReplay(t, true)
+		f.history = []int{1}
+		f.tick(t, "ok")
+		f.history = []int{1, 2}
+		f.generation, f.chapters = 2, 4
+		r, err := f.ReplayWatches(t.Context(), changedPrefix{f.replayFeed, neighbor})
+		if err != nil || len(r) != 1 || r[0].Status != "quarantined" {
+			t.Fatal(r, err)
+		}
+		f.history = []int{1}
+		f.tick(t, "quarantined")
+		f.assertCount(t, "watch_inbox WHERE event_id='evt_2' AND payload LIKE '%release.added%'", 1)
+		f.assertCount(t, "watch_inbox WHERE event_id='evt_0'", 0)
+		f.assertCount(t, "watch_event_conflicts WHERE event_id='evt_2' AND original_sha256<>received_sha256", 1)
+		f.assertCount(t, "download_jobs", 0)
+	}
+}
