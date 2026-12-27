@@ -24,9 +24,11 @@ Render upstream certainty, gaps, local versions, unavailable states, last attemp
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
 - docs/unified-media-library/product/user-journeys.md
+- web/e2e/watchFixture.ts
 
 ## Files allowed to edit
 
+- web/e2e/watchFixture.ts
 - web/src/content/ContentPage*
 - web/src/content/content*
 - web/src/content/Download*
@@ -87,6 +89,7 @@ Render upstream certainty, gaps, local versions, unavailable states, last attemp
 
 ## Notes
 
+- Execution clarification before claim. Extend the existing isolated Playwright watch fixture with opt-in sparse inventory and a temporary acquire tick. This reuses its authenticated server and loopback endpoint without duplicating the SPA and process harness. No external source or downloader.
 - Milestone: W1. Unified Media Library · media-core · P0 · complexity medium · lane C, React TypeScript and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to web/src/content/ContentPage* and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
