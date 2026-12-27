@@ -40,7 +40,13 @@ func (s *Service) WatchStatus(ctx context.Context, c *watcher.Client, edition, s
 		return v, nil
 	}
 	d, err := c.Show(ctx, v.Link.WatchID)
+	current, readErr := s.db.GetReleaseBinding(ctx, v.Link.Producer, v.Link.PublicationID)
+	if readErr != nil {
+		return WatchView{}, mapLibraryError(readErr)
+	}
 	switch {
+	case current == nil || current.EditionID != v.EditionID:
+		v.Issue = watcher.BindingChanged
 	case err != nil:
 		v.Issue = watchFailure(err)
 	case d.Binding != watchBinding(*v.Link):
@@ -119,8 +125,13 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 		// Reserve part of the HTTP budget for a read-back. No second write,
 		// even when the producer committed but its response was lost.
 		attempt, cancel := context.WithTimeout(ctx, 16*time.Second)
-		result, scanErr := c.Scan(attempt, b)
+		result, scanErr := c.Scan(attempt, b, func(admit context.Context) bool {
+			return s.scanStillAllowed(admit, claimed, target.ID)
+		})
 		cancel()
+		if scanErr == watcher.BindingChanged {
+			return WatchView{}, watchConflict()
+		}
 		fresh, e := s.WatchStatus(ctx, c, edition, source)
 		if e != nil {
 			return WatchView{}, e
@@ -178,4 +189,21 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 	}
 	v.Link = &link
 	return v, nil
+}
+
+// Require the same grant and local intent in a single SQLite snapshot.
+// A revoke and rebind to the same edition also invalidates an older check.
+// Do not hold a transaction or writer lock over remote I/O.
+func (s *Service) scanStillAllowed(ctx context.Context, w library.WatchLink, grant string) bool {
+	var ok bool
+	err := s.db.DB().QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM watch_links w
+ JOIN content_sources s ON s.id=w.content_source_id AND s.edition_id=w.edition_id
+ JOIN import_bindings i ON i.namespace=w.producer AND i.publication_id=w.publication_id AND i.edition_id=w.edition_id
+ JOIN editions e ON e.id=w.edition_id JOIN works k ON k.id=e.work_id
+ WHERE i.id=? AND i.state='active' AND w.owned=1 AND w.desired='active'
+ AND w.producer=? AND w.watch_id=? AND w.publication_id=? AND w.remote_source_id=?
+ AND w.revision=? AND s.provider=? AND s.external_id=? AND e.archived_at IS NULL AND k.archived_at IS NULL)`,
+		grant, w.Producer, w.WatchID, w.PublicationID, w.RemoteSourceID, w.Revision, w.Provider, w.SourceID).Scan(&ok)
+	return err == nil && ok
 }

@@ -26,7 +26,7 @@ type scanWire struct {
 
 // Scan rechecks the entire binding immediately before the single write.
 // An unreadable answer might follow a committed scan. Never retry here.
-func (c *Client) Scan(ctx context.Context, b Binding) (ScanResult, error) {
+func (c *Client) Scan(ctx context.Context, b Binding, authorize func(context.Context) bool) (ScanResult, error) {
 	if !b.valid() {
 		return ScanResult{}, Invalid
 	}
@@ -44,7 +44,7 @@ func (c *Client) Scan(ctx context.Context, b Binding) (ScanResult, error) {
 		return ScanResult{}, Unsupported
 	}
 	var r scanWire
-	err = c.call(ctx, "scan_watch", map[string]string{"watch_id": b.WatchID}, &r)
+	err = c.callListed(ctx, "scan_watch", map[string]string{"watch_id": b.WatchID}, &r, callOptions{allowScan: authorize})
 	return r.result(b, err)
 }
 
@@ -58,7 +58,7 @@ func (r scanWire) result(b Binding, err error) (ScanResult, error) {
 		switch err {
 		case RateLimited:
 			return ScanResult{Outcome: "limited", NextAllowed: r.NextAllowed}, RateLimited
-		case Inactive, Unsupported, WriteDisabled, Denied, Unauthorized, NotFound, Invalid:
+		case BindingChanged, Inactive, Unsupported, WriteDisabled, Denied, Unauthorized, NotFound, Invalid:
 			return ScanResult{}, err
 		}
 		return unknown, ScanUnknown

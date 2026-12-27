@@ -12,6 +12,7 @@ import (
 )
 
 func TestScanReadBackAndBinding(t *testing.T) {
+	allow := func(context.Context) bool { return true }
 	row := show(t.Context(), map[string]any{"watch_id": bound.WatchID}).(map[string]any)
 	watch := row["watch"].(map[string]any)
 	watch["last_error_category"] = testToken
@@ -26,7 +27,7 @@ func TestScanReadBackAndBinding(t *testing.T) {
 	if strings.Contains(string(raw), testToken) {
 		t.Fatal("provider diagnostics exposed")
 	}
-	if _, err := ro.Scan(t.Context(), bound); err != Unsupported {
+	if _, err := ro.Scan(t.Context(), bound, allow); err != Unsupported {
 		t.Fatal(err)
 	}
 
@@ -40,10 +41,16 @@ func TestScanReadBackAndBinding(t *testing.T) {
 	}})
 	wrong := bound
 	wrong.Reference = "ncode:N2345A"
-	if _, err := c.Scan(t.Context(), wrong); err != Uncertain || calls.Load() != 0 {
+	if _, err := c.Scan(t.Context(), wrong, allow); err != Uncertain || calls.Load() != 0 {
 		t.Fatal(err, calls.Load())
 	}
-	result, err := c.Scan(t.Context(), bound)
+	if _, err := c.Scan(t.Context(), bound, func(context.Context) bool { return false }); err != BindingChanged || calls.Load() != 0 {
+		t.Fatal(err, calls.Load())
+	}
+	if _, err := c.Scan(t.Context(), bound, nil); err != BindingChanged || calls.Load() != 0 {
+		t.Fatal(err, calls.Load())
+	}
+	result, err := c.Scan(t.Context(), bound, allow)
 	if err != nil || result.Outcome != "baseline" || calls.Load() != 1 {
 		t.Fatal(result, err, calls.Load())
 	}

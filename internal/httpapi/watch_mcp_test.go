@@ -23,6 +23,7 @@ import (
 // This fixture only speaks MCP on loopback. No source fetches.
 type browserWatchFixture struct {
 	sync.Mutex
+	preflight                               chan struct{}
 	scans                                   int
 	scanError                               string
 	scanPartial                             bool
@@ -81,6 +82,11 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 					problem = "policy_denied"
 				}
 			case "get_watch":
+				if f.preflight != nil {
+					close(f.preflight)
+					f.preflight = nil
+					<-f.release
+				}
 				if !f.exists || args["watch_id"] != "w1" {
 					problem = "not_found"
 					break

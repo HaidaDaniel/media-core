@@ -151,3 +151,44 @@ func TestBrowserWatchScanOverlap(t *testing.T) {
 		t.Fatal(f.scans)
 	}
 }
+
+func TestBrowserWatchScanRevokedDuringDiscovery(t *testing.T) {
+	srv, _, _ := startLibraryServer(t)
+	f := &browserWatchFixture{}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "monitor": true, "request_id": "grant", "title": "Book"})
+	view := expectSuccess(t, resp, raw)
+	path := "/api/v1/library-browser/editions/" + view["edition_id"].(string) + "/watch/n1234a"
+	cmd := map[string]any{"action": "scan", "revision": view["link"].(map[string]any)["revision"]}
+	pending := make(chan struct{})
+	f.Lock()
+	f.preflight, f.release = pending, make(chan struct{})
+	f.Unlock()
+	done := make(chan int, 1)
+	go func() {
+		defer close(done)
+		r, _ := doJSON(t, srv, "POST", path, h, cmd)
+		done <- r.StatusCode
+	}()
+	func() {
+		defer close(f.release)
+		select {
+		case <-pending:
+		case <-time.After(3 * time.Second):
+			t.Fatal("producer status not requested")
+		}
+		r, b := doJSON(t, srv, "DELETE", "/api/v1/releases/bindings", h, map[string]any{"request_id": "revoke", "publication_id": "p1"})
+		expectSuccess(t, r, b)
+	}()
+	if status := <-done; status != 409 {
+		t.Fatalf("stale grant: %d", status)
+	}
+	resp, raw = doJSON(t, srv, "GET", path, h, nil)
+	status := expectSuccess(t, resp, raw)
+	f.Lock()
+	defer f.Unlock()
+	if status["remote"] != nil || status["issue"] != "watcher_binding_changed" || f.scans != 0 {
+		t.Fatal(status, f.scans)
+	}
+}

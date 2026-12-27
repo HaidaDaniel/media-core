@@ -25,24 +25,25 @@ type Failure string
 func (e Failure) Error() string { return string(e) }
 
 const (
-	Disabled      Failure = "watcher_disabled"
-	Unauthorized  Failure = "watcher_unauthorized"
-	Unavailable   Failure = "watcher_unavailable"
-	TimedOut      Failure = "watcher_timeout"
-	Unsupported   Failure = "watcher_unsupported"
-	WriteDisabled Failure = "watcher_write_disabled"
-	Invalid       Failure = "watcher_invalid_request"
-	Malformed     Failure = "watcher_invalid_response"
-	RateLimited   Failure = "watcher_rate_limited"
-	NotFound      Failure = "watcher_not_found"
-	Stale         Failure = "watcher_stale_generation"
-	CursorLost    Failure = "watcher_cursor_lost"
-	Partial       Failure = "watcher_partial"
-	Inactive      Failure = "watcher_inactive"
-	ScanUnknown   Failure = "watcher_scan_unknown"
-	ScanFailed    Failure = "watcher_scan_failed"
-	Uncertain     Failure = "watcher_reconciliation_required"
-	Denied        Failure = "watcher_policy_denied"
+	Disabled       Failure = "watcher_disabled"
+	Unauthorized   Failure = "watcher_unauthorized"
+	Unavailable    Failure = "watcher_unavailable"
+	TimedOut       Failure = "watcher_timeout"
+	Unsupported    Failure = "watcher_unsupported"
+	WriteDisabled  Failure = "watcher_write_disabled"
+	Invalid        Failure = "watcher_invalid_request"
+	Malformed      Failure = "watcher_invalid_response"
+	RateLimited    Failure = "watcher_rate_limited"
+	NotFound       Failure = "watcher_not_found"
+	Stale          Failure = "watcher_stale_generation"
+	CursorLost     Failure = "watcher_cursor_lost"
+	Partial        Failure = "watcher_partial"
+	Inactive       Failure = "watcher_inactive"
+	BindingChanged Failure = "watcher_binding_changed"
+	ScanUnknown    Failure = "watcher_scan_unknown"
+	ScanFailed     Failure = "watcher_scan_failed"
+	Uncertain      Failure = "watcher_reconciliation_required"
+	Denied         Failure = "watcher_policy_denied"
 )
 
 const maxResponse = 8 << 20
@@ -136,12 +137,17 @@ func transportError(ctx context.Context, err error) error {
 // Each call uses a short-lived, stateless session. Re-probe the advertised
 // tools and reread the operator secret after restarts or changes to access.
 func (c *Client) call(parent context.Context, name string, args, out any) error {
-	return c.callListed(parent, name, args, out, nil)
+	return c.callListed(parent, name, args, out, callOptions{})
+}
+
+type callOptions struct {
+	canScan   *bool
+	allowScan func(context.Context) bool
 }
 
 // Only an advertised tool in the authenticated session enables the control.
 // Never trust a capability flag from a watch record itself.
-func (c *Client) callListed(parent context.Context, name string, args, out any, scan *bool) error {
+func (c *Client) callListed(parent context.Context, name string, args, out any, opts callOptions) error {
 	write := false
 	switch name {
 	case "list_watches", "get_watch", "list_events", "list_release_inventory":
@@ -180,8 +186,8 @@ func (c *Client) callListed(parent context.Context, name string, args, out any, 
 		}
 		available[tool.Name] = true
 	}
-	if scan != nil {
-		*scan = available["scan_watch"] && available["get_watch"]
+	if opts.canScan != nil {
+		*opts.canScan = available["scan_watch"] && available["get_watch"]
 	}
 	if !available[name] {
 		if write {
@@ -195,6 +201,11 @@ func (c *Client) callListed(parent context.Context, name string, args, out any, 
 	}
 	if name == "add_watch" && (!available["list_watches"] || !available["get_watch"]) {
 		return Unsupported
+	}
+	// Discovery may have waited on another process. Recheck local consent
+	// after discovery, before emitting the single external write.
+	if name == "scan_watch" && (opts.allowScan == nil || !opts.allowScan(ctx)) {
+		return BindingChanged
 	}
 	response, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {

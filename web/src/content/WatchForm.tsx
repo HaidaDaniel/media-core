@@ -8,6 +8,7 @@ import "./Watch.css";
 
 export function watchIssue(code: string) {
   switch (code) {
+    case "watcher_binding_changed": return "The publication binding has changed. Review the source before checking again.";
     case "watcher_inactive": return "Monitoring is paused or the watch was removed.";
     case "watcher_scan_unknown": return "Scan outcome unknown. Refresh status before another check.";
     case "watcher_timeout": return "The check timed out. Refresh status before trying again.";

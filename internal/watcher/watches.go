@@ -111,7 +111,7 @@ func (c *Client) Show(ctx context.Context, id string) (Detail, error) {
 		} `json:"source"`
 	}
 	var canScan bool
-	if err := c.callListed(ctx, "get_watch", map[string]string{"watch_id": id}, &row, &canScan); err != nil {
+	if err := c.callListed(ctx, "get_watch", map[string]string{"watch_id": id}, &row, callOptions{canScan: &canScan}); err != nil {
 		return Detail{}, err
 	}
 	w, p, s := row.Watch.Watch, row.Publication, row.Source
@@ -265,7 +265,7 @@ func (c *Client) change(ctx context.Context, b Binding, tool string, args map[st
 	args["watch_id"] = b.WatchID
 	var w Watch
 	var canScan bool
-	if err := c.callListed(ctx, tool, args, &w, &canScan); err != nil {
+	if err := c.callListed(ctx, tool, args, &w, callOptions{canScan: &canScan}); err != nil {
 		if err == TimedOut || err == Unavailable || err == Malformed {
 			return Watch{}, Uncertain
 		}
