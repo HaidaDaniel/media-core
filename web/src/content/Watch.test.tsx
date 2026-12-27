@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { QuickAddPage } from "../add/QuickAddPage";
@@ -130,4 +130,33 @@ it("preserves an interval draft on failed update and refresh", async () => {
   await waitFor(() => expect(api).toHaveBeenCalledTimes(4));
   expect((await screen.findByLabelText("Interval in seconds") as HTMLInputElement).value).toBe("7200");
   expect(screen.getByText("Checks every 3600 seconds")).toBeTruthy();
+});
+
+it.each(["refresh first", "confirm first", "late error"])("keeps a confirmed watch after an overlapping status read (%s)", async order => {
+  const current = { ...local, link: { owned: true, desired: "active", watch_id: "w", revision: 1 },
+    remote: { enabled: true, interval_seconds: 3600 } };
+  let read!: (value: Response) => void;
+  let write!: (value: Response) => void;
+  const refresh = new Promise<Response>(resolve => { read = resolve; });
+  const confirm = new Promise<Response>(resolve => { write = resolve; });
+  const api = vi.fn().mockResolvedValueOnce(response(sources)).mockResolvedValueOnce(response(local))
+    .mockResolvedValueOnce(response(local)).mockImplementation((path: string) => path.endsWith("/confirm") ? confirm : refresh);
+  vi.stubGlobal("fetch", api);
+  openSources();
+  fireEvent.click(await screen.findByText("Set up monitoring"));
+  const section = within(screen.getByLabelText("Source n1234a"));
+  fireEvent.click(section.getByText("Preview source"));
+  const start = await section.findByText("Start monitoring");
+  const update = section.getByText("Refresh status");
+  if (order === "refresh first") fireEvent.click(update);
+  fireEvent.click(start);
+  if (order !== "refresh first") fireEvent.click(update);
+  await waitFor(() => expect(api).toHaveBeenCalledTimes(5));
+  await act(async () => { write(response(current)); await confirm; });
+  await section.findByText("Watcher · active");
+  await act(async () => { read(order === "late error" ? new Response("offline", { status: 503 }) : response(local)); await refresh; });
+  expect(section.getByText("Watcher · active")).toBeTruthy();
+  expect(section.queryByRole("alert")).toBeNull();
+  expect(section.queryByText("Set up monitoring")).toBeNull();
+  expect((section.getByText("Pause monitoring") as HTMLButtonElement).disabled).toBe(false);
 });

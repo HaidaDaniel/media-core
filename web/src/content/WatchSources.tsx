@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Input } from "../ui";
 import { libraryEdition, type SourceWire } from "./contentApi";
 import { changeWatch, watchStatus, type WatchAction, type WatchView } from "./watchApi";
@@ -13,7 +13,10 @@ function WatchSource({ source, reload }: { source: SourceWire; reload: number })
   const code = source.source.id;
   const [view, setView] = useState<WatchView>();
   const [refresh, setRefresh] = useState(0);
-  const [busy, setBusy] = useState(true);
+  const [reading, setReading] = useState(true);
+  const [writing, setWriting] = useState(false);
+  const busy = reading || writing;
+  const generation = useRef(0);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState<string>();
   const interval = draft ?? String(view?.remote?.interval_seconds ?? "");
@@ -28,28 +31,37 @@ function WatchSource({ source, reload }: { source: SourceWire; reload: number })
     if (next.remote) setDraft(value => Number(value) === next.remote?.interval_seconds ? undefined : value);
   }
 
+  function saved(next: WatchView) {
+    accept(next);
+    // Setup can overlap a status refresh in either order. Retire reads
+    // issued before confirmation, including their errors and busy state.
+    generation.current++;
+    setReading(false);
+    setError("");
+  }
+
   useEffect(() => {
-    let live = true;
-    setBusy(true);
+    const request = ++generation.current;
+    setReading(true);
     setError("");
     setDisconnect(false);
     watchStatus(edition, code)
-      .then(next => { if (live) accept(next); })
-      .catch(e => { if (live) setError(watchError(e)); })
-      .finally(() => { if (live) setBusy(false); });
-    return () => { live = false; };
+      .then(next => { if (generation.current === request) accept(next); })
+      .catch(e => { if (generation.current === request) setError(watchError(e)); })
+      .finally(() => { if (generation.current === request) setReading(false); });
+    return () => { generation.current++; };
   }, [edition, code, refresh, reload]);
 
   async function change(action: WatchAction) {
     if (busy || !link) return;
-    setBusy(true);
+    setWriting(true);
     setError("");
     setDisconnect(false);
     try {
-      accept(await changeWatch(link, action, action === "interval" ? Number(interval) : undefined));
+      saved(await changeWatch(link, action, action === "interval" ? Number(interval) : undefined));
     } catch (e) {
       setError(watchError(e));
-    } finally { setBusy(false); }
+    } finally { setWriting(false); }
   }
 
   return <section className="watch-source" aria-label={"Source " + code}>
@@ -62,7 +74,7 @@ function WatchSource({ source, reload }: { source: SourceWire; reload: number })
       <span>Saved locally</span>
       <details>
         <summary>Set up monitoring</summary>
-        <WatchForm edition={edition} initialTitle={source.title} initialURL={view.canonical_url} onSaved={accept} />
+        <WatchForm edition={edition} initialTitle={source.title} initialURL={view.canonical_url} onSaved={saved} />
       </details>
     </>}
     {link && <><span>{link.owned ? "Managed here" : "Managed in Release Watcher"} · {link.watch_id}</span>
