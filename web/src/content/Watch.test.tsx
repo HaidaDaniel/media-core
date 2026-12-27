@@ -160,3 +160,50 @@ it.each(["refresh first", "confirm first", "late error"])("keeps a confirmed wat
   expect(section.queryByText("Set up monitoring")).toBeNull();
   expect((section.getByText("Pause monitoring") as HTMLButtonElement).disabled).toBe(false);
 });
+
+it.each(["watcher_write_disabled", "watcher_unavailable"])("lists a new local source and preserves the warning after %s", async issue => {
+  const api = vi.fn().mockResolvedValueOnce(response({ ...sources, sources: [] }))
+    .mockResolvedValueOnce(response({ ...local, bound: false }))
+    .mockResolvedValueOnce(response({ ...local, issue }))
+    .mockResolvedValueOnce(response(sources)).mockResolvedValueOnce(response(local));
+  vi.stubGlobal("fetch", api);
+  openSources();
+  fireEvent.change(await screen.findByLabelText("Narou book URL"), { target: { value: url } });
+  fireEvent.click(screen.getByText("Preview source"));
+  fireEvent.click(await screen.findByText("Save and monitor"));
+  await screen.findByText("Set up monitoring");
+  expect(screen.queryByText("No Narou sources connected.")).toBeNull();
+  const setup = screen.getByText("Connect a Narou source").closest("details")!;
+  expect(setup.open).toBe(true);
+  expect(within(setup).getByText(/read-only|is unavailable/)).toBeTruthy();
+  expect((within(setup).getByLabelText("Narou book URL") as HTMLInputElement).value).toBe(url);
+  expect(api).toHaveBeenCalledTimes(5);
+});
+
+it("keeps the first interval draft while retrying a failed list refresh on a second save", async () => {
+  const second = { ...local, canonical_url: url.replace("1234", "2345"), source_id: "n2345a" };
+  const row = sources.sources[0].source;
+  const both = { ...sources, sources: [...sources.sources, { source: { ...row, source_id: "row2", source: { ...row.source, id: second.source_id } } }] };
+  let reads = 0;
+  const api = vi.fn(async (path: string) => {
+    if (path.endsWith("/editions/e1")) {
+      reads++;
+      if (reads === 2) return new Response("offline", { status: 503 });
+      return response(reads === 1 ? sources : both);
+    }
+    if (path.endsWith("/preview")) return response({ ...second, bound: false });
+    if (path.endsWith("/n1234a")) return response({ ...local, link: { desired: "active", owned: true },
+      remote: { enabled: true, interval_seconds: 3600 } });
+    return response(second);
+  });
+  vi.stubGlobal("fetch", api);
+  openSources();
+  fireEvent.change(await screen.findByLabelText("Interval in seconds"), { target: { value: "7200" } });
+  fireEvent.click(screen.getByText("Connect a Narou source"));
+  fireEvent.change(screen.getByLabelText("Narou book URL"), { target: { value: second.canonical_url } });
+  fireEvent.click(screen.getByText("Preview source"));
+  fireEvent.click(await screen.findByText("Save locally"));
+  fireEvent.click(await screen.findByText("Retry sources"));
+  await screen.findByLabelText("Source n2345a");
+  expect((screen.getByLabelText("Interval in seconds") as HTMLInputElement).value).toBe("7200");
+});

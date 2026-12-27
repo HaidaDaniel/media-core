@@ -119,6 +119,8 @@ function WatchSource({ source, reload }: { source: SourceWire; reload: number })
 // delayed results from a previous work becoming selectable on another one.
 export function WatchSources({ edition, title }: { edition: string; title: string }) {
   const [opened, setOpened] = useState(false);
+  const [formID, setFormID] = useState(0);
+  const [keepSetup, setKeepSetup] = useState(false);
   const [list, setList] = useState<SourceWire[]>();
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -137,15 +139,21 @@ export function WatchSources({ edition, title }: { edition: string; title: strin
   return <details className="watch-panel" onToggle={e => { if (e.currentTarget.open) setOpened(true); }}>
     <summary>Sources and monitoring</summary>
     {opened && <>
-      {error ? <div>
+      {error && <div>
         <p role="alert" className="form-error">{error}</p>
         <Button onClick={() => setRefresh(n => n + 1)}>Retry sources</Button>
-      </div> : list === undefined ? <p role="status">Loading sources…</p> : <>
-        {list.length === 0 && <p>No Narou sources connected.</p>}
+      </div>}
+      {!error && list === undefined && <p role="status">Loading sources…</p>}
+      {list && <>
+        {!error && !keepSetup && list.length === 0 && <p>No Narou sources connected.</p>}
         {list.map(source => <WatchSource key={source.source_id} reload={refresh} source={source} />)}
-        <details open={list.length === 0}>
+        <details open={list.length === 0 || keepSetup}>
           <summary>Connect a Narou source</summary>
-          <WatchForm key={refresh} edition={edition} initialTitle={title} onSaved={() => setRefresh(n => n + 1)} />
+          <WatchForm key={formID} edition={edition} initialTitle={title} onSaved={next => {
+            setKeepSetup(!!next.issue);
+            if (!next.issue) setFormID(n => n + 1);
+            setRefresh(n => n + 1);
+          }} />
         </details>
       </>}
     </>}

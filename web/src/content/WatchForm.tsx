@@ -122,7 +122,11 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
       // the preview token for explicit local fallback on the same book.
       setView(next.issue && !next.bound ? { ...view, issue: next.issue } : next);
       if (optionalID.current && next.issue === "watcher_reconciliation_required") optionalID.current.open = true;
-      if (next.bound && !next.issue && (!monitor || next.link)) {
+      if (next.bound && next.issue && !view.bound) {
+        // Local binding commits before watch creation. Refresh the edition
+        // even when the remote operation has not completed.
+        onSaved?.(next);
+      } else if (next.bound && !next.issue && (!monitor || next.link)) {
         onSaved?.(next);
         setSaved(true);
       } else if (!next.issue) {
