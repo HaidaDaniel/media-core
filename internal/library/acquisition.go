@@ -173,7 +173,8 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 				release_id = COALESCE(NULLIF(excluded.release_id, ''), acquisition_remote_chapters.release_id),
 				title = COALESCE(NULLIF(excluded.title, ''), acquisition_remote_chapters.title),
 				url = COALESCE(NULLIF(excluded.url, ''), acquisition_remote_chapters.url),
-				dirty = CASE WHEN excluded.removed_at IS NULL THEN MAX(excluded.dirty,acquisition_remote_chapters.dirty) ELSE 0 END,
+				-- A tombstone suspends work. It does not acknowledge an edit.
+				dirty = MAX(excluded.dirty,acquisition_remote_chapters.dirty),
 				removed_at = excluded.removed_at,
 				observed_at = excluded.observed_at,
 				updated_at = excluded.updated_at

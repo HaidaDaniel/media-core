@@ -283,8 +283,9 @@ func (e *Engine) CompleteStagedJob(ctx context.Context, jobID string, manifest C
 	if err != nil && errors.Is(err, library.ErrRevisionConflict) {
 		// The source moved after staging; the uploaded bytes may be stale.
 		// Retry safely with a fresh job that re-stages current chapters.
-		_ = e.lib.ForceFailDownloadJob(ctx, job.ID, "source revision changed after staging; recreate the job")
-		_ = e.lib.ClearJobStaging(job.ID)
+		if e.lib.FailStagedAttempt(ctx, run, "source revision changed after staging; recreate the job") == nil {
+			_ = e.lib.ClearJobStaging(job.ID)
+		}
 	}
 	return result, err
 }

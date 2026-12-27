@@ -523,3 +523,48 @@ func TestSchedulePartialOverlapAllowsExactReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestScheduleRetainsUnappliedEditAcrossRemoval(t *testing.T) {
+	for _, duringFetch := range []bool{false, true} {
+		ctx := t.Context()
+		d := &fakeDownloader{texts: map[int]string{1: "fresh"}}
+		e, lib, _ := newEngineTest(t, d)
+		seedSource(t, lib, "nsync")
+		base := publishChapters(t, lib, "nsync", map[int]string{1: "before", 2: "keep"})
+		if _, err := lib.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := e.PlanEvents(ctx, []importer.Event{watchEvent("change", "release.updated", 1)})
+		if err != nil || plan.Queued != 1 {
+			t.Fatal(plan, err)
+		}
+		cycle := func() {
+			if _, err := e.PlanEvents(ctx, []importer.Event{watchEvent("removed", "release.removed", 1), watchEvent("restored", "release.added", 1)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if duringFetch {
+			d.before = cycle
+			d.texts[1] = "obsolete"
+		} else {
+			cycle()
+		}
+		for range 4 {
+			if r, err := e.RunScheduled(ctx, 1); err != nil || r.Summary.Attempted > 1 {
+				t.Fatal(r, err)
+			}
+			d.before = nil
+			d.texts[1] = "fresh"
+		}
+		rev, _, err := lib.CurrentRevisionNumbers(ctx, "narou", "nsync")
+		if err != nil || rev == base {
+			t.Fatal(rev, err)
+		}
+		if data, _, err := lib.ReadChapter(ctx, "narou", "nsync", rev, 1); err != nil || string(data) != "fresh" {
+			t.Fatal(string(data), err)
+		}
+		if n := len(d.requested()); duringFetch && n != 2 || !duringFetch && n != 1 {
+			t.Fatal(d.requested())
+		}
+	}
+}

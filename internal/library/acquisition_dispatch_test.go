@@ -219,3 +219,41 @@ func TestAcquisitionEditWhileClockIsBehindLease(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAcquisitionLegacyResultCannotStealLease(t *testing.T) {
+	ctx := t.Context()
+	s, _, w := inventoryFixture(t)
+	job, err := s.CreateDownloadJob(ctx, w.Provider, w.SourceID, []int{2}, "reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := s.ClaimDispatch(ctx, job.ID, time.Minute, Dispatch{Scheduled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range []DownloadJobResultInput{{Status: "failed", Error: "other adapter"}, {Status: "completed", Chapters: []DownloadChapterInput{{Number: 2, Text: []byte("other")}}}} {
+		if _, err := s.SubmitDownloadJobResult(ctx, job.ID, result); !errors.Is(err, ErrDownloadJobConflict) {
+			t.Fatal(err)
+		}
+	}
+	if err := s.FinishAcquisitionRun(ctx, run, "failed", "retry", "", "", "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := s.ClaimDispatch(ctx, job.ID, time.Minute, Dispatch{Scheduled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FailStagedAttempt(ctx, run, "late failure"); !errors.Is(err, ErrRunStale) {
+		t.Fatal(err)
+	}
+	c := chapter(2, "owned bytes")
+	if _, err := s.CommitAcquisition(ctx, attemptReceipt(next, c), []InputChapter{c}, nil, "", Provenance{RequestSHA256: job.RequestSHA256}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FailStagedAttempt(ctx, run, "late failure"); !errors.Is(err, ErrRunStale) {
+		t.Fatal(err)
+	}
+	if got, err := s.GetDownloadJob(ctx, job.ID); err != nil || got.Status != "completed" || got.ActiveRun != nil {
+		t.Fatal(got, err)
+	}
+}

@@ -162,7 +162,7 @@ func projectInventory(ctx context.Context, tx *sql.Tx, source string, w WatchLin
 			if removed == "" {
 				removed = FormatInstant(snap.ObservedAt)
 			}
-			dirty = false
+			// Keep an unapplied edit across a removal and restoration.
 			if !prev.recorded || !prev.wasRemoved {
 				change = "removed"
 				delta.Removed = append(delta.Removed, n)

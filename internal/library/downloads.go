@@ -330,8 +330,9 @@ func (s *Store) SubmitDownloadJobResult(ctx context.Context, id string, in Downl
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE download_jobs
 		SET status = ?, result_sha256 = ?, result_json = ?, error = NULLIF(?, ''), updated_at = ?, completed_at = ?
-		WHERE id = ? AND status = 'queued'`,
-		view.Status, resultHash, string(raw), view.Error, now, now, id)
+		WHERE id = ? AND status = 'queued' AND attempts=? AND lease_until IS NULL
+		AND NOT EXISTS (SELECT 1 FROM acquisition_runs WHERE job_id=download_jobs.id AND status='running')`,
+		view.Status, resultHash, string(raw), view.Error, now, now, id, job.Attempts)
 	if err != nil {
 		return DownloadJob{}, err
 	}
@@ -545,17 +546,23 @@ func (s *Store) resetDownloadJob(ctx context.Context, id, trigger, actor string)
 	return s.GetDownloadJob(ctx, id)
 }
 
-// ForceFailDownloadJob terminally fails a job when automatic retry cannot be
-// safe (for example a bounded upload whose source moved after staging).
-func (s *Store) ForceFailDownloadJob(ctx context.Context, id, reason string) error {
-	if !validSourceID(id) {
-		return fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, id)
+// FailStagedAttempt invalidates a stale upload only if the same failure is
+// still the latest attempt. Never overwrite a replacement lease or receipt.
+func (s *Store) FailStagedAttempt(ctx context.Context, run AcquisitionRun, reason string) error {
+	if !validSourceID(run.JobID) || !validSourceID(run.ID) {
+		return fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, run.JobID)
 	}
 	now := nowUTC()
-	_, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', attempts = max_attempts,
-		lease_until = NULL, last_error = ?, updated_at = ? WHERE id = ?`, reason, now, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', attempts = max_attempts,
+		lease_until = NULL, last_error = ?, updated_at = ?
+		WHERE id = ? AND attempts = ? AND lease_until IS NULL AND status IN ('queued','failed')
+		AND (SELECT id FROM acquisition_runs WHERE job_id=download_jobs.id ORDER BY rowid DESC LIMIT 1)=?
+		AND EXISTS(SELECT 1 FROM acquisition_runs WHERE id=? AND status='failed')`, reason, now, run.JobID, run.Attempt, run.ID, run.ID)
 	if err != nil {
-		return fmt.Errorf("library: force fail download job: %w", err)
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return ErrRunStale
 	}
 	return nil
 }
