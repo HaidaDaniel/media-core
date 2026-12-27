@@ -1,7 +1,7 @@
 # Task 0131 - Preserve producer identity and paginate release history
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: bugfix
 Type: bugfix

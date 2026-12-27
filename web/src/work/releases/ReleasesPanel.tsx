@@ -1,23 +1,10 @@
-// The release-history panel mounted per edition in the work screen (task
-// 0043). It reads the bounded projection of the edition's imported releases
-// and renders each row labeled by the exact publication it came from — the
-// producer's fields only, never fabricated, and counts never summed. It is a
-// pure read: personal progress and intention are never touched, and when the
-// read is unavailable the panel degrades to a note rather than an error, so
-// the library still works without Release Watcher.
-import { useEffect, useRef, useState } from "react";
-import type { JSX } from "react";
-import { ApiError } from "../../api/client";
-import {
-  listReleases,
-  type ReleaseProjectionWire,
-} from "../../api/releases";
+import { useCallback, useEffect, useState } from "react";
+import { listReleases, type ReleaseProjectionWire } from "../../api/releases";
+import { Button } from "../../ui";
+import { ReleasePages, useReleasePage } from "./ReleasePage";
+import { ReleaseCorrection, projectionChanged, type Correction } from "./ReleaseCorrection";
 
 const LIMIT = 50;
-
-function errorMessage(err: unknown): string {
-  return err instanceof ApiError ? err.message : "the release history could not be loaded";
-}
 
 // A one-line summary of the producer's release fields; absent fields are
 // omitted, never invented, and counts are shown exactly as sent (never
@@ -44,73 +31,78 @@ function formatInstant(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
-// ReleasesPanel renders the labeled release history of one edition.
-export function ReleasesPanel({ editionId }: { editionId: string }): JSX.Element {
-  const [items, setItems] = useState<ReleaseProjectionWire[] | null>(null);
-  const [total, setTotal] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [retryTick, setRetryTick] = useState(0);
-  const generation = useRef(0);
+export function ReleasesPanel({ editionId }: { editionId: string }) {
+  return <EditionReleases key={editionId} editionId={editionId} />;
+}
+
+function EditionReleases({ editionId }: { editionId: string }) {
+  const load = useCallback((cursor?: string) =>
+    cursor ? listReleases(editionId, LIMIT, cursor) : listReleases(editionId, LIMIT), [editionId]);
+  const pages = useReleasePage(load);
+  const { page, error, reset } = pages;
+  const [offer, setOffer] = useState<Correction>();
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    const gen = ++generation.current;
-    setError(null);
-    listReleases(editionId, LIMIT)
-      .then((payload) => {
-        if (gen !== generation.current) return;
-        setItems(payload.items);
-        setTotal(payload.total);
-      })
-      .catch((err: unknown) => {
-        if (gen === generation.current) setError(errorMessage(err));
-      });
-  }, [editionId, retryTick]);
+    function changed(event: Event) {
+      const { from, to } = (event as CustomEvent<{ from: string; to?: string }>).detail;
+      if (editionId !== from && editionId !== to) return;
+      setNotice(to ? "Releases rebound to edition " + to + "." : "Binding revoked. Releases returned to pending imports.");
+      setOffer(undefined);
+      reset();
+    }
+    window.addEventListener(projectionChanged, changed);
+    return () => window.removeEventListener(projectionChanged, changed);
+  }, [editionId, reset]);
 
+  // Every event keeps its label. Offer correction only once per distinct
+  // producer and publication on the current page.
+  const shown = new Set<string>();
   return (
     <div className="work-releases">
       <h4>Releases</h4>
-      {error !== null ? (
+      {notice && <p role="status">{notice}</p>}
+      {error ? (
         <p className="login-hint" role="status">
-          Release history is unavailable: {error}
-          {" "}
-          <button type="button" onClick={() => setRetryTick((t) => t + 1)}>
-            Reload
-          </button>
+          Release history is unavailable: {error}{" "}
+          <Button onClick={pages.retry}>Reload</Button>
         </p>
-      ) : items === null ? (
-        <p className="library-loading">Loading releases…</p>
-      ) : items.length === 0 ? (
-        <p className="login-hint">No imported releases are bound to this edition.</p>
+      ) : !page ? (
+        <p className="library-loading" role="status">Loading releases…</p>
+      ) : page.items.length === 0 ? (
+        <p className="login-hint">{page.total ? "No more releases on this page." : "No imported releases are bound to this edition."}</p>
       ) : (
         <>
-          {total !== null && (
-            <p className="library-count">
-              {total} {total === 1 ? "release" : "releases"}
-            </p>
-          )}
+          <p className="library-count">{page.total} {page.total === 1 ? "release" : "releases"}</p>
           <ul className="library-list">
-            {items.map((item) => (
-              <li key={item.event_id} className="work-edition">
-                <span className="work-badge work-badge-imported">
-                  {item.event_type.replace(/_/g, " ")}
-                </span>
-                <span>{releaseSummary(item)}</span>
-                <span className="login-hint">
-                  from {item.publication_id ?? item.namespace}
-                </span>
-                {item.source_time !== null && item.source_time !== undefined && (
-                  <span className="login-hint">
-                    observed {formatInstant(item.source_time)} ·{" "}
-                  </span>
-                )}
-                <span className="login-hint">
-                  imported {formatInstant(item.created_at)}
-                </span>
-              </li>
-            ))}
+            {page.items.map(item => {
+              const { publication_id: publicationId, namespace } = item;
+              const key = JSON.stringify([namespace, publicationId]);
+              const canChange = item.edition_id === editionId && namespace?.trim() &&
+                publicationId?.trim() && !shown.has(key);
+              if (canChange) shown.add(key);
+              return (
+                <li key={JSON.stringify([namespace, item.event_id])} className="work-edition">
+                  <span className="work-badge work-badge-imported">{item.event_type.replace(/_/g, " ")}</span>
+                  <span>{releaseSummary(item)}</span>
+                  <span className="login-hint">Producer · <bdi>{namespace}</bdi></span>
+                  <span className="login-hint">from {publicationId || item.event_id}</span>
+                  {item.source_time && <span className="login-hint">observed {formatInstant(item.source_time)}</span>}
+                  <span className="login-hint">imported {formatInstant(item.created_at)}</span>
+                  {canChange && publicationId && <>
+                    <Button size="sm" onClick={() => setOffer({ namespace, publicationId, edition: editionId, action: "rebind" })}>Rebind</Button>
+                    <Button size="sm" onClick={() => setOffer({ namespace, publicationId, edition: editionId, action: "revoke" })}>Revoke</Button>
+                  </>}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
+      <ReleasePages name="releases" pages={pages} disabled={!!offer || (!page && !error)} />
+      {page && page.total > 0 && <Button size="sm" disabled={!!offer}
+        onClick={() => { setNotice(""); reset(); }}>Refresh releases</Button>}
+      {offer && <ReleaseCorrection offer={offer} close={() => setOffer(undefined)} />}
     </div>
   );
 }

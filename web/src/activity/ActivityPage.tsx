@@ -254,7 +254,14 @@ export function ActivityPage(): JSX.Element {
           {pageLoading ? "Loading more…" : "Load more"}
         </Button>
       )}
-      <PendingImportsPanel />
+      <PendingImportsPanel onBound={() => {
+        // Binding can add multiple rows to this feed. Retire the old page
+        // and cursor, including a load-more response already in flight.
+        generation.current++;
+        setNextCursor(null);
+        setPageLoading(false);
+        setRetryTick(t => t + 1);
+      }} />
     </section>
   );
 }

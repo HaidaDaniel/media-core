@@ -12,7 +12,7 @@ export interface ReleaseProjectionWire {
   event_id: string;
   event_type: string;
   namespace: string;
-  publication_id: string | null;
+  publication_id?: string | null;
   edition_id: string;
   work_id: string;
   release_id: string | null;
@@ -39,7 +39,7 @@ export interface PendingImportWire {
   event_id: string;
   event_type: string;
   namespace: string;
-  publication_id: string | null;
+  publication_id?: string | null;
   external_work_ref: string | null;
   release_id: string | null;
   release_number: string | null;
@@ -69,7 +69,7 @@ export interface ReleaseBindingWire {
   state: string;
   created_by: string;
   created_at: string;
-  replaces_id: string | null;
+  replaces_id?: string | null;
 }
 
 // listReleases reads the bounded release history of one edition, oldest
@@ -103,11 +103,22 @@ export function listPendingImports(
   return get<PendingImportListWire>(`/pending-imports?${qs.toString()}`);
 }
 
+// The optional v1 input predates producer selection. Always make its
+// documented default explicit on writes, even for older callers.
+const defaultNamespace = "release-watcher";
+
 export interface BindReleaseInput {
   publicationId: string;
   editionId: string;
   // The producer namespace; absent uses the stable default.
   namespace?: string;
+}
+
+// Resolve the exact active binding before offering a correction and again
+// at confirmation. A revoked producer/publication pair has no active row.
+export function getReleaseBinding(namespace: string, publicationId: string) {
+  const query = new URLSearchParams({ namespace, publication: publicationId });
+  return get<{ active: ReleaseBindingWire | null }>("/releases/bindings?" + query.toString());
 }
 
 // bindRelease explicitly maps one confirmed publication to an edition. It is
@@ -116,7 +127,7 @@ export interface BindReleaseInput {
 export function bindRelease(input: BindReleaseInput): Promise<ReleaseBindingWire> {
   return post<ReleaseBindingWire>("/releases/bindings", {
     request_id: newRequestID(),
-    ...(input.namespace !== undefined ? { namespace: input.namespace } : {}),
+    namespace: input.namespace ?? defaultNamespace,
     publication_id: input.publicationId,
     edition_id: input.editionId,
   });
@@ -130,7 +141,7 @@ export function rebindRelease(
 ): Promise<ReleaseBindingWire> {
   return post<ReleaseBindingWire>("/releases/bindings/rebind", {
     request_id: newRequestID(),
-    ...(input.namespace !== undefined ? { namespace: input.namespace } : {}),
+    namespace: input.namespace ?? defaultNamespace,
     publication_id: input.publicationId,
     edition_id: input.editionId,
   });
@@ -149,7 +160,7 @@ export function revokeRelease(
 ): Promise<{ status: string; namespace: string; publication_id: string }> {
   return del("/releases/bindings", {
     request_id: newRequestID(),
-    ...(input.namespace !== undefined ? { namespace: input.namespace } : {}),
+    namespace: input.namespace ?? defaultNamespace,
     publication_id: input.publicationId,
   });
 }

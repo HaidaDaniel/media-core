@@ -45,7 +45,7 @@ function queue(items: PendingImportWire[]) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   mockListPendingImports.mockResolvedValue(queue([]));
   mockBindRelease.mockResolvedValue({
     id: "b-1",
@@ -130,6 +130,31 @@ describe("pending imports panel", () => {
     expect(alert.textContent).toContain("already bound to a different edition");
     // The input is retained for the retry.
     expect((screen.getByLabelText("Edition id") as HTMLInputElement).value).toBe("e-9");
+  });
+
+  it("keeps the exact namespace and treats omitted publication ids as unbindable on later pages", async () => {
+    const notify = vi.fn();
+    const needle = "2026:00|event?+/&=";
+    mockListPendingImports
+      .mockResolvedValueOnce({ items: [pendingItem({ id: "0" })], next_cursor: needle, total: 3 })
+      .mockResolvedValueOnce(queue([
+        pendingItem({ id: "1", namespace: "another+producer" }),
+        pendingItem({ id: "2", publication_id: undefined }),
+      ]));
+    render(<PendingImportsPanel onBound={notify} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Next imports" }));
+    expect(await screen.findByText("evt-2")).not.toBeNull();
+    expect(mockListPendingImports).toHaveBeenLastCalledWith(50, needle);
+    expect(screen.getAllByLabelText("Edition id")).toHaveLength(1);
+    expect(screen.getByText(/another\+producer/)).not.toBeNull();
+    fireEvent.change(screen.getByLabelText("Edition id"), { target: { value: "e-3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bind" }));
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(mockBindRelease).toHaveBeenCalledWith({
+      namespace: "another+producer", publicationId: "pub-1", editionId: "e-3",
+    });
+    expect(await screen.findByText("0 pending imports")).not.toBeNull();
+    expect(mockListPendingImports).toHaveBeenLastCalledWith(50);
   });
 
   it("shows the empty state when nothing is pending", async () => {
