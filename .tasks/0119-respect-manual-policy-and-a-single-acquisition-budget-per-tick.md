@@ -1,6 +1,6 @@
 # Task 0119 - Respect manual policy and a single acquisition budget per tick
 
-State: review
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: bugfix
