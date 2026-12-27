@@ -79,8 +79,10 @@ test("first sparse download, persisted pause and new local revision on a tempora
   expect((await plan()).policy).toMatchObject({ enabled: true, mode: "manual" });
   // Publish a synthetic inbox chapter out of band. The download panel
   // must refresh the actual reader and edition, even without a new lookup.
-  const preview = (await (await page.request.post(api + "/library-browser/import-preview", { headers,
-    data: { provider: "narou", source_id: "n1234a", name: "book" } })).json()).data;
+  const inspection = await page.request.post(api + "/library-browser/import-preview", { headers,
+    data: { provider: "narou", source_id: "n1234a", name: "book" } });
+  expect(inspection.status()).toBe(200);
+  const preview = (await inspection.json()).data;
   expect(preview.edition_id).toBe(source.edition_id);
   const imported = await page.request.post(api + "/library-browser/import", { headers,
     data: { provider: "narou", source_id: "n1234a", language: source.language, title: source.title, name: "book",

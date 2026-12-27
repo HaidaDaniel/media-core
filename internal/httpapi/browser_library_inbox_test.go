@@ -49,6 +49,10 @@ func TestBrowserInboxConfirmation(t *testing.T) {
 	send("", map[string]any{"name": "story.txt", "provider": "narou", "source_id": "n132a", "language": "ja", "title": "Book"}, 400)
 	state(baseline, 1)
 	target := map[string]any{"name": "story.txt", "provider": "narou", "source_id": "n132a"}
+	withoutOrigin, _ := doJSON(t, srv, http.MethodPost, endpoint+"-preview", map[string]string{"Cookie": headers["Cookie"], "Origin": ""}, target)
+	if withoutOrigin.StatusCode != http.StatusForbidden {
+		t.Fatalf("preview without Origin status=%d", withoutOrigin.StatusCode)
+	}
 	preview := send("-preview", target, 200)
 	if preview["edition_id"] != edition || preview["base_revision"] != baseline || len(preview["preview_id"].(string)) != 64 {
 		t.Fatalf("preview = %v", preview)

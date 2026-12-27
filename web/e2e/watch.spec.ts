@@ -36,9 +36,12 @@ test("Narou preview, one confirmed watch and retained original after disconnect"
     },
   });
   expect((await updated.json()).data.language).toBe("ja-JP");
-  const preview = (await (await page.request.post(fixture.origin + "/api/v1/library-browser/import-preview", {
+  const inspection = await page.request.post(fixture.origin + "/api/v1/library-browser/import-preview", {
+    headers: { Origin: fixture.origin, "X-CSRF-Token": csrf },
     data: { provider: "narou", source_id: "n1234a", name: "book" },
-  })).json()).data;
+  });
+  expect(inspection.status()).toBe(200);
+  const preview = (await inspection.json()).data;
   expect(preview.edition_id).toBe(edition);
   const published = await page.request.post(fixture.origin + "/api/v1/library-browser/import", {
     headers: { Origin: fixture.origin, "X-CSRF-Token": csrf }, data: {
