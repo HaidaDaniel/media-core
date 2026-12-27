@@ -18,7 +18,7 @@ CREATE TABLE watch_inventory_changes (
     seq INTEGER PRIMARY KEY,
     producer TEXT NOT NULL,
     watch_id TEXT NOT NULL,
-    generation TEXT NOT NULL,
+    generation TEXT, -- NULL distinguishes event transitions from a complete inventory
     observed_at TEXT NOT NULL,
     source_id TEXT NOT NULL,
     number INTEGER NOT NULL,
@@ -28,7 +28,9 @@ CREATE TABLE watch_inventory_changes (
     source_updated_at TEXT NOT NULL,
     change TEXT NOT NULL CHECK(change IN ('discovered','changed','moved','removed','restored')),
     FOREIGN KEY(producer, watch_id) REFERENCES watch_links(producer, watch_id),
-    FOREIGN KEY(source_id, number) REFERENCES chapter_keys(source_id, number)
+    -- Events can precede the first confirmed external key.
+    FOREIGN KEY(source_id) REFERENCES content_sources(id),
+    CHECK(generation IS NOT NULL OR change IN ('removed','restored'))
 );
 CREATE INDEX watch_inventory_last ON watch_inventory_changes(producer, watch_id, number, seq DESC);
 
@@ -48,7 +50,7 @@ BEGIN
            COALESCE(o.external_id, CASE WHEN COALESCE(o.kind,'chapter')='chapter' AND s.provider='narou'
              AND EXISTS (SELECT 1 FROM watch_links w JOIN watch_inventory_changes h
                ON h.producer=w.producer AND h.watch_id=w.watch_id AND h.number=k.number
-               WHERE w.content_source_id=k.source_id AND h.external_id=k.external_id)
+               WHERE w.content_source_id=k.source_id AND h.external_id=k.external_id AND h.generation IS NOT NULL)
              THEN k.external_id END)
     FROM chapter_keys k JOIN content_sources s ON s.id=k.source_id
     LEFT JOIN chapter_order o ON o.rowid=(

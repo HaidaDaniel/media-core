@@ -215,3 +215,124 @@ func TestWatchSnapshotStableKeyOnFirstPublication(t *testing.T) {
 		t.Error("accepted generation rollback", err)
 	}
 }
+
+func TestWatchSnapshotTrustedGeneration(t *testing.T) {
+	for _, head := range []bool{false, true} {
+		s, _, w := inventoryFixture(t)
+		ctx := t.Context()
+		book := observedBook(1, 3)
+		if head {
+			d, err := s.ApplyWatchInventory(ctx, w, "grant", book)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w = d.Link
+		} else {
+			if _, err := s.UpsertRemoteChapters(ctx, w.Provider, w.SourceID, []RemoteChapterUpdate{{Number: 3, ReleaseID: "N1234A/3", ObservedAt: FormatInstant(book.ObservedAt)}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w, err := s.ObserveWatch(ctx, w, WatchObservation{State: "active", Generation: "g9"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ObserveWatch(ctx, w, WatchObservation{State: "active", Generation: "g2"}); !errors.Is(err, ErrRevisionConflict) {
+			t.Fatal("rewound trusted observation", err)
+		}
+		for _, older := range []WatchInventory{observedBook(2), book} {
+			if _, err := s.ApplyWatchInventory(ctx, w, "grant", older); !errors.Is(err, ErrRevisionConflict) {
+				t.Fatal("stale inventory", err)
+			}
+		}
+		if got, err := s.WatchForSource(ctx, w.Provider, w.SourceID); err != nil || got != w {
+			t.Fatal(got, err)
+		}
+		if rows, err := s.ListRemoteChapters(ctx, w.Provider, w.SourceID, false); err != nil || len(rows) != 1 {
+			t.Fatal(rows, err)
+		}
+		if d, err := s.ApplyWatchInventory(ctx, w, "grant", observedBook(10)); err != nil || !slices.Equal(d.Removed, []int{3}) {
+			t.Fatal(d, err)
+		}
+	}
+}
+
+func TestWatchSnapshotEventTransitions(t *testing.T) {
+	s, db, w := inventoryFixture(t)
+	ctx := t.Context()
+	event := func(g int, removed bool, title string) {
+		t.Helper()
+		u := RemoteChapterUpdate{Number: 3, ReleaseID: "N1234A/3", Title: title, Removed: removed, ObservedAt: FormatInstant(observedBook(g).ObservedAt)}
+		for range 2 {
+			if _, err := s.UpsertRemoteChapters(ctx, w.Provider, w.SourceID, []RemoteChapterUpdate{u}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	event(1, true, "old")
+	d, err := s.ApplyWatchInventory(ctx, w, "grant", observedBook(2, 3))
+	if err != nil || !slices.Equal(d.Restored, []int{3}) {
+		t.Fatal(d, err)
+	}
+	event(3, true, "gone")
+	event(4, false, "returned")
+	d, err = s.ApplyWatchInventory(ctx, d.Link, "grant", observedBook(5))
+	if err != nil || !slices.Equal(d.Removed, []int{3}) {
+		t.Fatal(d, err)
+	}
+	var history string
+	err = db.QueryRow(`SELECT group_concat(note,',') FROM (
+	SELECT COALESCE(generation,'event')||'/'||change||'/'||title AS note
+	FROM watch_inventory_changes WHERE number=3 ORDER BY seq)`).Scan(&history)
+	if err != nil || history != "event/removed/old,g2/restored/3,event/removed/gone,event/restored/returned,g5/removed/returned" {
+		t.Fatal(history, err)
+	}
+	// A matching live title cannot establish that published bytes after
+	// a re-add are still the provider's current bytes.
+	if _, err := s.PublishRevision(ctx, PublishRequest{Provider: w.Provider, SourceID: w.SourceID, Title: "Example", Language: "ja", Chapters: []InputChapter{chapter(3, "three")}}); err != nil {
+		t.Fatal(err)
+	}
+	event(6, false, "3")
+	d, err = s.ApplyWatchInventory(ctx, d.Link, "grant", observedBook(7, 3))
+	if err != nil || !slices.Equal(d.Changed, []int{3}) {
+		t.Fatal(d, err)
+	}
+	d, err = s.ApplyWatchInventory(ctx, d.Link, "grant", observedBook(8, 3))
+	if err != nil || len(d.Changed) != 0 {
+		t.Fatal(d, err)
+	}
+}
+
+func TestWatchSnapshotLegacyMetadata(t *testing.T) {
+	s, db, w := inventoryFixture(t)
+	ctx := t.Context()
+	_, err := s.PublishRevision(ctx, PublishRequest{Provider: w.Provider, SourceID: w.SourceID, Title: "Example", Language: "ja", Chapters: []InputChapter{chapter(3, "three"), chapter(4, "four")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := FormatInstant(observedBook(1).ObservedAt)
+	// Pre-upgrade rows have no per-key history, including a prior tombstone.
+	_, err = db.Exec(`INSERT INTO acquisition_remote_chapters(provider,source_id,number,release_id,title,dirty,removed_at,observed_at,updated_at) VALUES
+	('narou','n1234a',3,'N1234A/3','old title',0,NULL,?,?),
+	('narou','n1234a',4,'N1234A/4','4',0,NULL,?,?),
+	('narou','n1234a',5,'N1234A/5','gone',0,?,?,?)`, stamp, stamp, stamp, stamp, stamp, stamp, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := observedBook(2, 3, 4, 5)
+	d, err := s.ApplyWatchInventory(ctx, w, "grant", book)
+	if err != nil || !slices.Equal(d.Changed, []int{3}) || !slices.Equal(d.Restored, []int{5}) {
+		t.Fatal(d, err)
+	}
+	rows, err := s.ListRemoteChapters(ctx, w.Provider, w.SourceID, false)
+	if err != nil || len(rows) != 3 || !rows[0].Dirty || rows[1].Dirty {
+		t.Fatal(rows, err)
+	}
+	var count int
+	err = db.QueryRow("SELECT count(*) FROM watch_inventory_changes WHERE number=5 AND change='removed' AND title='gone' AND observed_at=?", stamp).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	if d, err = s.ApplyWatchInventory(ctx, d.Link, "grant", book); err != nil || d.Applied || len(d.Changed) != 0 {
+		t.Fatal(d, err)
+	}
+}

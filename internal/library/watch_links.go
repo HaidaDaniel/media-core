@@ -205,6 +205,9 @@ func (s *Store) ObserveWatch(ctx context.Context, expected WatchLink, page Watch
 	}
 	w.Observed = page.State
 	if page.Generation != "" {
+		if !advancesGeneration(w.Generation, page.Generation) {
+			return WatchLink{}, ErrRevisionConflict
+		}
 		w.Generation = page.Generation
 	}
 	if len(page.Events) > 0 {

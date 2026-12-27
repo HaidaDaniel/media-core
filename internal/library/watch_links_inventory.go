@@ -96,14 +96,33 @@ func validateSnapshot(w WatchLink, snap WatchInventory) (string, error) {
 	return fmt.Sprintf("%x", hash.Sum(nil)), nil
 }
 
+// Without two complete, timed observations, only the producer's numeric
+// generation sequence (or exact equality) proves a non-regressing read.
+func advancesGeneration(previous, next string) bool {
+	if previous == "" || previous == next {
+		return true
+	}
+	a, ea := strconv.ParseUint(strings.TrimPrefix(previous, "g"), 10, 64)
+	b, eb := strconv.ParseUint(strings.TrimPrefix(next, "g"), 10, 64)
+	return ea == nil && eb == nil && strings.HasPrefix(previous, "g") && strings.HasPrefix(next, "g") && b > a
+}
+
 func checkInventoryHead(ctx context.Context, tx *sql.Tx, w WatchLink, snap WatchInventory, digest string) (bool, error) {
 	var generation, stamp, prior string
 	err := tx.QueryRowContext(ctx, `SELECT generation,observed_at,digest FROM watch_inventory_heads WHERE producer=? AND watch_id=?`, w.Producer, w.WatchID).Scan(&generation, &stamp, &prior)
 	if errors.Is(err, sql.ErrNoRows) {
+		if !advancesGeneration(w.Generation, snap.Generation) {
+			return false, ErrRevisionConflict
+		}
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	// The link may already carry a newer trusted observation than the
+	// last fully materialized inventory. Check both, even for a replay.
+	if generation != w.Generation && !advancesGeneration(w.Generation, snap.Generation) {
+		return false, ErrRevisionConflict
 	}
 	previous, err := time.Parse(time.RFC3339Nano, stamp)
 	if err != nil || snap.ObservedAt.Before(previous) {

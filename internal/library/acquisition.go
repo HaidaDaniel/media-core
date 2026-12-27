@@ -156,6 +156,12 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 		if observed == "" {
 			observed = now
 		}
+		// Preserve a pre-upgrade tombstone before an event clears it.
+		if !u.Removed {
+			if err := rememberRemoteTransition(ctx, tx, provider, sourceID, u.Number, true); err != nil {
+				return 0, err
+			}
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO acquisition_remote_chapters
 			(provider, source_id, number, release_id, title, url, dirty, removed_at, observed_at, updated_at)
 			VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), ?, ?)
@@ -175,6 +181,11 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 		if n, err := res.RowsAffected(); err != nil {
 			return 0, err
 		} else {
+			if n != 0 {
+				if err := rememberRemoteTransition(ctx, tx, provider, sourceID, u.Number, u.Removed); err != nil {
+					return 0, err
+				}
+			}
 			applied += int(n)
 		}
 	}

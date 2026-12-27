@@ -9,6 +9,26 @@ import (
 	"time"
 )
 
+// Keep a watch's removal history across event -> event and event ->
+// snapshot transitions. No event establishes a generation or a chapter key.
+// Capture only a state transition, even when a whole page is replayed.
+func rememberRemoteTransition(ctx context.Context, tx *sql.Tx, provider, source string, number int, removed bool) error {
+	if provider != "narou" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO watch_inventory_changes
+ (producer,watch_id,generation,observed_at,source_id,number,external_id,position,title,source_updated_at,change)
+ SELECT w.producer,w.watch_id,NULL,r.observed_at,s.id,r.number,r.release_id,h.position,COALESCE(r.title,''),COALESCE(h.source_updated_at,''),
+ CASE WHEN r.removed_at IS NULL THEN 'restored' ELSE 'removed' END
+ FROM acquisition_remote_chapters r JOIN content_sources s ON s.provider=r.provider AND s.external_id=r.source_id
+ JOIN watch_links w ON w.content_source_id=s.id
+ LEFT JOIN watch_inventory_changes h ON h.seq=(
+ SELECT seq FROM watch_inventory_changes WHERE producer=w.producer AND watch_id=w.watch_id AND number=r.number ORDER BY seq DESC LIMIT 1)
+ WHERE r.provider=? AND r.source_id=? AND r.number=? AND r.release_id=upper(r.source_id)||'/'||r.number
+ AND (r.removed_at IS NOT NULL)=? AND COALESCE(h.change='removed',0)<>?`, provider, source, number, removed, removed)
+	return err
+}
+
 // Local aliases and published membership are separate. A key can outlive
 // every current chapter, or predate its first successful acquisition.
 type inventoryAlias struct {
@@ -41,10 +61,10 @@ func inventoryAliases(ctx context.Context, tx *sql.Tx, source string) (map[int]i
 }
 
 type previousChapter struct {
-	number                              int
-	position                            int64
-	external, title, removedAt, updated string
-	dirty, wasRemoved, recorded         bool
+	number                                     int
+	position                                   int64
+	external, title, removedAt, updated        string
+	dirty, wasRemoved, recorded, eventRestored bool
 }
 
 // Compare source metadata with the last complete observation. Events may
@@ -52,7 +72,7 @@ type previousChapter struct {
 func previousInventory(ctx context.Context, tx *sql.Tx, w WatchLink, at time.Time) (map[int]previousChapter, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT r.number,COALESCE(r.release_id,''),r.dirty,COALESCE(r.removed_at,''),r.observed_at,
  h.seq IS NOT NULL,COALESCE(h.position,0),COALESCE(h.title,r.title,''),COALESCE(h.source_updated_at,''),
- COALESCE(h.change='removed',r.removed_at IS NOT NULL)
+ COALESCE(h.change='removed',r.removed_at IS NOT NULL),COALESCE(h.generation IS NULL AND h.change='restored',0)
  FROM acquisition_remote_chapters r LEFT JOIN watch_inventory_changes h ON h.seq=(
  SELECT seq FROM watch_inventory_changes WHERE producer=? AND watch_id=? AND number=r.number ORDER BY seq DESC LIMIT 1)
  WHERE r.provider=? AND r.source_id=?`, w.Producer, w.WatchID, w.Provider, w.SourceID)
@@ -64,7 +84,7 @@ func previousInventory(ctx context.Context, tx *sql.Tx, w WatchLink, at time.Tim
 	for rows.Next() {
 		var ch previousChapter
 		var observed string
-		if err := rows.Scan(&ch.number, &ch.external, &ch.dirty, &ch.removedAt, &observed, &ch.recorded, &ch.position, &ch.title, &ch.updated, &ch.wasRemoved); err != nil {
+		if err := rows.Scan(&ch.number, &ch.external, &ch.dirty, &ch.removedAt, &observed, &ch.recorded, &ch.position, &ch.title, &ch.updated, &ch.wasRemoved, &ch.eventRestored); err != nil {
 			return nil, err
 		}
 		when, err := time.Parse(time.RFC3339Nano, observed)
@@ -125,6 +145,11 @@ func projectInventory(ctx context.Context, tx *sql.Tx, source string, w WatchLin
 				return err
 			}
 		}
+		if !prev.recorded && prev.removedAt != "" && !ch.Removed {
+			if err := rememberRemoteTransition(ctx, tx, w.Provider, w.SourceID, n, true); err != nil {
+				return err
+			}
+		}
 		change := ""
 		removed := ""
 		dirty := prev.dirty
@@ -143,9 +168,14 @@ func projectInventory(ctx context.Context, tx *sql.Tx, source string, w WatchLin
 			case prev.wasRemoved || prev.removedAt != "":
 				change = "restored"
 				delta.Restored = append(delta.Restored, n)
+			case !prev.recorded && prev.title != "" && prev.title != ch.Title:
+				// A legacy live observation predates the first full inventory.
+				change = "changed"
 			case !prev.recorded:
 				change = "discovered"
-			case prev.title != ch.Title || prev.updated != updated:
+			case prev.eventRestored || prev.title != ch.Title || prev.updated != updated:
+				// Re-confirm a live event restoration against a complete read,
+				// even if the producer kept the same title and timestamp.
 				change = "changed"
 			case prev.position != ch.Position:
 				change = "moved"
