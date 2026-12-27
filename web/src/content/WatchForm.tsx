@@ -65,6 +65,8 @@ interface Props {
 export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved }: Props) {
   const pinned = !!edition && !!initialURL;
   const [url, setUrl] = useState(initialURL);
+  // Only typed metadata or the current edition can supply a fallback.
+  // A discovered title belongs to the preview that returned it.
   const [title, setTitle] = useState(initialTitle);
   const [watchID, setWatchID] = useState("");
   const [view, setView] = useState<WatchView>();
@@ -97,7 +99,6 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
       if ((target && next.edition_id !== target) || (pinned && next.canonical_url !== initialURL)) throw new Error();
       setView(next);
       if (optionalID.current && next.issue === "watcher_reconciliation_required") optionalID.current.open = true;
-      if (next.title) setTitle(next.title);
     } catch (e) { setError(watchError(e)); }
     finally { setPending(""); }
   }
@@ -142,10 +143,15 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
     <fieldset disabled={!!pending}>
       <label>Narou book URL
         <Input type="url" readOnly={pinned} placeholder="https://ncode.syosetu.com/…" value={url} autoComplete="off" required
-          onChange={e => { setUrl(e.target.value); invalidate(); }} />
+          onChange={e => {
+            if (saved) setTitle(initialTitle);
+            if (url.trim() && e.target.value.trim() !== url.trim()) setWatchID("");
+            setUrl(e.target.value);
+            invalidate();
+          }} />
       </label>
       <label>Book title
-        <Input readOnly={pinned} value={title} placeholder="Use saved metadata if available" maxLength={512}
+        <Input readOnly={pinned} value={view?.title || title} placeholder="Use saved metadata if available" maxLength={512}
           onChange={e => { setTitle(e.target.value); invalidate(); }} />
       </label>
       <details ref={optionalID}>

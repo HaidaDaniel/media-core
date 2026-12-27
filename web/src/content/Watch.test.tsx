@@ -207,3 +207,29 @@ it("keeps the first interval draft while retrying a failed list refresh on a sec
   await screen.findByLabelText("Source n2345a");
   expect((screen.getByLabelText("Interval in seconds") as HTMLInputElement).value).toBe("7200");
 });
+
+it.each(["", "Second title"])("does not reuse discovered metadata when changing books (%s)", async title => {
+  const second = { ...book, canonical_url: url.replace("1234", "3456"), source_id: "n3456a", title };
+  const api = vi.fn().mockResolvedValueOnce(response(local)).mockResolvedValueOnce(response(second))
+    .mockResolvedValueOnce(response({ ...second, bound: true, edition_id: "e2", work_id: "w2" }));
+  vi.stubGlobal("fetch", api);
+  render(<MemoryRouter><QuickAddPage /></MemoryRouter>);
+  fireEvent.click(screen.getByText("Add a Narou book"));
+  const address = screen.getByLabelText("Narou book URL");
+  fireEvent.change(address, { target: { value: url } });
+  fireEvent.change(screen.getByLabelText("Watch ID"), { target: { value: "previous" } });
+  fireEvent.click(screen.getByText("Preview source"));
+  await screen.findByText("Saved locally · n1234a");
+  expect((screen.getByLabelText("Book title") as HTMLInputElement).value).toBe(book.title);
+  fireEvent.change(address, { target: { value: second.canonical_url } });
+  fireEvent.click(screen.getByText("Preview source"));
+  await screen.findByText(second.canonical_url);
+  expect(JSON.parse(api.mock.calls[1][1].body)).toEqual({ title: "", url: second.canonical_url });
+  if (!title) {
+    expect(screen.queryByText("Save locally")).toBeNull();
+    return;
+  }
+  fireEvent.click(screen.getByText("Save locally"));
+  await screen.findByText(/Source saved/);
+  expect(JSON.parse(api.mock.calls[2][1].body)).toMatchObject({ title, url: second.canonical_url });
+});
