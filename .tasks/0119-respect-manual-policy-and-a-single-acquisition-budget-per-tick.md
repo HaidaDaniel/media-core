@@ -24,8 +24,13 @@ Separate sync planning from draining in tick. Re-read mode at claim. Only explic
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
 
+- internal/library/store.go
+- internal/library/acquisition.go
+- internal/acquisition/engine.go
+
 ## Files allowed to edit
 
+- internal/library/store.go
 - internal/library/acquisition*.go
 - internal/cli/acquisition*.go
 - internal/acquisition/watch*.go
@@ -91,6 +96,7 @@ Separate sync planning from draining in tick. Re-read mode at claim. Only explic
 
 ## Notes
 
+- Execution clarification before claim. PublishRevision returns before PostCASGuard when a digest was already stored or a concurrent CAS picked the same digest. The acquisition lease, policy and completion receipt must be checked and written in the same transaction for all guarded paths. Preserve ordinary unguarded publication behavior and immutable history.
 - Milestone: W1. Unified Media Library · media-core · P0 · complexity medium · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/cli/acquisition*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
