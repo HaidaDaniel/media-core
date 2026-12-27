@@ -161,6 +161,10 @@ export class WatchFixture {
     }, { timeout: 15000 }).toBe(401);
   }
 
+  replaceInboxChapter(text: string) {
+    writeFileSync(path.join(this.dir, "library", "inbox", "book", "0001.txt"), text);
+  }
+
   async login(page: Page) {
     await page.goto(this.origin + "/login");
     await page.getByLabel("Owner secret").fill(this.secret);

@@ -264,7 +264,7 @@ replay is a no-op and unchanged chapter bytes are stored once in `blobs/`.
 The source must already be explicitly bound; nothing is inferred from a title
 or file name.
 
-Invalid entries are moved to `<library-root>/quarantine/<transaction-id>/`
+During CLI import, invalid entries are moved to `<library-root>/quarantine/<transaction-id>/`
 with a bounded `reason.txt`. Nothing is served from quarantine and the
 database is unchanged. No new migration was added: the revision manifest,
 event state and existing audit surfaces already record the publication, and
@@ -280,3 +280,36 @@ incorrect fetch grant when the external reference came from B. After the
 fix both the independent overlay and `go test -count=1 -v -run TestChapterKeys ./internal/library`
 passed, including rejection of rebinding after rollback and rollback of
 all chapter and alias inserts on a post-CAS failure.
+### Session import confirmation (0132)
+
+A signed-in browser posts `name` to `/api/v1/library-browser/import-preview`
+for inspection. To publish, include `provider` and the external `source_id`
+of a bound source in that preview. Check the returned destination edition,
+current revision, title, language and duplicate candidates. Only a bound
+preview contains `preview_id`. An older client can still inspect by name.
+Refresh the client before writing.
+
+POST to `/api/v1/library-browser/import` with the exact preview values for
+`name`, `provider`, `source_id`, `edition_id`, `base_revision` (empty for
+the first publication), `preview_id`, `language` and `title`. Set
+`override_duplicates` only after reviewing the reported matches. A bound
+`dry_run` validates without publication. The existing CLI commands keep
+their own validation and quarantine behavior.
+
+The digest covers the original TXT, EPUB or PDF bytes (up to 256 MiB), or
+the ordered numbers and byte hashes of canonical directory chapters (up to
+64 MiB total), the source row and metadata, revision and displayed duplicate
+set. Title matching samples up to ten library results and up to 64 other
+staged entries. This heuristic can miss matches. It never merges works.
+The digest is a consistency check. Normal session write checks still apply.
+Finish staging before inspection and keep the staging area private.
+
+Confirmation re-reads the entry once and publishes the checked snapshot.
+The source pointer, edition and library candidates are checked in the same
+database transaction. A file arriving after this read needs a new preview.
+A missing proof is rejected. On conflict, inspect the current source, then
+review the entry again. Failed browser requests leave staged files in place.
+If a response was lost, the same request against a still-current, verified
+revision returns `already_present`. A newer revision is never replaced by a
+historical retry. Use the existing recovery procedure for damaged revisions
+or uncommitted staging after interruption.

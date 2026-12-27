@@ -160,57 +160,87 @@ describe("ContentPage", () => {
     expect(screen.queryByText("作品")).toBeNull();
   });
 
-  it("previews an inbox entry before confirming the import and surfaces the published revision", async () => {
+  it("invalidates preview and override on a changed name, producer or edition context", async () => {
     mocks.status.mockResolvedValue(configured);
     mocks.previewInbox.mockResolvedValue({
-      name: "book.epub", format: "epub", chapters: 3, title: "Издание", creator: "Автор",
-      language: "ru", duplicates: [{ where: "library", work_id: "w1", title: "Издание" }],
+      name: "a.txt", format: "txt", chapters: 1, title: "First", language: "ja",
+      provider: "narou", source_id: "n2166fe", edition_id: "e1", base_revision: "", preview_id: "a".repeat(64),
+      duplicates: [{ where: "library", title: "First" }],
     });
-    mocks.importInbox.mockResolvedValue({
-      name: "book.epub", status: "imported", chapters: 3, revision_id: "rev9",
-    });
+    render(<ContentPage />);
+    const source = await screen.findByLabelText("Source id");
+    fireEvent.change(source, { target: { value: "n2166fe" } });
+    const inbox = screen.getByLabelText("Inbox entry name");
+    const preview = () => screen.getByRole("button", { name: "Preview entry" });
+    const confirm = () => screen.queryByRole("button", { name: "Confirm import" });
+    fireEvent.change(inbox, { target: { value: "a.txt" } });
+    fireEvent.click(preview());
+    fireEvent.click(await screen.findByLabelText("Override duplicate detection"));
+    fireEvent.change(inbox, { target: { value: "b.txt" } });
+    expect(confirm()).toBeNull();
+    fireEvent.change(inbox, { target: { value: "a.txt" } });
+    fireEvent.click(preview());
+    expect((await screen.findByLabelText("Override duplicate detection") as HTMLInputElement).checked).toBe(false);
+    fireEvent.change(source, { target: { value: "another" } });
+    expect(confirm()).toBeNull();
+    fireEvent.change(source, { target: { value: "n2166fe" } });
+    fireEvent.click(preview());
+    await screen.findByLabelText("Override duplicate detection");
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "other" } });
+    expect(confirm()).toBeNull();
+    expect(mocks.importInbox).not.toHaveBeenCalled();
+  });
+
+  it("inspects without publishing, requires a bound preview and carries only its duplicate decision", async () => {
+    mocks.status.mockResolvedValue(configured);
+    const entry = { name: "book.epub", format: "epub", chapters: 3, title: "Издание", creator: "Автор",
+      language: "ru", duplicates: [{ where: "library", work_id: "w1", title: "Издание" }] };
+    const target = { provider: "narou", source_id: "n2166fe", edition_id: "e1",
+      base_revision: "b".repeat(64), preview_id: "a".repeat(64) };
+    mocks.previewInbox.mockResolvedValueOnce(entry).mockResolvedValueOnce({ ...entry, ...target });
+    mocks.importInbox.mockResolvedValue({ name: "book.epub", status: "imported", chapters: 3, revision_id: "rev9" });
     render(<ContentPage />);
     fireEvent.change(await screen.findByLabelText("Inbox entry name"), { target: { value: "book.epub" } });
     fireEvent.click(screen.getByRole("button", { name: "Preview entry" }));
     expect(await screen.findByText(/3 chapter/)).toBeDefined();
-    // The duplicate is surfaced, not silently merged.
     expect(screen.getByText(/Duplicate title candidates/)).toBeDefined();
-    // Confirming requires provider and source id; without them nothing is posted.
-    fireEvent.click(screen.getByRole("button", { name: "Confirm import" }));
-    expect(mocks.importInbox).not.toHaveBeenCalled();
-    // With a source selected, the confirmed import carries the override flag
-    // and the language detected by the preview, not a hardcoded default.
+    expect(screen.queryByRole("button", { name: "Confirm import" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Source id"), { target: { value: "n2166fe" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm import" }));
+    expect(screen.queryByText(/3 chapter/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preview entry" }));
+    const confirm = await screen.findByRole("button", { name: "Confirm import" });
+    fireEvent.click(confirm);
+    expect(mocks.importInbox).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Override duplicate detection"));
+    fireEvent.click(confirm);
     expect(await screen.findByText(/Imported revision rev9/)).toBeDefined();
-    expect(mocks.importInbox).toHaveBeenCalledWith(expect.objectContaining({
-      name: "book.epub", source_id: "n2166fe", language: "ru", override_duplicates: false,
-    }));
+    expect(mocks.importInbox).toHaveBeenCalledWith({
+      ...target, name: "book.epub", language: "ru", title: "Издание", override_duplicates: true, dry_run: false,
+    });
   });
 
-  it("surfaces the real quarantine reason from the server error instead of a generic notice", async () => {
+  it("ignores late previews and clears an outdated confirmation on failure", async () => {
     mocks.status.mockResolvedValue(configured);
-    mocks.previewInbox.mockResolvedValue({
-      name: "dup.epub", format: "epub", chapters: 2, title: "Издание",
-      duplicates: [{ where: "library", work_id: "w1", title: "Издание" }],
-    });
-    // The real server rejects a quarantined import with the reason file text
-    // (library.InboxImportResult is dropped on the error path), so the UI
-    // must surface that error verbatim rather than inventing a status.
-    mocks.importInbox.mockRejectedValue(new ApiError(
-      "invalid_argument", 400,
-      "library: invalid input: duplicate title candidates found (1); re-import with duplicate override to publish anyway",
-      false,
-    ));
+    const target = { format: "epub", chapters: 2, title: "Издание", provider: "narou", source_id: "n2166fe",
+      edition_id: "e1", language: "ru", preview_id: "c".repeat(64), base_revision: "" };
+    let finish!: (data: unknown) => void;
+    mocks.previewInbox.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ ...target, name: "latest.epub" });
+    mocks.importInbox.mockRejectedValue(new ApiError("revision_conflict", 409, "The stored revision changed.", false));
     render(<ContentPage />);
-    fireEvent.change(await screen.findByLabelText("Inbox entry name"), { target: { value: "dup.epub" } });
+    fireEvent.change(await screen.findByLabelText("Source id"), { target: { value: "n2166fe" } });
+    const name = screen.getByLabelText("Inbox entry name");
+    fireEvent.change(name, { target: { value: "old.epub" } });
     fireEvent.click(screen.getByRole("button", { name: "Preview entry" }));
-    expect(await screen.findByText(/2 chapter/)).toBeDefined();
-    fireEvent.change(screen.getByLabelText("Source id"), { target: { value: "n2166fe" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm import" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      /duplicate title candidates found \(1\); re-import with duplicate override/,
-    );
+    fireEvent.change(name, { target: { value: "latest.epub" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preview entry" }));
+    const confirm = await screen.findByRole("button", { name: "Confirm import" });
+    await act(async () => finish({ ...target, name: "old.epub", title: "Earlier" }));
+    expect(screen.queryByText(/Earlier/)).toBeNull();
+    fireEvent.click(confirm);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/stored revision changed.*preview again/);
+    expect(mocks.importInbox).toHaveBeenCalledWith(expect.objectContaining({ name: "latest.epub", override_duplicates: false }));
+    expect(screen.queryByRole("button", { name: "Confirm import" })).toBeNull();
   });
 
   it("imports an external translation bound to the looked-up source's confirmed revision", async () => {

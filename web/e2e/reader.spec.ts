@@ -65,7 +65,12 @@ test.beforeAll(async ({ request }) => {
   edition = created.edition_id;
   const source = { provider: "narou", source_id: "n1234a", language: "ja", title };
   await post("library-browser/sources", { ...source, edition_id: edition }, csrf_token);
-  const imported = await post("library-browser/import", { ...source, name: "book" }, csrf_token);
+  const preview = await post("library-browser/import-preview", {
+    provider: source.provider, source_id: source.source_id, name: "book",
+  }, csrf_token);
+  expect(preview.edition_id).toBe(edition);
+  const imported = await post("library-browser/import", { ...source, name: "book", edition_id: edition,
+    base_revision: preview.base_revision, preview_id: preview.preview_id }, csrf_token);
   expect(imported.chapters).toBe(51);
 });
 

@@ -445,19 +445,20 @@ type RecordProgressRequest struct {
 }
 
 // BrowserImportInbox is the browser-session path to manual library import.
-// It delegates to the same library service as the CLI and adds no new
-// validation policy. The transport owns only session, Origin and CSRF checks.
+// The library revalidates the browser's preview against the bound source.
+// The transport owns session, Origin and CSRF checks.
 func (s *Service) BrowserImportInbox(ctx context.Context, req library.InboxImportRequest) (library.InboxImportResult, error) {
-	if s.libraryRoot == "" {
-		return library.InboxImportResult{}, NewAppError(ErrConfigError, "the content library is not configured")
-	}
-	st, err := library.New(s.db.DB(), s.libraryRoot)
+	st, err := s.libraryStore()
 	if err != nil {
 		return library.InboxImportResult{}, err
 	}
-	res, err := st.ImportInbox(ctx, req)
+	res, err := st.ConfirmInboxImport(ctx, req)
 	if err != nil {
-		return res, mapLibraryError(err)
+		mapped := mapLibraryError(err)
+		if mapped.Code == ErrRevisionConflict {
+			return res, NewAppError(ErrRevisionConflict, "The staged file, target or duplicate candidates changed.")
+		}
+		return res, mapped
 	}
 	return res, nil
 }

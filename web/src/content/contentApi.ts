@@ -149,6 +149,9 @@ export function bindLibrarySource(input: BindSourceInput): Promise<SourceWire> {
 
 export interface ImportInput {
   name: string;
+  edition_id: string;
+  preview_id: string;
+  base_revision: string;
   provider: string;
   source_id: string;
   language: string;
@@ -170,6 +173,12 @@ export interface DuplicateCandidateWire {
 
 export interface InboxPreviewWire {
   name: string;
+  // Name-only inspections are read-only and have no target fields.
+  provider?: string;
+  source_id?: string;
+  edition_id?: string;
+  preview_id?: string;
+  base_revision?: string;
   format: string;
   chapters: number;
   title?: string;
@@ -179,8 +188,8 @@ export interface InboxPreviewWire {
   warnings?: string[];
 }
 
-export function previewInboxImport(name: string): Promise<InboxPreviewWire> {
-  return post<InboxPreviewWire>("/library-browser/import-preview", { name });
+export function previewInboxImport(name: string, target?: { provider: string; source_id: string }): Promise<InboxPreviewWire> {
+  return post<InboxPreviewWire>("/library-browser/import-preview", { name, ...target });
 }
 
 export interface ExternalTranslationInput {

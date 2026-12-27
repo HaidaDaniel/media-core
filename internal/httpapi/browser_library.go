@@ -134,6 +134,9 @@ func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
 		Title              string `json:"title"`
 		DryRun             bool   `json:"dry_run"`
 		OverrideDuplicates bool   `json:"override_duplicates"`
+		EditionID          string `json:"edition_id"`
+		PreviewID          string `json:"preview_id"`
+		BaseRevision       string `json:"base_revision"`
 	}
 	if !s.decodeBrowserBody(w, r, &req) {
 		return
@@ -142,6 +145,7 @@ func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
 		Name: req.Name, Provider: req.Provider, SourceID: req.SourceID,
 		Language: req.Language, Title: req.Title, DryRun: req.DryRun,
 		OverrideDuplicates: req.OverrideDuplicates,
+		EditionID:          req.EditionID, PreviewID: req.PreviewID, BaseRevision: req.BaseRevision,
 	})
 	if err != nil {
 		s.writeLibraryError(w, err)
@@ -154,9 +158,20 @@ func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
 // like the read routes: preview never publishes or quarantines.
 func (s *Server) handleBrowserImportPreview(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Provider string `json:"provider"`
+		SourceID string `json:"source_id"`
 	}
 	if !s.decodeBrowserBody(w, r, &req) {
+		return
+	}
+	if req.Provider != "" || req.SourceID != "" {
+		preview, err := s.catalog.BrowserPreviewBoundInbox(r.Context(), req.Name, req.Provider, req.SourceID)
+		if err != nil {
+			s.writeLibraryError(w, err)
+			return
+		}
+		writeSuccess(w, preview)
 		return
 	}
 	preview, err := s.catalog.BrowserPreviewInboxImport(r.Context(), req.Name)

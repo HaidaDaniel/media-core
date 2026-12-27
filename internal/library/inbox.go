@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,6 +36,11 @@ type InboxImportRequest struct {
 	Title              string
 	DryRun             bool
 	OverrideDuplicates bool
+	// The browser always requires the preview's target. CLI callers
+	// use ImportInbox directly and retain the original dry-run contract.
+	PreviewID    string
+	EditionID    string
+	BaseRevision string
 }
 
 // InboxImportResult reports a validated manual import.
@@ -91,7 +97,7 @@ func (s *Store) ImportInbox(ctx context.Context, req InboxImportRequest) (InboxI
 	pub, err := s.PublishRevision(ctx, PublishRequest{
 		Provider: req.Provider, SourceID: req.SourceID,
 		Language: req.Language, Title: req.Title,
-		Chapters: chapters,
+		Chapters:   chapters,
 		Provenance: Provenance{Version: 1, Publisher: "manual-inbox", PublishedAt: time.Now().UTC().Format(time.RFC3339)},
 	})
 	if err != nil {
@@ -157,14 +163,19 @@ func (s *Store) resolveInboxEntry(name string) (string, bool, error) {
 }
 
 func (s *Store) readInboxEntry(entry string) ([]InputChapter, string, error) {
-	items, err := os.ReadDir(entry)
+	dir, err := os.Open(entry)
 	if err != nil {
+		return nil, "cannot open inbox entry", err
+	}
+	defer dir.Close()
+	items, err := dir.ReadDir(maxInboxChapters + 1)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, "cannot read inbox entry", err
 	}
 	if len(items) == 0 {
 		return nil, "inbox entry is empty", fmt.Errorf("%w: inbox entry is empty", ErrInvalidInput)
 	}
-	if len(items) > maxInboxChapters+1 {
+	if len(items) > maxInboxChapters {
 		return nil, "inbox entry has too many files", fmt.Errorf("%w: too many files in inbox entry", ErrInvalidInput)
 	}
 	chapters := make([]InputChapter, 0, len(items))
@@ -185,14 +196,11 @@ func (s *Store) readInboxEntry(entry string) ([]InputChapter, string, error) {
 			return nil, fmt.Sprintf("file %q must be a regular, non-symlinked file", name),
 				fmt.Errorf("%w: file %q must be a regular file", ErrUnsafePath, name)
 		}
-		total += info.Size()
-		if total > maxInboxBytes {
-			return nil, "inbox entry exceeds the byte limit", fmt.Errorf("%w: inbox entry is too large", ErrInvalidInput)
-		}
-		raw, err := os.ReadFile(path)
+		raw, err := readInboxBytes(path, info, maxInboxBytes-total)
 		if err != nil {
-			return nil, "cannot read inbox file", err
+			return nil, "cannot read bounded inbox file", err
 		}
+		total += int64(len(raw))
 		if !utf8.Valid(raw) {
 			return nil, fmt.Sprintf("file %q is not valid UTF-8", name), fmt.Errorf("%w: file %q is not UTF-8", ErrInvalidInput, name)
 		}
@@ -200,6 +208,37 @@ func (s *Store) readInboxEntry(entry string) ([]InputChapter, string, error) {
 	}
 	sort.Slice(chapters, func(i, j int) bool { return chapters[i].Number < chapters[j].Number })
 	return chapters, "", nil
+}
+
+// Read through the inspected descriptor, limiting actual bytes even if
+// an SMB transfer is in progress. Never reopen the file to parse a PDF.
+func readInboxBytes(path string, info os.FileInfo, limit int64) ([]byte, error) {
+	if !info.Mode().IsRegular() {
+		return nil, ErrUnsafePath
+	}
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%w: inbox file exceeds the byte limit", ErrInvalidInput)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return nil, ErrUnsafePath
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != info.Size() || int64(len(data)) > limit {
+		return nil, fmt.Errorf("%w: inbox file changed during read", ErrInvalidInput)
+	}
+	return data, nil
 }
 
 func parseCanonicalFileName(name string) (int, bool) {
@@ -252,4 +291,3 @@ func (s *Store) quarantine(name, entry, reason string) (string, error) {
 	info := fmt.Sprintf("entry=%s\nreason=%s\nquarantined_at=%s\n", name, reason, time.Now().UTC().Format(time.RFC3339))
 	return dest, os.WriteFile(filepath.Join(dest, "reason.txt"), []byte(info), 0600)
 }
-

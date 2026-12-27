@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -80,11 +81,12 @@ func singleFileFormat(name string) (string, bool) {
 
 // extractedWork is one single file's extracted import content.
 type extractedWork struct {
-	Format   string
-	Title    string
-	Creator  string
-	Language string
-	Chapters []InputChapter
+	FileSHA256 string
+	Format     string
+	Title      string
+	Creator    string
+	Language   string
+	Chapters   []InputChapter
 }
 
 // extractInboxFile extracts one staged single file into import chapters.
@@ -106,10 +108,18 @@ func extractInboxFile(p string) (extractedWork, string, error) {
 	if info.Size() > maxInboxFileBytes {
 		return extractedWork{}, "inbox file exceeds the byte limit", fmt.Errorf("%w: inbox file is too large", ErrInvalidInput)
 	}
-	raw, err := os.ReadFile(p)
+	raw, err := readInboxBytes(p, info, maxInboxFileBytes)
 	if err != nil {
 		return extractedWork{}, "cannot read inbox file", err
 	}
+	work, reason, err := extractInboxBytes(format, raw)
+	if err == nil {
+		work.FileSHA256 = SHA256(raw)
+	}
+	return work, reason, err
+}
+
+func extractInboxBytes(format string, raw []byte) (extractedWork, string, error) {
 	switch format {
 	case "txt":
 		if !utf8.Valid(raw) {
@@ -120,16 +130,7 @@ func extractInboxFile(p string) (extractedWork, string, error) {
 		}
 		// Plain text carries no metadata; its first line is the title
 		// candidate used for preview and duplicate detection only.
-		title := ""
-		for _, line := range strings.Split(string(raw), "\n") {
-			if line = strings.TrimSpace(line); line != "" {
-				if len(line) > 200 {
-					line = line[:200]
-				}
-				title = line
-				break
-			}
-		}
+		title := inboxTextTitle(raw)
 		return extractedWork{Format: "txt", Title: title, Chapters: []InputChapter{{Number: 1, Text: raw}}}, "", nil
 	case "epub":
 		content, reason, err := extractEPUB(raw)
@@ -141,7 +142,7 @@ func extractInboxFile(p string) (extractedWork, string, error) {
 			Language: content.Language, Chapters: content.Chapters,
 		}, "", nil
 	case "pdf":
-		text, err := extractPDFText(p)
+		text, err := extractPDFText(raw)
 		if err != nil {
 			return extractedWork{}, "PDF text extraction failed (encrypted or corrupt?)", err
 		}
@@ -153,36 +154,66 @@ func extractInboxFile(p string) (extractedWork, string, error) {
 	return extractedWork{}, "unreachable format", fmt.Errorf("%w: unreachable format", ErrInvalidInput)
 }
 
+// Truncate only at a UTF-8 boundary. Otherwise encoding the preview as
+// JSON could change a multibyte title before the user returned it.
+func inboxTextTitle(raw []byte) string {
+	for line := range bytes.Lines(raw) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+		if len(line) > 200 {
+			end := 200
+			for end > 0 && !utf8.RuneStart(line[end]) {
+				end--
+			}
+			line = line[:end]
+		}
+		return string(line)
+	}
+	return ""
+}
+
 // PreviewInboxImport inspects one inbox entry without publishing or
 // quarantining anything. Directory entries preview in canonical mode;
 // single files preview their extracted metadata and duplicate candidates.
 func (s *Store) PreviewInboxImport(ctx context.Context, name string) (InboxPreview, error) {
-	entry, isDir, err := s.resolveInboxEntry(name)
+	work, err := s.inspectInbox(name)
 	if err != nil {
 		return InboxPreview{}, err
 	}
-	preview := InboxPreview{Name: name}
-	if isDir {
+	return s.inboxPreview(ctx, name, work)
+}
+
+// Inspection and extraction produce one in-memory snapshot. Both CLI
+// inspection and bound session confirmation use this same interpretation.
+func (s *Store) inspectInbox(name string) (extractedWork, error) {
+	entry, dir, err := s.resolveInboxEntry(name)
+	if err != nil {
+		return extractedWork{}, err
+	}
+	if dir {
 		chapters, _, err := s.readInboxEntry(entry)
 		if err != nil {
-			return InboxPreview{}, fmt.Errorf("inbox entry %q: %w", name, err)
+			return extractedWork{}, fmt.Errorf("inbox entry %q: %w", name, err)
 		}
-		preview.Format = "chapters"
-		preview.Chapters = len(chapters)
-		return preview, nil
+		return extractedWork{Format: "chapters", Chapters: chapters}, nil
 	}
 	work, reason, err := extractInboxFile(entry)
 	if err != nil {
-		return InboxPreview{}, fmt.Errorf("inbox entry %q: %s: %w", name, reason, err)
+		return extractedWork{}, fmt.Errorf("inbox entry %q: %s: %w", name, reason, err)
 	}
-	preview.Format = work.Format
-	preview.Chapters = len(work.Chapters)
-	preview.Title = work.Title
-	preview.Creator = work.Creator
-	preview.Language = work.Language
-	preview.Duplicates, err = s.duplicateCandidates(ctx, name, work.Title)
-	if err != nil {
-		return InboxPreview{}, err
+	return work, nil
+}
+
+func (s *Store) inboxPreview(ctx context.Context, name string, work extractedWork) (InboxPreview, error) {
+	preview := InboxPreview{Name: name, Format: work.Format, Chapters: len(work.Chapters), Title: work.Title, Creator: work.Creator, Language: work.Language}
+	if work.Format != "chapters" {
+		duplicates, err := s.duplicateCandidates(ctx, name, work.Title)
+		if err != nil {
+			return InboxPreview{}, err
+		}
+		preview.Duplicates = duplicates
 	}
 	return preview, nil
 }
@@ -196,7 +227,22 @@ func (s *Store) duplicateCandidates(ctx context.Context, excludeName, title stri
 	if key == "" {
 		return out, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT w.id, t.text
+	out, err := libraryDuplicates(ctx, s.db, key)
+	if err != nil {
+		return nil, err
+	}
+	staged, err := s.stagedDuplicateCandidates(excludeName, key)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, staged...), nil
+}
+
+func libraryDuplicates(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, key string) ([]InboxDuplicate, error) {
+	out := []InboxDuplicate{}
+	rows, err := q.QueryContext(ctx, `SELECT w.id, t.text
 		FROM work_titles t JOIN works w ON w.id = t.work_id
 		WHERE t.search_key = ? AND t.retired_at IS NULL
 		ORDER BY t.text, t.id LIMIT 10`, key)
@@ -217,11 +263,7 @@ func (s *Store) duplicateCandidates(ctx context.Context, excludeName, title stri
 		return nil, err
 	}
 	rows.Close()
-	staged, err := s.stagedDuplicateCandidates(excludeName, key)
-	if err != nil {
-		return nil, err
-	}
-	return append(out, staged...), nil
+	return out, nil
 }
 
 // stagedDuplicateCandidates extracts titles from other inbox entries and
@@ -234,13 +276,20 @@ func (s *Store) stagedDuplicateCandidates(excludeName, key string) ([]InboxDupli
 		return nil, err
 	}
 	inbox := filepath.Join(root, "inbox")
-	entries, err := os.ReadDir(inbox)
+	dir, err := os.Open(inbox)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
 		return nil, err
 	}
+	defer dir.Close()
+	// Stop enumerating after the scan budget plus the selected entry.
+	entries, err := dir.ReadDir(maxInboxStagedScan + 1)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	slices.SortFunc(entries, func(a, b os.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 	out := []InboxDuplicate{}
 	scanned := 0
 	for _, e := range entries {
@@ -266,27 +315,22 @@ func stagedEntryTitle(p string, isDir bool) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	if format == "pdf" {
+		return "", false
+	}
+	info, err := os.Lstat(p)
+	if err != nil {
+		return "", false
+	}
+	raw, err := readInboxBytes(p, info, maxInboxFileBytes)
+	if err != nil {
+		return "", false
+	}
 	switch format {
 	case "txt":
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			return "", false
-		}
-		for _, line := range strings.Split(string(raw), "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" {
-				if len(line) > 200 {
-					line = line[:200]
-				}
-				return line, true
-			}
-		}
-		return "", false
+		title := inboxTextTitle(raw)
+		return title, title != ""
 	case "epub":
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			return "", false
-		}
 		content, _, err := extractEPUB(raw)
 		if err != nil {
 			return "", false
@@ -583,12 +627,11 @@ func readBoundedZipFile(f *zip.File, limit int64) ([]byte, error) {
 // extractPDFText extracts a PDF's plain text through the recorded
 // pure-Go extractor (ADR-0026). Encrypted or corrupt PDFs fail here and
 // quarantine with a reason.
-func extractPDFText(p string) (string, error) {
-	file, reader, err := pdf.Open(p)
+func extractPDFText(raw []byte) (string, error) {
+	reader, err := pdf.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
 		return "", fmt.Errorf("%w: pdf open: %v", ErrInvalidInput, err)
 	}
-	defer file.Close()
 	plain, err := reader.GetPlainText()
 	if err != nil {
 		return "", fmt.Errorf("%w: pdf text: %v", ErrInvalidInput, err)
@@ -700,7 +743,7 @@ func (s *Store) importInboxSingleFile(ctx context.Context, req InboxImportReques
 	pub, err := s.PublishRevision(ctx, PublishRequest{
 		Provider: req.Provider, SourceID: req.SourceID,
 		Language: req.Language, Title: title,
-		Chapters: work.Chapters,
+		Chapters:   work.Chapters,
 		Provenance: Provenance{Version: 1, Publisher: "manual-inbox-file", PublishedAt: nowUTC()},
 	})
 	if err != nil {

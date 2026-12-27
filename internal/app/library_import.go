@@ -1,8 +1,7 @@
 // Browser-session passthrough for the extended manual import (task 0099):
-// inbox preview and imported external translations. Like BrowserImportInbox
-// in contracts.go, these delegate to the same library services as the CLI
-// and add no new validation policy; the transport owns only session, Origin
-// and CSRF checks (ADR-0025).
+// inbox preview and imported external translations. The library owns
+// preview binding. The transport enforces session, Origin and CSRF checks
+// (ADR-0025).
 package app
 
 import (
@@ -21,6 +20,19 @@ func (s *Service) BrowserPreviewInboxImport(ctx context.Context, name string) (l
 	preview, err := st.PreviewInboxImport(ctx, name)
 	if err != nil {
 		return preview, mapLibraryError(err)
+	}
+	return preview, nil
+}
+
+// BrowserPreviewBoundInbox inspects a staged entry for one explicit target.
+func (s *Service) BrowserPreviewBoundInbox(ctx context.Context, name, provider, id string) (library.BoundInboxPreview, error) {
+	st, err := s.libraryStore()
+	if err != nil {
+		return library.BoundInboxPreview{}, err
+	}
+	preview, err := st.PreviewBoundInbox(ctx, name, provider, id)
+	if err != nil {
+		return library.BoundInboxPreview{}, mapLibraryError(err)
 	}
 	return preview, nil
 }

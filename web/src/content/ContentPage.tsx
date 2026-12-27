@@ -5,28 +5,25 @@
 // Task 0100 audit fixes: the wire shapes match the Go serialization one for
 // one (SourceWire.source is the external identity, SourceWire.source_id the
 // internal row id); translation forms act on the looked-up source; import
-// results surface the real revision or quarantine reason; and the published,
+// results surface the real revision or validation error. The published,
 // downloaded, translated and read chapter counts are rendered from four
 // distinct fields, never from one shared counter.
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, JSX } from "react";
 import { isBook, ReadOriginal } from "../reader/OriginalLinks";
 import { Downloads, LocalRefresh } from "./Downloads";
+import { ContentInbox } from "./contentInbox";
 import { ApiError } from "../api/client";
 import { Button, Card, EmptyState, Input, Skeleton } from "../ui";
 import {
   bindLibrarySource,
   createTranslation,
   importExternalTranslation,
-  importInbox,
   libraryEdition,
   librarySource,
   libraryStatus,
-  previewInboxImport,
   setPolicy,
   type EditionContentWire,
-  type ImportResultWire,
-  type InboxPreviewWire,
   type LibraryStatusWire,
   type RevisionWire,
   type SourceViewWire,
@@ -54,8 +51,7 @@ export function ContentPage(): JSX.Element {
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [importName, setImportName] = useState("");
-  const [preview, setPreview] = useState<InboxPreviewWire | null>(null);
-  const [overrideDuplicates, setOverrideDuplicates] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [translationLanguage, setTranslationLanguage] = useState("ru");
   const [translationText, setTranslationText] = useState("");
   const [textTarget, setTextTarget] = useState("");
@@ -181,9 +177,9 @@ export function ContentPage(): JSX.Element {
 
       <Card>
         <form onSubmit={(event) => void lookup(event)} className="content-form">
-          <Input aria-label="Provider" placeholder="Provider" value={provider} onChange={(event) => setProvider(event.target.value)} />
-          <Input aria-label="Source id" placeholder="Source id" value={sourceID} onChange={(event) => setSourceID(event.target.value)} />
-          <Button size="sm" type="submit">Find source</Button>
+          <Input disabled={importing} aria-label="Provider" placeholder="Provider" value={provider} onChange={(event) => setProvider(event.target.value)} />
+          <Input disabled={importing} aria-label="Source id" placeholder="Source id" value={sourceID} onChange={(event) => setSourceID(event.target.value)} />
+          <Button size="sm" type="submit" disabled={importing}>Find source</Button>
         </form>
       </Card>
 
@@ -217,74 +213,26 @@ export function ContentPage(): JSX.Element {
         </Card>
       )}
 
-      <Card>
-        <h2>Manual import</h2>
-        <p className="content-hint">Preview one staged inbox entry (single .txt, .epub, .pdf or a canonical chapter directory) before confirming. Duplicates are detected, not silently merged.</p>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          if (importName.trim() === "") return;
-          void run(async () => {
-            setPreview(await previewInboxImport(importName.trim()));
-          }, "Preview ready");
-        }} className="content-form">
-          <Input aria-label="Inbox entry name" placeholder="Inbox entry name" value={importName} onChange={(event) => setImportName(event.target.value)} />
-          <Button size="sm" type="submit">Preview entry</Button>
-        </form>
-        {preview !== null && (
-          <div>
-            <p>{preview.format} · {preview.chapters} chapter(s){preview.title !== undefined && preview.title !== "" ? ` · "${preview.title}"` : ""}{preview.creator !== undefined && preview.creator !== "" ? ` · ${preview.creator}` : ""}{preview.language !== undefined && preview.language !== "" ? ` · ${preview.language}` : ""}</p>
-            {preview.duplicates !== undefined && preview.duplicates.length > 0 && (
-              <div>
-                <p className="content-hint">Duplicate title candidates:</p>
-                <ul>
-                  {preview.duplicates.map((d, i) => (
-                    <li key={i}>{d.title} ({d.where}{d.work_id !== undefined && d.work_id !== "" ? `, work ${d.work_id}` : ""}{d.name !== undefined && d.name !== "" ? `, entry ${d.name}` : ""})</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {preview.warnings !== undefined && preview.warnings.length > 0 && (
-              <ul>{preview.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
-            )}
-            {(provider.trim() === "" || sourceID.trim() === "") && (
-              <p className="content-hint">A provider and source id (top form) are required to confirm; the source must already be bound to an edition.</p>
-            )}
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              if (importName.trim() === "" || provider.trim() === "" || sourceID.trim() === "") return;
-              void run(async (): Promise<ImportResultWire> => {
-                const result = await importInbox({
-                  name: importName.trim(), provider: provider.trim(),
-                  source_id: sourceID.trim(),
-                  language: preview.language !== undefined && preview.language !== "" ? preview.language : "ja",
-                  title: preview.title ?? importName.trim(), dry_run: false,
-                  override_duplicates: overrideDuplicates,
-                });
-                setPreview(null);
-                return result;
-              }, (result: ImportResultWire) => {
-                // The real server signals quarantine through the error path:
-                // importInbox rejects with the quarantine reason, which
-                // run() surfaces in the alert. A successful result is either
-                // a published revision or a dry-run validation.
-                if (result.revision_id !== undefined && result.revision_id !== "") {
-                  return `Imported revision ${result.revision_id} (${result.chapters} chapter(s))`;
-                }
-                if (result.quarantine !== undefined && result.quarantine !== "") {
-                  return `Import quarantined: ${result.reason ?? "see the quarantine reason file"}`;
-                }
-                return `Import ${result.status}`;
-              });
-            }} className="content-form">
-              <label className="content-hint">
-                <input type="checkbox" checked={overrideDuplicates} onChange={(event) => setOverrideDuplicates(event.target.checked)} />
-                Override duplicate detection
-              </label>
-              <Button size="sm" type="submit">Confirm import</Button>
-            </form>
-          </div>
-        )}
-      </Card>
+      <ContentInbox
+        key={JSON.stringify([provider, sourceID, bindEditionID, editionLookup, view?.source.source_id,
+          view?.source.edition_id, view?.source.current_revision])}
+        provider={provider.trim()} source={sourceID.trim()} name={importName}
+        setName={name => { setNotice(null); setImportName(name); }}
+        importing={importing} setImporting={busy => {
+          if (busy) { setActionError(null); setNotice(null); }
+          setImporting(busy);
+        }}
+        current={view?.source.source.provider === provider.trim() && view.source.source.id === sourceID.trim()
+          ? view.source : undefined}
+        onImported={(target, result) => {
+          setNotice("Imported revision " + result.revision_id + " (" + result.chapters + " chapter(s))");
+          if (view?.source.source.provider === target.provider && view.source.source.id === target.source_id) {
+            void refreshPublication(result.revision_id);
+          } else if (displayedEdition.current === target.edition_id) {
+            void loadEdition(target.edition_id);
+          }
+        }}
+      />
 
       <Card>
         <h2>Translation version</h2>
@@ -350,7 +298,7 @@ export function ContentPage(): JSX.Element {
           event.preventDefault();
           void loadEdition(editionLookup);
         }} className="content-form">
-          <Input aria-label="Edition id" placeholder="Edition id" value={editionLookup} onChange={(event) => setEditionLookup(event.target.value)} />
+          <Input disabled={importing} aria-label="Edition id" placeholder="Edition id" value={editionLookup} onChange={(event) => setEditionLookup(event.target.value)} />
           <Button size="sm" type="submit">Load edition</Button>
         </form>
         {editionError !== null && <p className="form-error" role="alert">{editionError}</p>}
@@ -403,8 +351,8 @@ export function ContentPage(): JSX.Element {
             edition_id: bindEditionID.trim(), language: "ja", title: sourceID.trim(),
           }), "Source bound");
         }} className="content-form">
-          <Input aria-label="Edition id to bind" placeholder="Edition id" value={bindEditionID} onChange={(event) => setBindEditionID(event.target.value)} />
-          <Button size="sm" type="submit">Bind source to edition</Button>
+          <Input disabled={importing} aria-label="Edition id to bind" placeholder="Edition id" value={bindEditionID} onChange={(event) => setBindEditionID(event.target.value)} />
+          <Button size="sm" type="submit" disabled={importing}>Bind source to edition</Button>
         </form>
       </Card>
     </section>

@@ -1,7 +1,7 @@
 # Task 0132 - Bind inbox confirmation to the previewed file and edition
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: bugfix
 Type: bugfix
