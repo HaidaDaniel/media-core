@@ -154,3 +154,60 @@ stage-specific message. Nothing is silently skipped except the optional
 Translator Agent stage, whose absence is recorded `skipped` in the stage
 log and summary; a skipped Translator stage must not be reported as a
 cross-repository integration PASS.
+
+## W1 browser qualification (0133)
+
+This is a separate two-checkout check. Standard Go and Playwright suites
+alone do not execute it. Keep the 0101 command above for its machine API,
+export and optional translator coverage. From the Media Core checkout,
+with the normal web dependencies and Playwright Chromium already installed,
+a populated Go module cache and Node supporting `node:sqlite`, run
+
+```bash
+bash tests/integration/run-watch-qualification.sh \
+  /absolute/path/to/clean/release-watcher "$(git rev-parse HEAD)" \
+  78b05059f5683b4d9ff28a54b66fc129b058f1a3
+```
+
+Use trusted, reviewed candidates in dedicated checkouts with no concurrent
+builds. Confirm that any newer watcher still directs **both** Narou API and
+catalog requests to the injected loopback endpoints before qualifying it.
+The script checks the two full HEADs, tracked build inputs and override
+names. It builds the real CLI binaries with the Go proxy disabled. An
+overlay embeds the temporary Vite output in Media Core. It never supplies
+a replacement watcher implementation. Missing candidates or executables,
+dirty inputs, launch failures and an absent result fail the command.
+The bare SPA placeholder does not pass the browser workflow.
+
+Each run creates its own `tmp/apk/watch-qualification.*/` and prints that
+path. The subprocesses use a fresh home, random keys and local ports. The
+server, watcher, fake provider and databases are disposable. The evidence
+folder contains the candidate and executable digests, per-chapter hashes,
+counts and four screenshots. No existing library, installation, secret
+or grant is required. The permission file is synthetic, restricted to the
+fixture N-code. Never copy it to an installation.
+
+Observed on Linux amd64, Go 1.27.1, Node 26.15.0, pnpm 12.29.0,
+Playwright 1.65.1, Chromium, with the watcher pinned above. The matching
+Media Core candidate and verification receipts are recorded under 0133
+in [progress](../progress.md). The negative Go case first failed because
+the entry point was absent. It now proves that missing arguments, missing
+watcher trees and symbolic branch names fail with explicit diagnostics.
+
+| Observation | Browser and process evidence |
+| --- | --- |
+| Add and monitor | One confirmed Narou source from the real mounted Add screen. Silent baseline, zero imported releases, five discoverable originals, zero local texts. |
+| Manual missing set | Dialog listed 1–5. One confirmed POST and one run published five texts. [Read chapter 5](../../tests/integration/qualification/watch-five.png). |
+| Automatic delta | Enable automatic downloads in Content. Advance the fake to eight, execute the real watcher scan and abort the next projection in the temporary DB. One event persisted, one pending inbox row, zero receipts, one old revision. The UI withheld new actions and kept the old original visible. |
+| Restart | Remove only the injected fault. Restart both services on their existing test state. The old session got 401. Fresh login and a tick completed one additional job for 6–8. The inbox drained to zero. [Read chapter 8](../../tests/integration/qualification/watch-eight.png). |
+| Replay | Run another tick and then replace the local cursor with an invalid value. A subsequent tick restored the prior cursor. One metadata event, one receipt, two jobs with one attempt each, two published revisions. Each of the eight fixture episodes was requested exactly once. |
+| Capability loss | Restart the watcher read-only. Manual scan was visibly unavailable and disabled. Restoring writes re-enabled the control. |
+
+All five, then all eight chapter bodies and SHA-256 values matched the
+independently constructed fixture strings in the session reader and
+inventory. Both screenshots include the synthetic title. There is no real
+source access or permission, maintained downloader, systemd schedule, NAS,
+inference, translation or phone hardware qualification in this check.
+The provider is `fakenaro`, the downloader is `protocol-candidate.mjs`.
+The interruption is a deterministic SQL abort between projections, with
+controlled process restarts. Power loss is outside the result.

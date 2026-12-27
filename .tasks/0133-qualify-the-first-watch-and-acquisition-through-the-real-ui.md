@@ -1,7 +1,7 @@
 # Task 0133 - Qualify the first watch and acquisition through the real UI
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: testing
 Type: test
