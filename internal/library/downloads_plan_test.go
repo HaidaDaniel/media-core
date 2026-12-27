@@ -572,3 +572,75 @@ func TestDownloadPlanExpiredLeaseRequiresRecovery(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestDownloadPlanLegacyCompletionRequiresPublishedReceipt(t *testing.T) {
+	f := newDownloadPlanTest(t, 7)
+	ctx := t.Context()
+	before := f.publish(t, chapter(7, "old"))
+	id := f.submit(t, f.intent(t, "request", "refresh", 7)).Jobs[0]
+	run, _, err := f.ClaimAcquisitionRun(ctx, id, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.FinishAcquisitionRun(ctx, run, "failed", "interrupted", "", "", "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	inline := DownloadJobResultInput{Status: "completed", Chapters: []DownloadChapterInput{{Number: 7, Text: []byte("fresh")}}}
+	for _, in := range []DownloadJobResultInput{{Status: "completed"}, {Status: "failed", Error: "late"}, inline} {
+		if _, err := f.SubmitDownloadJobResult(ctx, id, in); !errors.Is(err, ErrDownloadJobConflict) {
+			t.Fatal("unleased result", in, err)
+		}
+	}
+	if p := f.plan(t); p.Revision != before.RevisionID || p.Jobs[0].Status != "queued" {
+		t.Fatal(p)
+	}
+	run, j, err := f.ClaimAcquisitionRun(ctx, id, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := chapter(7, "fresh")
+	receipt := attemptReceipt(run, ch)
+	if err := f.FinishAcquisitionRun(ctx, run, "completed", "", "", "", "", &receipt.Result, ""); !errors.Is(err, ErrDownloadJobConflict) {
+		t.Fatal("no publication", err)
+	}
+	pub, err := f.CommitAcquisition(ctx, receipt, []InputChapter{ch}, nil, before.RevisionID, Provenance{RequestSHA256: j.RequestSHA256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replay, err := f.SubmitDownloadJobResult(ctx, id, inline); err != nil || replay.PublishedRevision != pub.RevisionID {
+		t.Fatal(replay, err)
+	}
+	inline.Chapters[0].Text = []byte("different")
+	if _, err := f.SubmitDownloadJobResult(ctx, id, inline); !errors.Is(err, ErrDownloadJobConflict) {
+		t.Fatal(err)
+	}
+}
+
+func TestDownloadPlanPreservesTerminalFailure(t *testing.T) {
+	f := newDownloadPlanTest(t, 1)
+	ctx := t.Context()
+	id := f.submit(t, f.intent(t, "initial", "missing")).Jobs[0]
+	if _, err := f.db.Exec("UPDATE download_jobs SET attempts=max_attempts-1 WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := f.ClaimAcquisitionRun(ctx, id, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.FinishAcquisitionRun(ctx, run, "failed", "exhausted", "", "", "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	failure := f.plan(t).Jobs[0]
+	retry := f.intent(t, "again", "retry")
+	retry.JobID, retry.FailureID = id, failure.FailureID
+	f.submit(t, retry)
+	if err := f.FailStagedAttempt(ctx, run, "late"); !errors.Is(err, ErrRunStale) {
+		t.Fatal(err)
+	}
+	if _, err := f.ResetDownloadJob(ctx, id); !errors.Is(err, ErrDownloadJobConflict) {
+		t.Fatal(err)
+	}
+	if p := f.plan(t); len(p.Jobs) != 2 || p.Jobs[1].Status != "failed" || p.Jobs[1].FailureID != "" || p.Active != 1 {
+		t.Fatal(p)
+	}
+}

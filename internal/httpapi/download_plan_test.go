@@ -127,4 +127,23 @@ func TestBrowserDownloadPlan(t *testing.T) {
 	if j, err := lib.GetDownloadJob(ctx, retry); err != nil || j.Status != "queued" || j.Attempts != 0 {
 		t.Fatal(j, err)
 	}
+
+	if _, _, err := lib.ClaimDispatch(ctx, retry, -time.Minute, library.Dispatch{Scheduled: true}); err != nil {
+		t.Fatal(err)
+	}
+	view = get()
+	payload = map[string]any{"intent_id": "expired", "confirm": true, "action": "missing", "plan_id": view["plan_id"]}
+	check("POST", path, headers, payload, 409)
+	if n, err := lib.RecoverStaleRuns(ctx); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if v := get(); v["active"] != float64(3) {
+		t.Fatal(v)
+	}
+
+	machine := bearer(createKey(t, svc, store.ScopeDownloaderWrite))
+	check("POST", "/api/v1/library/download-jobs/"+retry+"/result", machine, map[string]any{"status": "failed", "error": "late"}, 409)
+	if old, err := lib.GetDownloadJob(ctx, retry); err != nil || old.Attempts != 1 || old.Status != "queued" {
+		t.Fatal(old, err)
+	}
 }

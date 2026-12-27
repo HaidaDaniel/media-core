@@ -317,6 +317,11 @@ func (s *Store) SubmitDownloadJobResult(ctx context.Context, id string, in Downl
 	if err != nil {
 		return DownloadJob{}, err
 	}
+	// Browser jobs require a leased acquisition and an immutable
+	// publication. Inline results can only replay a completed receipt.
+	if strings.HasPrefix(job.RefreshToken, browserGrantPrefix) && job.Status != "completed" {
+		return DownloadJob{}, ErrDownloadJobConflict
+	}
 	view, resultHash, err := validateDownloadResult(job, in)
 	if err != nil {
 		return DownloadJob{}, err
@@ -391,6 +396,11 @@ func validateDownloadResult(job DownloadJob, in DownloadJobResultInput) (Downloa
 	wanted := map[int]bool{}
 	for _, number := range job.MissingChapters {
 		wanted[number] = true
+	}
+	if strings.HasPrefix(job.RefreshToken, browserGrantPrefix) {
+		for _, n := range job.RefreshChapters {
+			wanted[n] = true
+		}
 	}
 	seen := map[int]bool{}
 	for _, chapter := range in.Chapters {
@@ -535,7 +545,7 @@ func (s *Store) resetDownloadJob(ctx context.Context, id, trigger, actor string)
 		lease_until = NULL, last_error = NULL, result_sha256 = NULL, result_json = NULL,
 		published_revision = NULL, completed_at = NULL, error = NULL, updated_at = ?,
 		trigger = COALESCE(NULLIF(?,''),trigger), requested_by = COALESCE(NULLIF(?,''),requested_by)
-		WHERE id = ? AND status = 'failed'`, now, trigger, actor, id)
+		WHERE id = ? AND status = 'failed' AND COALESCE(refresh_token,'') NOT GLOB 'browser-v1/*'`, now, trigger, actor, id)
 	if err != nil {
 		return DownloadJob{}, fmt.Errorf("library: reset download job: %w", err)
 	}
@@ -565,7 +575,8 @@ func (s *Store) FailStagedAttempt(ctx context.Context, run AcquisitionRun, reaso
 	res, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', attempts = max_attempts,
 		lease_until = NULL, last_error = ?, updated_at = ?
 		WHERE id = ? AND attempts = ? AND lease_until IS NULL AND status IN ('queued','failed')
-		AND (SELECT id FROM acquisition_runs WHERE job_id=download_jobs.id ORDER BY rowid DESC LIMIT 1)=?
+		AND (status='queued' OR COALESCE(refresh_token,'') NOT GLOB 'browser-v1/*')
+        AND (SELECT id FROM acquisition_runs WHERE job_id=download_jobs.id ORDER BY rowid DESC LIMIT 1)=?
 		AND EXISTS(SELECT 1 FROM acquisition_runs WHERE id=? AND status='failed')`, reason, now, run.JobID, run.Attempt, run.ID, run.ID)
 	if err != nil {
 		return err

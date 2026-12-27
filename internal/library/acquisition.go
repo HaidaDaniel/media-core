@@ -249,6 +249,17 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		return err
 	}
 	defer tx.Rollback()
+	// Browser completion belongs to the publication transaction in
+	// CommitAcquisition. A standalone finish cannot attest to that write.
+	if status == "completed" {
+		var browser bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM download_jobs WHERE id=? AND refresh_token GLOB 'browser-v1/*')", run.JobID).Scan(&browser); err != nil {
+			return err
+		}
+		if browser {
+			return ErrDownloadJobConflict
+		}
+	}
 	if err := finishAcquisition(ctx, tx, run, status, errText, manifestJSON, diagnosticsJSON, publishedRevision, result, resultHash); err != nil {
 		return err
 	}

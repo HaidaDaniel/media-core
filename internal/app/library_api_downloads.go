@@ -25,7 +25,7 @@ func (s *Service) RequestBrowserDownloads(ctx context.Context, edition, source s
 	}
 	receipt, err := st.RequestDownloads(ctx, edition, source, a)
 	if err != nil {
-		return library.DownloadReceipt{}, mapLibraryError(err)
+		return library.DownloadReceipt{}, mapAcquisitionError(err)
 	}
 	return receipt, nil
 }
