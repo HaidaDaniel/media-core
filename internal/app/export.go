@@ -93,6 +93,8 @@ var exportTableRegistry = []struct {
 	{"acquisition_event_state", "event_id"},
 	{"watch_links", "producer, watch_id"},
 	{"watch_inbox", "seq"},
+	{"watch_inventory_heads", "producer, watch_id"},
+	{"watch_inventory_changes", "seq"},
 	{"schema_migrations", "version"},
 }
 

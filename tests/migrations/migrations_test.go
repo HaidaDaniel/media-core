@@ -499,3 +499,46 @@ func TestChapterKeysUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchInventoryUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := buildFixture(t, dir, 22)
+	seedFixture(t, db, 22)
+	if _, err := db.Exec(`
+      INSERT INTO acquisition_remote_chapters(provider,source_id,number,release_id,dirty,observed_at,updated_at)
+        VALUES('narou','n1234a',7,'N1234A/7',1,'before','local');
+      CREATE TABLE watch_inventory_changes(blocker INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RunMigrations(db); err == nil {
+		t.Fatal("missing inventory upgrade or accepted conflicting history table")
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name='watch_inventory_heads'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("partial inventory upgrade: %d %v", n, err)
+	}
+	if _, err := db.Exec("DROP TABLE watch_inventory_changes"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ledgerRowCount(t, dir) != 22 {
+		t.Fatal("recorded failed migration")
+	}
+	for pass := 0; pass < 2; pass++ {
+		current := migrateToCurrent(t, dir)
+		assertLedgerComplete(t, dir, current)
+		assertSeedSurvives(t, dir, 22)
+		check := openRaw(t, dir)
+		if err := check.QueryRow(`SELECT count(*) FROM acquisition_remote_chapters WHERE source_id='n1234a' AND number=7
+ AND dirty=1 AND updated_at='local' AND observed_at='before'
+ AND NOT EXISTS (SELECT 1 FROM watch_inventory_heads)
+ AND NOT EXISTS (SELECT 1 FROM watch_inventory_changes)`).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("lost legacy state or inferred a snapshot: %d %v", n, err)
+		}
+		if err := check.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

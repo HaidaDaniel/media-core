@@ -476,3 +476,39 @@ func TestChapterKeysExport(t *testing.T) {
 		t.Fatal(keys, orders)
 	}
 }
+
+func TestWatchInventoryExport(t *testing.T) {
+	svc := newTestService(t)
+	work := mustCreateWork(t, svc, "Bound title")
+	edition := addEdition(t, svc, work.ID, domain.KindWebNovel, "Example")
+	s, err := library.New(svc.db.DB(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := s.BindSource(ctx, "narou", "n1234a", edition.ID, "ja", "Example"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.BindRelease(ctx, bindReq("bind-snapshot", "pub_fixture", edition.ID)); err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.ConfirmWatch(ctx, library.WatchIdentity{Producer: "release-watcher", WatchID: "watch_fixture", PublicationID: "pub_fixture", RemoteSourceID: "src_fixture", Provider: "narou", SourceID: "n1234a", EditionID: edition.ID}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := s.WatchInventoryGrant(ctx, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.ApplyWatchInventory(ctx, w, grant, library.WatchInventory{Complete: true, Generation: "g1", ObservedAt: time.Now(), Total: 2,
+		Chapters: []library.InventoryChapter{{Number: 7, Position: 1, ExternalID: "N1234A/7"}, {Number: 1, Position: 2, ExternalID: "N1234A/1", Removed: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, raw := exportDocument(t, svc)
+	heads := tableRowsFrom(t, raw, "watch_inventory_heads")
+	changes := tableRowsFrom(t, raw, "watch_inventory_changes")
+	if len(heads) != 1 || heads[0]["generation"] != "g1" || len(changes) != 2 || changes[0]["external_id"] != "N1234A/7" || changes[1]["change"] != "removed" {
+		t.Fatal(heads, changes)
+	}
+}
