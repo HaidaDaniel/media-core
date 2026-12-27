@@ -546,7 +546,7 @@
       "gates": [],
       "status": "registered-todo",
       "verification": [
-        "go test -count=1 ./internal/acquisition ./internal/library ./tests/contracts",
+        "go test -count=1 ./internal/acquisition ./internal/library ./tests/contracts ./internal/store ./internal/app ./tests/migrations",
         "manual local"
       ],
       "path": ".tasks/0126-reconcile-a-silent-inventory-without-assuming-one-through-count.md"

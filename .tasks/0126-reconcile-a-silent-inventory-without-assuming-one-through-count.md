@@ -23,9 +23,17 @@ Read bounded inventory pages for one generation. Commit only complete observatio
 - internal/acquisition/watch.go
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
+- internal/store/migrations/0018_acquisition.sql
+- internal/store/migrations/0022_chapter_keys.sql
+- internal/app/export.go
 
 ## Files allowed to edit
 
+- internal/store/migrations/0023_watch_inventory.sql
+- internal/store/migrations_test.go
+- internal/app/export.go
+- internal/app/export_test.go
+- tests/migrations/migrations_test.go
 - internal/acquisition/snapshot*.go
 - internal/acquisition/watch*.go
 - internal/library/acquisition*.go
@@ -75,7 +83,7 @@ Read bounded inventory pages for one generation. Commit only complete observatio
 
 ## Verification
 
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/acquisition ./internal/library ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/acquisition ./internal/library ./tests/contracts ./internal/store ./internal/app ./tests/migrations","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Read bounded inventory pages for one generation. Commit only complete observations. Map confirmed external keys and positive integer aliases. Compute missing, changed and removed separately, block ambiguous keys. Retain prior history on re-add. Verify 211 across pages with holes produces exact set, mixed generation forces reread, stale or partial snapshot cannot remove chapters, second apply empty. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -85,6 +93,7 @@ Read bounded inventory pages for one generation. Commit only complete observatio
 
 ## Notes
 
+- Execution clarification before claim. The 0018 table overwrites each tombstone on reappearance and its updated_at is the local dirty-write fence. Use a separate additive migration for the last complete observation and per-key change history so source timestamps, removals, reappearance and stale replay remain distinguishable. Include ordered export, upgrade, retry and rollback evidence. Preserve the existing manual baseline CLI and immutable content.
 - Milestone: W1. Unified Media Library · media-core · P0 · complexity complex · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/acquisition/snapshot*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
