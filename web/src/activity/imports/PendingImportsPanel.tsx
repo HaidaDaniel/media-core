@@ -8,7 +8,7 @@
 // the library still works without Release Watcher.
 import { useRef, useState } from "react";
 import { Button } from "../../ui";
-import { ReleasePages, useReleasePage } from "../../work/releases/ReleasePage";
+import { identityLabel, ReleasePages, useReleasePage } from "../../work/releases/ReleasePage";
 import type { JSX } from "react";
 import { ApiError } from "../../api/client";
 import {
@@ -99,8 +99,8 @@ export function PendingImportsPanel({ onBound }: { onBound?: () => void }): JSX.
               {page.items.map(item => (
                 <li key={item.id} className="work-card">
                   <span className="work-badge work-badge-imported">{item.event_type.replace(/_/g, " ")}</span>
-                  <span>Producer · <bdi>{item.namespace}</bdi></span>
-                  <bdi>{item.publication_id?.trim() ? item.publication_id : item.event_id}</bdi>
+                  <span>Producer · <bdi>{identityLabel(item.namespace || "")}</bdi></span>
+                  <bdi>{identityLabel(item.publication_id?.trim() ? item.publication_id : item.event_id)}</bdi>
                   {releaseSummary(item) && <span>{releaseSummary(item)}</span>}
                   {item.source_time && <span className="login-hint">source {item.source_time}</span>}
                   {!item.publication_id?.trim() ? (

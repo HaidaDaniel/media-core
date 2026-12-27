@@ -143,4 +143,43 @@ test("two producers share a publication id, event 51, rebind, revoke and preserv
   });
   expect(writes).toEqual([mutation(primary, second.edition_id), mutation(producer, first.edition_id),
     mutation(producer, second.edition_id), mutation(producer)]);
+
+  await test.step("distinguish whitespace in names without rewriting wire values", async () => {
+    const target = await book("Labels");
+    const pairs = [
+      { namespace: primary, publication_id: "volume 1" },
+      { namespace: primary + " ", publication_id: "volume 1" },
+      { namespace: primary, publication_id: "volume  1" },
+    ];
+    for (const [index, pair] of pairs.entries()) {
+      await seed(pair.namespace, [{ ...event(54), event_id: "label-" + index, publication_id: pair.publication_id }]);
+    }
+    await page.goto(fixture.origin + "/activity");
+    const choices = pending.getByRole("listitem").filter({ hasText: "Installment 54" });
+    for (const [i, pair] of pairs.entries()) {
+      await button("Next imports").click();
+      await expect(choices).toHaveCount(pairs.length - i);
+      expect(new Set(await choices.allInnerTexts()).size).toBe(pairs.length - i);
+      await choices.first().getByLabel("Edition id").fill(target.edition_id);
+      await choices.first().getByRole("button", { name: "Bind" }).click();
+      await expect(pending.getByText((54 - i) + " pending imports")).toBeVisible();
+      expect(writes.at(-1)).toMatchObject({ method: "POST", data: { ...pair, edition_id: target.edition_id } });
+    }
+    await page.goto(fixture.origin + "/works/" + target.work_id);
+    await expect(projection.getByText("3 releases")).toBeVisible();
+    const rows = projection.getByRole("listitem");
+    // Exclude timestamps from the comparison.
+    const labels = await rows.evaluateAll(items => items.map(row =>
+      Array.from(row.querySelectorAll(".login-hint")).slice(0, 2).map(el => (el as HTMLElement).innerText).join("|")));
+    expect(new Set(labels).size).toBe(3);
+    const confirmations = new Set<string>();
+    for (let i = 0; i < 3; i++) {
+      await button("Revoke").nth(i).click();
+      await expect(button("Confirm revoke")).toBeEnabled();
+      confirmations.add(await dialog.innerText());
+      await button("Cancel").click();
+    }
+    expect(confirmations.size).toBe(3);
+    expect(writes).toHaveLength(7);
+  });
 });

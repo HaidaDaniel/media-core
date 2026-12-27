@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { getReleaseBinding, rebindRelease, revokeRelease } from "../../api/releases";
+import { identityLabel } from "./ReleasePage";
 import { Button, Dialog } from "../../ui";
 
 export const projectionChanged = "media-core:release-binding-changed";
@@ -87,8 +88,8 @@ export function ReleaseCorrection({ offer, close }: { offer: Correction; close: 
         disabled={saving || !binding || !valid}>{saving ? "Saving…" : "Confirm " + action}</Button>
     </>}>
     <div style={{ overflowWrap: "anywhere" }}>
-      <p>Producer · <bdi>{namespace}</bdi></p>
-      <p>Publication · <bdi>{publicationId}</bdi></p>
+      <p>Producer · <bdi>{identityLabel(namespace)}</bdi></p>
+      <p>Publication · <bdi>{identityLabel(publicationId)}</bdi></p>
       <p>Current edition · {edition}</p>
       <p>{move ? "Move all releases for this publication to the specified edition." :
         "Return all releases for this publication to pending imports."} Reading progress and stored chapters stay in place.

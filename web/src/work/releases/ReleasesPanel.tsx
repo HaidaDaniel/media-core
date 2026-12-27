@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { listReleases, type ReleaseProjectionWire } from "../../api/releases";
 import { Button } from "../../ui";
-import { ReleasePages, useReleasePage } from "./ReleasePage";
+import { identityLabel, ReleasePages, useReleasePage } from "./ReleasePage";
 import { ReleaseCorrection, projectionChanged, type Correction } from "./ReleaseCorrection";
 
 const LIMIT = 50;
@@ -85,8 +85,8 @@ function EditionReleases({ editionId }: { editionId: string }) {
                 <li key={JSON.stringify([namespace, item.event_id])} className="work-edition">
                   <span className="work-badge work-badge-imported">{item.event_type.replace(/_/g, " ")}</span>
                   <span>{releaseSummary(item)}</span>
-                  <span className="login-hint">Producer · <bdi>{namespace}</bdi></span>
-                  <span className="login-hint">from {publicationId || item.event_id}</span>
+                  <span className="login-hint">Producer · <bdi>{identityLabel(namespace || "")}</bdi></span>
+                  <span className="login-hint">from {identityLabel(publicationId || item.event_id)}</span>
                   {item.source_time && <span className="login-hint">observed {formatInstant(item.source_time)}</span>}
                   <span className="login-hint">imported {formatInstant(item.created_at)}</span>
                   {canChange && publicationId && <>

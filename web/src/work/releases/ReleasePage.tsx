@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { Button } from "../../ui";
 
+// HTML collapses runs of whitespace. Spell out ambiguous characters
+// and their escape marker only in labels. Always send the original id.
+export function identityLabel(id: string) {
+  if (!/^\s|\s$|\s\s|[^\S ]|[\\\p{Cc}\p{Cf}]/u.test(id)) return id;
+  return id.replace(/[\s\\\p{Cc}\p{Cf}]/gu, c => "\\u{" + c.codePointAt(0)!.toString(16) + "}");
+}
+
 type Slice<T> = { items: T[]; total: number; next_cursor: string | null };
 
 // Keep just one visible page. Only the server can issue a boundary. The
