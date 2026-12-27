@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: bugfix
 Type: bugfix
-Scope: internal,tests
+Scope: internal,tests,docs
 Risk: high
 Parallel: true
 Depends on: 0098
@@ -24,8 +24,13 @@ Require an operator-controlled admission for this provider and purpose before do
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
 
+- docs/engineering/downloader-packaging.md
+- internal/app/library_api.go
+
 ## Files allowed to edit
 
+- internal/app/library_api.go
+- docs/engineering/downloader-packaging.md
 - tests/integration/run-qualification.sh
 - internal/runtime/runtime*.go
 - internal/acquisition/engine*.go
@@ -93,6 +98,7 @@ Require an operator-controlled admission for this provider and purpose before do
 
 ## Notes
 
+- Execution clarification before claim. The machine RunLibraryDownloadJob path replaces ErrNotReady with a generic version message. Keep not_ready and add the typed permission mapping at this shared application boundary. Document operator controlled opt-in, revocation and synthetic qualification.
 - Milestone: W1. Unified Media Library · media-core · P0 · complexity medium · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/acquisition/engine*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
