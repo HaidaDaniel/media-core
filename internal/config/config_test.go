@@ -495,7 +495,7 @@ func TestAcquireSyncCommandMustBeAbsoluteExecutable(t *testing.T) {
 	}
 	env := isolatedEnv(t, map[string]string{
 		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m",
-		"MEDIA_CORE_ACQUIRE_SYNC_COMMAND":   command,
+		"MEDIA_CORE_ACQUIRE_SYNC_COMMAND":  command,
 	})
 	cfg := mustResolve(t, Options{StateDir: state, Env: env})
 	if cfg.AcquireSyncCommand != command {
@@ -503,9 +503,32 @@ func TestAcquireSyncCommandMustBeAbsoluteExecutable(t *testing.T) {
 	}
 	bad := isolatedEnv(t, map[string]string{
 		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m",
-		"MEDIA_CORE_ACQUIRE_SYNC_COMMAND":   "release-watcher",
+		"MEDIA_CORE_ACQUIRE_SYNC_COMMAND":  "release-watcher",
 	})
 	if _, err := Resolve(Options{StateDir: state, Env: bad}); err == nil {
 		t.Fatal("relative command must be rejected")
+	}
+}
+
+func TestAcquireTickMCPOptIn(t *testing.T) {
+	fixture := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(fixture, []byte("{}"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	state := t.TempDir()
+	env := isolatedEnv(t, map[string]string{
+		"MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "15m", "MEDIA_CORE_ACQUIRE_SYNC_MCP": "1",
+		"MEDIA_CORE_WATCHER_ENDPOINT": "http://127.0.0.1:21234/mcp", "MEDIA_CORE_WATCHER_TOKEN_FILE": "/private/watcher",
+	})
+	if cfg, err := Resolve(Options{StateDir: state, Env: env}); err != nil || !cfg.AcquireSyncMCP || cfg.AcquireCursor != "" {
+		t.Fatalf("MCP-only tick: %v", err)
+	}
+	for k, v := range map[string]string{"MEDIA_CORE_ACQUIRE_SYNC_MCP": "auto", "MEDIA_CORE_ACQUIRE_SYNC_COMMAND": fixture, "MEDIA_CORE_ACQUIRE_SYNC_SOURCE": fixture, "MEDIA_CORE_ACQUIRE_TICK_INTERVAL": "", "MEDIA_CORE_WATCHER_ENDPOINT": ""} {
+		old := env[k]
+		env[k] = v
+		if _, err := Resolve(Options{StateDir: state, Env: env}); err == nil {
+			t.Errorf("accepted %s", k)
+		}
+		env[k] = old
 	}
 }

@@ -79,6 +79,7 @@ type Config struct {
 	NarouDownloaderScript string
 	NarouNodeBin          string
 	AcquireTickInterval   time.Duration
+	AcquireSyncMCP        bool
 	AcquireSyncSource     string
 	AcquireSyncCommand    string
 	AcquireCursor         string
@@ -311,6 +312,19 @@ func (c *Config) resolveAcquireTick(opts Options, stateDir string, lookup func(s
 	command := strings.TrimSpace(opts.AcquireSyncCommand)
 	if command == "" {
 		command = strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_SYNC_COMMAND"))
+	}
+	switch strings.TrimSpace(lookup("MEDIA_CORE_ACQUIRE_SYNC_MCP")) {
+	case "", "0":
+	case "1":
+		if c.AcquireTickInterval == 0 || c.Watcher.Endpoint == "" || source != "" || command != "" {
+			return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_MCP requires an interval, configured watcher and no other event input")
+		}
+		c.AcquireSyncMCP = true
+		// Checkpoints live next to the inbox. Never read or replace the
+		// legacy global cursor while using fixed watch filters.
+		return nil
+	default:
+		return fmt.Errorf("MEDIA_CORE_ACQUIRE_SYNC_MCP must be 0 or 1")
 	}
 	if command != "" {
 		if !filepath.IsAbs(command) {

@@ -1,7 +1,7 @@
 # Task 0127 - Resume both event projections after cursor loss or disconnect
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: worker
 Type: async-worker
@@ -23,7 +23,6 @@ Add bounded MCP mode to existing tick. Spool deduped events for both consumers, 
 - internal/cli/acquisition.go
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
-
 - internal/config/config.go
 - internal/library/watch_links.go
 - internal/watcher/pages.go

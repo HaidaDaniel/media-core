@@ -140,7 +140,7 @@ func TestWatchLinkPageAtomicity(t *testing.T) {
 		}
 	}
 	page.Events = nil
-	for i := 2; i <= maxWatchPending+1; i++ {
+	for i := 2; i <= MaxWatchPending+1; i++ {
 		page.Events = append(page.Events, watchRaw(i))
 	}
 	if _, err := s.ObserveWatch(ctx, w, page); !errors.Is(err, ErrWatchInboxFull) {

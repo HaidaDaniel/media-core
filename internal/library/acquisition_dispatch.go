@@ -52,6 +52,18 @@ func checkDispatch(ctx context.Context, tx *sql.Tx, job DownloadJob, d Dispatch)
 			if b.mode != PolicyAutomatic {
 				return b, ErrAcquisitionHeld
 			}
+			// A failed scan, interrupted page, missing grant or quarantine
+			// blocks automatic effects until both projections catch up.
+			if b.watch != "" {
+				var held bool
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM watch_links w JOIN watch_replay r USING(producer,watch_id)
+ WHERE w.content_source_id=? AND (w.observed<>'active' OR r.ready=0 OR r.grant_id IS NOT ?))`, b.source, b.grant).Scan(&held); err != nil {
+					return b, err
+				}
+				if held {
+					return b, ErrAcquisitionHeld
+				}
+			}
 		default:
 			return b, ErrAcquisitionHeld
 		}

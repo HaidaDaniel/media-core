@@ -259,3 +259,31 @@ func TestAcquireTickPolicyAndBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestAcquireTickMCPPreservesFileCursor(t *testing.T) {
+	state := t.TempDir()
+	root := filepath.Join(t.TempDir(), "library")
+	cursor := filepath.Join(state, "acquire-cursor.json")
+	t.Setenv("MEDIA_CORE_ACQUIRE_SYNC_COMMAND", "")
+	t.Setenv("MEDIA_CORE_ACQUIRE_SYNC_SOURCE", "")
+	t.Setenv("MEDIA_CORE_ACQUIRE_SYNC_MCP", "1")
+	t.Setenv("MEDIA_CORE_ACQUIRE_TICK_INTERVAL", "15m")
+	t.Setenv("MEDIA_CORE_WATCHER_ENDPOINT", "http://127.0.0.1:21234/mcp")
+	t.Setenv("MEDIA_CORE_WATCHER_TOKEN_FILE", filepath.Join(state, "unused"))
+	if code, _, stderr := runTick(t, "init", "--state-dir", state); code != 0 {
+		t.Fatal(stderr)
+	}
+	const original = `{"after":"evt_legacy"}`
+	if err := os.WriteFile(cursor, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		code, out, stderr := runTick(t, "acquire", "tick", "--state-dir", state, "--library-root", root)
+		if code != 0 || !strings.Contains(out, `"watches":[]`) || !strings.Contains(out, `"attempted":0`) || strings.Contains(out, state) {
+			t.Fatal(code, out, stderr)
+		}
+		if b, err := os.ReadFile(cursor); err != nil || string(b) != original {
+			t.Fatal(string(b), err)
+		}
+	}
+}

@@ -512,3 +512,18 @@ func TestWatchInventoryExport(t *testing.T) {
 		t.Fatal(heads, changes)
 	}
 }
+
+func TestWatchReplayExport(t *testing.T) {
+	f := setupReplay(t, true)
+	f.history = []int{1}
+	f.tick(t, "ok")
+	f.changed = 1
+	f.tick(t, "quarantined")
+	_, raw := exportDocument(t, f.Service)
+	rows := tableRowsFrom(t, raw, "watch_replay")
+	holds := tableRowsFrom(t, raw, "watch_event_conflicts")
+	if len(rows) != 1 || rows[0]["watch_id"] != f.link.WatchID || rows[0]["ready"] != float64(0) || rows[0]["grant_id"] == nil ||
+		len(holds) != 1 || holds[0]["event_id"] != "evt_1" || holds[0]["original_sha256"] == holds[0]["received_sha256"] {
+		t.Fatal(rows, holds)
+	}
+}

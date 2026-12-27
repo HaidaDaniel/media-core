@@ -54,11 +54,40 @@ values.
 | Setting | Environment | Default |
 | --- | --- | --- |
 | Tick interval | `MEDIA_CORE_ACQUIRE_TICK_INTERVAL` | unset (tick disabled) |
-| Event file | `MEDIA_CORE_ACQUIRE_SYNC_SOURCE` | unset (one of this or the command is required when the interval is set) |
+| Event file | `MEDIA_CORE_ACQUIRE_SYNC_SOURCE` | unset (select exactly one input when enabling the tick) |
 | Event command | `MEDIA_CORE_ACQUIRE_SYNC_COMMAND` | unset |
-| Cursor path | `MEDIA_CORE_ACQUIRE_CURSOR` | `<state-dir>/acquire-cursor.json` |
+| Watcher MCP | `MEDIA_CORE_ACQUIRE_SYNC_MCP` | `0` (disabled) |
+| Cursor path (file or command) | `MEDIA_CORE_ACQUIRE_CURSOR` | `<state-dir>/acquire-cursor.json` |
 
 The interval must be between `1m` and `24h`. The event file must be an absolute, regular, non-symlinked file of Release Watcher envelopes. Alternatively the event command is an absolute executable path invoked with the fixed allowlisted argv `events --json --after <cursor>`; no shell and no caller-supplied command is used. The cursor is an absolute path inside the state directory, mode 0600, advanced only after a successful sync; event-id dedupe makes replay idempotent. Invalid values fail configuration resolution before any state is touched.
+
+### Per-watch synchronization
+
+Set `MEDIA_CORE_ACQUIRE_SYNC_MCP=1` only on the tick with an interval,
+`MEDIA_CORE_WATCHER_ENDPOINT` and `MEDIA_CORE_WATCHER_TOKEN_FILE`. Leave
+both event file and command unset. This mode never uses the file cursor.
+It reads stored Release Watcher data. It cannot trigger a source scan.
+The independent acquisition policy, downloader and text grant still apply.
+
+Each invocation rotates through up to eight active Narou links, with 45 s
+per link. Each gets an eight-event live page and a rotating prefix check
+to catch late inserts, one retry from the start for a lost cursor, and a
+bounded full inventory read for a confirmed binding. Check `data.watches`
+even on exit 0. A single offline or incomplete feed can be held while
+others progress. `catching_up` requires another tick. `unbound` retains
+metadata and up to 256 pending events until the matching publication is
+bound. Both cursors share a transaction with the inbox. An interruption
+resumes from that inbox before fetching new data.
+
+The first complete inventory is silent. With automatic acquisition enabled,
+a caught-up tick can queue up to 50 later discoveries or changed local
+chapters per watch. Repeating the tick drains larger batches. A remote
+removal does not delete published content. Queued work remains subject to
+the shared attempt limit. `quarantined` means an event ID has divergent
+payloads. Inspect the producer history, original import and both recorded
+digests against a known backup before an operator resolves the stream.
+A restart or cursor reset must not bypass that hold. A regressed inventory
+is held until a valid forward observation is available.
 
 ## State directory
 

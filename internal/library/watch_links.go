@@ -43,7 +43,7 @@ const watchQuery = `SELECT w.producer,w.watch_id,w.publication_id,w.remote_sourc
  w.generation,w.event_cursor,w.revision,w.updated_at
  FROM watch_links w JOIN content_sources s ON s.id=w.content_source_id`
 
-func readWatch(row *sql.Row) (WatchLink, error) {
+func readWatch(row interface{ Scan(...any) error }) (WatchLink, error) {
 	var w WatchLink
 	err := row.Scan(&w.Producer, &w.WatchID, &w.PublicationID, &w.RemoteSourceID, &w.Provider, &w.SourceID,
 		&w.EditionID, &w.Owned, &w.Desired, &w.Observed, &w.Generation, &w.Cursor, &w.Revision, &w.UpdatedAt)
@@ -176,7 +176,7 @@ type WatchObservation struct {
 	Events     []json.RawMessage
 }
 
-const maxWatchPending = 256
+const MaxWatchPending = 256
 
 // ObserveWatch commits the per-watch event page and cursor together. Empty
 // pages do not advance the checkpoint. A stale worker cannot undo a detach.
@@ -186,7 +186,7 @@ func (s *Store) ObserveWatch(ctx context.Context, expected WatchLink, page Watch
 	default:
 		return WatchLink{}, ErrInvalidInput
 	}
-	if len(page.Events) > maxWatchPending || len(page.NextCursor) > 4096 || len(page.Generation) > 256 || !utf8.ValidString(page.NextCursor) || !utf8.ValidString(page.Generation) {
+	if len(page.Events) > MaxWatchPending || len(page.NextCursor) > 4096 || len(page.Generation) > 256 || !utf8.ValidString(page.NextCursor) || !utf8.ValidString(page.Generation) {
 		return WatchLink{}, ErrInvalidInput
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -222,27 +222,35 @@ func (s *Store) ObserveWatch(ctx context.Context, expected WatchLink, page Watch
 	return saveWatch(ctx, tx, w)
 }
 
+func watchEventID(w WatchLink, raw json.RawMessage) (string, error) {
+	var ev struct {
+		Version     string `json:"schema_version"`
+		ID          string `json:"event_id"`
+		Watch       string `json:"watch_id"`
+		Source      string `json:"source_id"`
+		Publication string `json:"publication_id"`
+		Reference   string `json:"external_work_reference"`
+		Alias       string `json:"external_work_ref"`
+	}
+	if len(raw) > 262144 || !utf8.Valid(raw) || json.Unmarshal(raw, &ev) != nil || ev.Version != "1.0" || !validSourceID(ev.ID) {
+		return "", ErrInvalidInput
+	}
+	if ev.Watch != w.WatchID || ev.Source != w.RemoteSourceID || ev.Publication != w.PublicationID ||
+		(w.Provider == "narou" && ev.Reference != "ncode:"+strings.ToUpper(w.SourceID)) ||
+		(ev.Alias != "" && ev.Alias != ev.Reference) {
+		return "", ErrSourceConflict
+	}
+	return ev.ID, nil
+}
+
 func spoolWatch(ctx context.Context, tx *sql.Tx, w WatchLink, events []json.RawMessage) error {
 	for _, raw := range events {
-		var ev struct {
-			Version     string `json:"schema_version"`
-			ID          string `json:"event_id"`
-			Watch       string `json:"watch_id"`
-			Source      string `json:"source_id"`
-			Publication string `json:"publication_id"`
-			Reference   string `json:"external_work_reference"`
-			Alias       string `json:"external_work_ref"`
-		}
-		if len(raw) > 262144 || !utf8.Valid(raw) || json.Unmarshal(raw, &ev) != nil || ev.Version != "1.0" || !validSourceID(ev.ID) {
-			return ErrInvalidInput
-		}
-		if ev.Watch != w.WatchID || ev.Source != w.RemoteSourceID || ev.Publication != w.PublicationID ||
-			(w.Provider == "narou" && ev.Reference != "ncode:"+strings.ToUpper(w.SourceID)) ||
-			(ev.Alias != "" && ev.Alias != ev.Reference) {
-			return ErrSourceConflict
+		id, err := watchEventID(w, raw)
+		if err != nil {
+			return err
 		}
 		result, err := tx.ExecContext(ctx, `INSERT INTO watch_inbox(producer,watch_id,event_id,payload) VALUES(?,?,?,?)
-   ON CONFLICT(producer,event_id) DO NOTHING`, w.Producer, w.WatchID, ev.ID, string(raw))
+   ON CONFLICT(producer,event_id) DO NOTHING`, w.Producer, w.WatchID, id, string(raw))
 		if err != nil {
 			return err
 		}
@@ -252,7 +260,7 @@ func spoolWatch(ctx context.Context, tx *sql.Tx, w WatchLink, events []json.RawM
 		}
 		if n == 0 {
 			var old string
-			if err := tx.QueryRowContext(ctx, `SELECT payload FROM watch_inbox WHERE producer=? AND event_id=?`, w.Producer, ev.ID).Scan(&old); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT payload FROM watch_inbox WHERE producer=? AND event_id=?`, w.Producer, id).Scan(&old); err != nil {
 				return err
 			}
 			if old != string(raw) && !sameWatchEvent([]byte(old), raw) {
@@ -264,7 +272,7 @@ func spoolWatch(ctx context.Context, tx *sql.Tx, w WatchLink, events []json.RawM
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM watch_inbox WHERE producer=? AND watch_id=?", w.Producer, w.WatchID).Scan(&count); err != nil {
 		return err
 	}
-	if count > maxWatchPending {
+	if count > MaxWatchPending {
 		return ErrWatchInboxFull
 	}
 	return nil

@@ -542,3 +542,43 @@ func TestWatchInventoryUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchReplayUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := buildFixture(t, dir, 23)
+	seedFixture(t, db, 23)
+	if _, err := db.Exec(`
+ INSERT INTO acquisition_event_state(event_id,status,processed_at) VALUES('evt_pending','unbound','before');
+ CREATE TABLE watch_event_conflicts(blocker INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RunMigrations(db); err == nil {
+		t.Fatal("expected table conflict")
+	}
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('watch_replay','watch_replay_baseline')").Scan(&n); err != nil || n != 0 {
+		t.Fatal("partial replay upgrade", n, err)
+	}
+	if _, err := db.Exec("DROP TABLE watch_event_conflicts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ledgerRowCount(t, dir) != 23 {
+		t.Fatal("recorded failed migration")
+	}
+	for range 2 {
+		current := migrateToCurrent(t, dir)
+		assertLedgerComplete(t, dir, current)
+		assertSeedSurvives(t, dir, 23)
+		check := openRaw(t, dir)
+		if err := check.QueryRow(`SELECT COUNT(*) FROM acquisition_event_state WHERE event_id='evt_pending' AND status='unbound'
+   AND NOT EXISTS(SELECT 1 FROM watch_replay) AND NOT EXISTS(SELECT 1 FROM watch_event_conflicts)`).Scan(&n); err != nil || n != 1 {
+			t.Fatal("lost pending state or invented replay consent", n, err)
+		}
+		if err := check.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

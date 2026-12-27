@@ -148,32 +148,7 @@ func (s *Store) createAcquisitionJob(ctx context.Context, in DownloadJobInput, r
 	} else if existing != nil {
 		return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy, retry)
 	}
-	id, err := domain.NewUUID()
-	if err != nil {
-		return DownloadJob{}, err
-	}
-	missingRaw, err := json.Marshal(missing)
-	if err != nil {
-		return DownloadJob{}, err
-	}
-	refreshRaw, err := json.Marshal(refresh)
-	if err != nil {
-		return DownloadJob{}, err
-	}
-	removeRaw, err := json.Marshal(remove)
-	if err != nil {
-		return DownloadJob{}, err
-	}
-	maxAttempts := in.MaxAttempts
-	if maxAttempts <= 0 {
-		maxAttempts = 3
-	}
-	now := nowUTC()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO download_jobs
-		(id, provider, source_id, missing_chapters_json, status, request_sha256, requested_by,
-		 trigger, max_attempts, remove_chapters_json, refresh_chapters_json, refresh_token, created_at, updated_at)
-		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`,
-		id, in.Provider, in.SourceID, string(missingRaw), requestHash, in.RequestedBy, trigger, maxAttempts, string(removeRaw), string(refreshRaw), in.RefreshToken, now, now)
+	id, err := insertDownload(ctx, s.db, in, trigger, requestHash, missing, refresh, remove)
 	if err != nil {
 		// A concurrent identical create won the unique request hash.
 		if existing, lookupErr := s.downloadJobByRequest(ctx, requestHash); lookupErr == nil && existing != nil {
@@ -182,6 +157,40 @@ func (s *Store) createAcquisitionJob(ctx context.Context, in DownloadJobInput, r
 		return DownloadJob{}, fmt.Errorf("library: create download job: %w", err)
 	}
 	return s.GetDownloadJob(ctx, id)
+}
+
+// insertDownload also accepts the current projection transaction. Its
+// caller validates identity and supplies sorted, unique chapter sets.
+func insertDownload(ctx context.Context, q interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, in DownloadJobInput, trigger, requestHash string, missing, refresh, remove []int) (string, error) {
+	id, err := domain.NewUUID()
+	if err != nil {
+		return "", err
+	}
+	missingRaw, err := json.Marshal(missing)
+	if err != nil {
+		return "", err
+	}
+	refreshRaw, err := json.Marshal(refresh)
+	if err != nil {
+		return "", err
+	}
+	removeRaw, err := json.Marshal(remove)
+	if err != nil {
+		return "", err
+	}
+	maxAttempts := in.MaxAttempts
+	if maxAttempts <= 0 {
+		maxAttempts = 3
+	}
+	now := nowUTC()
+	_, err = q.ExecContext(ctx, `INSERT INTO download_jobs
+		(id, provider, source_id, missing_chapters_json, status, request_sha256, requested_by,
+		 trigger, max_attempts, remove_chapters_json, refresh_chapters_json, refresh_token, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`,
+		id, in.Provider, in.SourceID, string(missingRaw), requestHash, in.RequestedBy, trigger, maxAttempts, string(removeRaw), string(refreshRaw), in.RefreshToken, now, now)
+	return id, err
 }
 
 // A canonical request is independent of its initiator. Explicit consent

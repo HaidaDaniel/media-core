@@ -21,6 +21,7 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/importer"
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/runtime"
+	"github.com/HaidaDaniel/media-core/internal/watcher"
 )
 
 func init() {
@@ -69,20 +70,21 @@ func (a *acquireArgs) config() (*config.Config, error) {
 	})
 }
 
-func (a *acquireArgs) engine(cfg *config.Config) (*acquisition.Engine, *library.Store, func(), error) {
+func (a *acquireArgs) engine(cfg *config.Config) (*acquisition.Engine, *library.Store, *app.Service, func(), error) {
 	if cfg.LibraryRoot == "" {
-		return nil, nil, func() {}, fmt.Errorf("media-core acquire: library root is required")
+		return nil, nil, nil, func() {}, fmt.Errorf("media-core acquire: library root is required")
 	}
 	db, err := runtime.OpenDatabase(cfg)
 	if err != nil {
-		return nil, nil, func() {}, err
+		return nil, nil, nil, func() {}, err
 	}
 	lib, err := library.New(db.DB(), cfg.LibraryRoot)
 	if err != nil {
 		db.Close()
-		return nil, nil, func() {}, err
+		return nil, nil, nil, func() {}, err
 	}
-	return runtime.AcquisitionEngine(cfg, lib), lib, func() { db.Close() }, nil
+	engine := runtime.AcquisitionEngine(cfg, lib)
+	return engine, lib, app.NewService(db, app.WithLibraryRoot(cfg.LibraryRoot), app.WithAcquisitionEngine(engine)), func() { db.Close() }, nil
 }
 
 func runAcquire(args []string, out io.Writer) error {
@@ -97,7 +99,7 @@ func runAcquire(args []string, out io.Writer) error {
 	if err != nil {
 		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
 	}
-	engine, lib, cleanup, err := a.engine(cfg)
+	engine, lib, svc, cleanup, err := a.engine(cfg)
 	if err != nil {
 		return libExitError(err)
 	}
@@ -115,7 +117,7 @@ func runAcquire(args []string, out io.Writer) error {
 	case "sync":
 		return acquireSync(ctx, engine, a.rest[1:], out)
 	case "tick":
-		return acquireTick(ctx, cfg, engine, a.rest[1:], out)
+		return acquireTick(ctx, cfg, engine, svc, a.rest[1:], out)
 	case "recover":
 		n, err := engine.Recover(ctx)
 		if err != nil {
@@ -369,7 +371,7 @@ func acquireTickEvents(ctx context.Context, cfg *config.Config, cursor acquireCu
 	return decoded.Events, cursorString(decoded.NextCursor), nil
 }
 
-func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.Engine, args []string, out io.Writer) error {
+func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.Engine, svc *app.Service, args []string, out io.Writer) error {
 	limit := 100
 	for i := 0; i < len(args); i++ {
 		if args[i] != "--limit" {
@@ -387,6 +389,25 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 	}
 	if cfg.AcquireTickInterval <= 0 {
 		return writeEnvelope(out, map[string]any{"tick": "disabled"}, nil)
+	}
+	if cfg.AcquireSyncMCP {
+		client, err := watcher.New(cfg.Watcher)
+		if err != nil {
+			return writeEnvelope(out, nil, app.NewAppError(app.ErrConfigError, "watcher configuration unavailable"))
+		}
+		recovered, err := engine.Recover(ctx)
+		if err != nil {
+			return writeEnvelope(out, nil, acqTyped(err))
+		}
+		sync, err := svc.ReplayWatches(ctx, client)
+		if err != nil {
+			return writeEnvelope(out, nil, app.NewAppError(app.ErrStorageError, "watch replay interrupted"))
+		}
+		drain, err := engine.RunScheduled(ctx, limit)
+		if err != nil {
+			return writeEnvelope(out, nil, acqTyped(err))
+		}
+		return writeEnvelope(out, map[string]any{"watches": sync, "recovered": recovered, "runs": drain.Runs, "dispatch": drain.Summary, "completed_at": time.Now().UTC().Format(time.RFC3339)}, nil)
 	}
 	cursor, cursorReset := readAcquireCursor(cfg.AcquireCursor)
 	events, nextCursor, err := acquireTickEvents(ctx, cfg, cursor)
