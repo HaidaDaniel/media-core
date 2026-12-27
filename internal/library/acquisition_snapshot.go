@@ -18,13 +18,13 @@ func rememberRemoteTransition(ctx context.Context, tx *sql.Tx, provider, source 
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO watch_inventory_changes
  (producer,watch_id,generation,observed_at,source_id,number,external_id,position,title,source_updated_at,change)
- SELECT w.producer,w.watch_id,NULL,r.observed_at,s.id,r.number,r.release_id,h.position,COALESCE(r.title,''),COALESCE(h.source_updated_at,''),
+ SELECT w.producer,w.watch_id,NULL,r.observed_at,s.id,r.number,COALESCE(r.release_id,''),h.position,COALESCE(r.title,''),COALESCE(h.source_updated_at,''),
  CASE WHEN r.removed_at IS NULL THEN 'restored' ELSE 'removed' END
  FROM acquisition_remote_chapters r JOIN content_sources s ON s.provider=r.provider AND s.external_id=r.source_id
  JOIN watch_links w ON w.content_source_id=s.id
  LEFT JOIN watch_inventory_changes h ON h.seq=(
  SELECT seq FROM watch_inventory_changes WHERE producer=w.producer AND watch_id=w.watch_id AND number=r.number ORDER BY seq DESC LIMIT 1)
- WHERE r.provider=? AND r.source_id=? AND r.number=? AND r.release_id=upper(r.source_id)||'/'||r.number
+ WHERE r.provider=? AND r.source_id=? AND r.number=? AND (COALESCE(r.release_id,'')='' OR r.release_id=upper(r.source_id)||'/'||r.number)
  AND (r.removed_at IS NOT NULL)=? AND COALESCE(h.change='removed',0)<>?`, provider, source, number, removed, removed)
 	return err
 }
@@ -145,10 +145,11 @@ func projectInventory(ctx context.Context, tx *sql.Tx, source string, w WatchLin
 				return err
 			}
 		}
-		if !prev.recorded && prev.removedAt != "" && !ch.Removed {
+		if !prev.recorded && prev.removedAt != "" {
 			if err := rememberRemoteTransition(ctx, tx, w.Provider, w.SourceID, n, true); err != nil {
 				return err
 			}
+			prev.recorded, prev.wasRemoved = true, true
 		}
 		change := ""
 		removed := ""

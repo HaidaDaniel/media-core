@@ -139,8 +139,8 @@ func checkInventoryHead(ctx context.Context, tx *sql.Tx, w WatchLink, snap Watch
 	// explicitly. For opaque generations a clock tie is ambiguous.
 	a, ea := strconv.ParseUint(strings.TrimPrefix(generation, "g"), 10, 64)
 	b, eb := strconv.ParseUint(strings.TrimPrefix(snap.Generation, "g"), 10, 64)
-	if ea == nil && eb == nil && strings.HasPrefix(generation, "g") && strings.HasPrefix(snap.Generation, "g") {
-		if b <= a {
+	if ea == nil && strings.HasPrefix(generation, "g") {
+		if eb != nil || !strings.HasPrefix(snap.Generation, "g") || b <= a {
 			return false, ErrRevisionConflict
 		}
 	} else if snap.ObservedAt.Equal(previous) {

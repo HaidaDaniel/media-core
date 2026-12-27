@@ -239,6 +239,12 @@ func TestWatchSnapshotTrustedGeneration(t *testing.T) {
 		if _, err := s.ObserveWatch(ctx, w, WatchObservation{State: "active", Generation: "g2"}); !errors.Is(err, ErrRevisionConflict) {
 			t.Fatal("rewound trusted observation", err)
 		}
+		for _, desired := range []string{"detached", "active"} {
+			w, err = s.SetWatchDesired(ctx, w, desired)
+			if err != nil || w.Generation != "g9" {
+				t.Fatal(desired, w, err)
+			}
+		}
 		for _, older := range []WatchInventory{observedBook(2), book} {
 			if _, err := s.ApplyWatchInventory(ctx, w, "grant", older); !errors.Is(err, ErrRevisionConflict) {
 				t.Fatal("stale inventory", err)
@@ -334,5 +340,55 @@ func TestWatchSnapshotLegacyMetadata(t *testing.T) {
 	}
 	if d, err = s.ApplyWatchInventory(ctx, d.Link, "grant", book); err != nil || d.Applied || len(d.Changed) != 0 {
 		t.Fatal(d, err)
+	}
+}
+
+func TestWatchSnapshotLegacyRemovalReplay(t *testing.T) {
+	// Different paths replace a tombstone without its old external ID.
+	// Its observed time and title must survive, with no invented identity.
+	for _, via := range []string{"event", "snapshot", "absence", "restore"} {
+		t.Run(via, func(t *testing.T) {
+			s, db, w := inventoryFixture(t)
+			ctx := t.Context()
+			stamp := FormatInstant(observedBook(1).ObservedAt)
+			var ext any
+			if via == "absence" {
+				ext = "N1234A/7"
+			}
+			if _, err := db.Exec(`INSERT INTO acquisition_remote_chapters(provider,source_id,number,release_id,title,dirty,removed_at,observed_at,updated_at) VALUES
+			('narou','n1234a',7,?,'original',0,?,?,?)`, ext, stamp, stamp, stamp); err != nil {
+				t.Fatal(err)
+			}
+			switch via {
+			case "event", "restore":
+				for i, removed := range []bool{via == "event", false} {
+					_, err := s.UpsertRemoteChapters(ctx, w.Provider, w.SourceID, []RemoteChapterUpdate{{Number: 7, Title: "returned", Removed: removed, ObservedAt: FormatInstant(observedBook(2 + i).ObservedAt)}})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "snapshot", "absence":
+				snap := observedBook(2)
+				if via == "snapshot" {
+					snap = observedBook(2, 7)
+					snap.Chapters[0].Removed = true
+				}
+				d, err := s.ApplyWatchInventory(ctx, w, "grant", snap)
+				if err != nil || len(d.Removed) != 0 {
+					t.Fatal(d, err)
+				}
+				w = d.Link
+			}
+			d, err := s.ApplyWatchInventory(ctx, w, "grant", observedBook(4, 7))
+			if err != nil || !slices.Equal(d.Missing, []int{7}) {
+				t.Fatal(d, err)
+			}
+			var original, removed, restored int
+			err = db.QueryRow(`SELECT sum(title='original' AND observed_at=? AND external_id=COALESCE(?,'')),sum(change='removed'),sum(change='restored')
+			FROM watch_inventory_changes WHERE number=7`, stamp, ext).Scan(&original, &removed, &restored)
+			if err != nil || original != 1 || removed != 1 || restored != 1 {
+				t.Fatal(original, removed, restored, err)
+			}
+		})
 	}
 }

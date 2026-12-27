@@ -161,8 +161,9 @@ func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired
 			return WatchLink{}, err
 		}
 	} else if w.Desired == "detached" {
+		// Reconnecting this exact identity invalidates its activity status,
+		// but cannot make an older inventory trustworthy again.
 		w.Observed = "unknown"
-		w.Generation = ""
 	}
 	w.Desired = desired
 	return saveWatch(ctx, tx, w)
