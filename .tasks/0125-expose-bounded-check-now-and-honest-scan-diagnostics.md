@@ -1,6 +1,6 @@
 # Task 0125 - Expose bounded check now and honest scan diagnostics
 
-State: review
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
