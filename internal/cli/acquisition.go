@@ -400,7 +400,7 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 		}
 		fresh = append(fresh, ev)
 	}
-	report, err := engine.SyncEvents(ctx, fresh)
+	report, err := engine.PlanEvents(ctx, fresh)
 	if err != nil {
 		return writeEnvelope(out, report, acqTyped(err))
 	}
@@ -408,9 +408,9 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 	if err != nil {
 		return writeEnvelope(out, nil, acqTyped(err))
 	}
-	runs, err := engine.RunQueued(ctx, limit)
+	drain, err := engine.RunScheduled(ctx, limit)
 	if err != nil {
-		return writeEnvelope(out, map[string]any{"sync": report, "recovered": recovered, "runs": runs}, acqTyped(err))
+		return writeEnvelope(out, nil, acqTyped(err))
 	}
 	if nextCursor == "" && len(events) > 0 {
 		nextCursor = eventID(events[len(events)-1])
@@ -422,7 +422,7 @@ func acquireTick(ctx context.Context, cfg *config.Config, engine *acquisition.En
 	}
 	sum := sha256.Sum256([]byte(nextCursor))
 	tick := map[string]any{
-		"sync": report, "recovered": recovered, "runs": runs,
+		"sync": report, "recovered": recovered, "runs": drain.Runs, "dispatch": drain.Summary,
 		"cursor": nextCursor, "cursor_sha256": hex.EncodeToString(sum[:]),
 		"completed_at": time.Now().UTC().Format(time.RFC3339),
 	}

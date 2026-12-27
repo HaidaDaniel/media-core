@@ -57,6 +57,7 @@ type RemoteChapterUpdate struct {
 
 // AcquisitionRun is one exclusive execution attempt for a source job.
 type AcquisitionRun struct {
+	guard             *dispatchGuard
 	ID                string `json:"id"`
 	JobID             string `json:"job_id"`
 	Provider          string `json:"provider"`
@@ -229,82 +230,32 @@ func (s *Store) ListRemoteChapters(ctx context.Context, provider, sourceID strin
 // returns it with the refreshed job. Expired leases are recovered first so a
 // crashed process cannot block the source forever.
 func (s *Store) ClaimAcquisitionRun(ctx context.Context, jobID string, lease time.Duration) (AcquisitionRun, DownloadJob, error) {
-	if !validSourceID(jobID) {
-		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, jobID)
-	}
-	job, err := s.GetDownloadJob(ctx, jobID)
-	if err != nil {
+	if _, err := s.RecoverStaleRuns(ctx); err != nil {
 		return AcquisitionRun{}, DownloadJob{}, err
 	}
-	if job.Status != "queued" {
-		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: job is %s", ErrDownloadJobConflict, job.Status)
-	}
-	now := time.Now().UTC()
-	nowS := FormatInstant(now)
-	leaseUntil := FormatInstant(now.Add(lease))
-	attempt := job.Attempts + 1
-	if attempt > job.MaxAttempts {
-		_, _ = s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', last_error = ?, updated_at = ? WHERE id = ?`,
-			"attempt bound exhausted", nowS, jobID)
-		return AcquisitionRun{}, DownloadJob{}, ErrJobExhausted
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	defer tx.Rollback()
-	// Recover expired leases for this source inside the claim transaction.
-	if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = 'interrupted', finished_at = ?, error = ?
-		WHERE provider = ? AND source_id = ? AND status = 'running' AND lease_until < ?`,
-		nowS, "lease expired", job.Provider, job.SourceID, nowS); err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	var active int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM acquisition_runs
-		WHERE provider = ? AND source_id = ? AND status = 'running'`, job.Provider, job.SourceID).Scan(&active); err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	if active > 0 {
-		return AcquisitionRun{}, DownloadJob{}, ErrJobBusy
-	}
-	id, err := newID()
-	if err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO acquisition_runs
-		(id, job_id, provider, source_id, status, attempt, lease_until, started_at)
-		VALUES (?, ?, ?, ?, 'running', ?, ?, ?)`,
-		id, jobID, job.Provider, job.SourceID, attempt, leaseUntil, nowS); err != nil {
-		return AcquisitionRun{}, DownloadJob{}, fmt.Errorf("%w: %v", ErrJobBusy, err)
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET attempts = ?, lease_until = ?, updated_at = ?
-		WHERE id = ? AND status = 'queued'`, attempt, leaseUntil, nowS, jobID); err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	run := AcquisitionRun{ID: id, JobID: jobID, Provider: job.Provider, SourceID: job.SourceID,
-		Status: "running", Attempt: attempt, LeaseUntil: leaseUntil, StartedAt: nowS}
-	updated, err := s.GetDownloadJob(ctx, jobID)
-	if err != nil {
-		return AcquisitionRun{}, DownloadJob{}, err
-	}
-	return run, updated, nil
+	return s.ClaimDispatch(ctx, jobID, lease, Dispatch{})
 }
 
 // FinishAcquisitionRun records one terminal run outcome and updates the job
 // status. A failed attempt below the retry bound returns the job to queued.
 func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, status, errText, manifestJSON, diagnosticsJSON, publishedRevision string, result *DownloadJobResultView, resultHash string) error {
-	now := nowUTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if err := finishAcquisition(ctx, tx, run, status, errText, manifestJSON, diagnosticsJSON, publishedRevision, result, resultHash); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func finishAcquisition(ctx context.Context, tx *sql.Tx, run AcquisitionRun, status, errText, manifestJSON, diagnosticsJSON, publishedRevision string, result *DownloadJobResultView, resultHash string) error {
+	now := nowUTC()
 	res, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = ?, finished_at = ?, error = NULLIF(?, ''),
 		manifest_json = NULLIF(?, ''), diagnostics_json = NULLIF(?, ''), published_revision = NULLIF(?, '')
-		WHERE id = ? AND status = 'running'`, status, now, errText, manifestJSON, diagnosticsJSON, publishedRevision, run.ID)
+		WHERE id = ? AND status = 'running' AND job_id=? AND attempt=? AND (? <> 'completed' OR lease_until>?)`,
+		status, now, errText, manifestJSON, diagnosticsJSON, publishedRevision, run.ID, run.JobID, run.Attempt, status, now)
 	if err != nil {
 		return err
 	}
@@ -324,20 +275,7 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		if err != nil {
 			return err
 		}
-		jobRes, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'completed', result_sha256 = COALESCE(NULLIF(?, ''), result_sha256),
-			result_json = ?, published_revision = NULLIF(?, ''), lease_until = NULL, last_error = NULL, updated_at = ?, completed_at = ?
-			WHERE id = ? AND status = 'queued'`, resultHash, raw, publishedRevision, now, now, run.JobID)
-		if err != nil {
-			return err
-		}
-		if n, err := jobRes.RowsAffected(); err != nil {
-			return err
-		} else if n == 0 {
-			if err := tx.Commit(); err != nil {
-				return err
-			}
-			return ErrRunStale
-		}
+		return recordAcquisitionResult(ctx, tx, run.JobID, raw, resultHash, publishedRevision, now)
 	case "failed", "interrupted":
 		var attempts, maxAttempts int
 		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, run.JobID).Scan(&attempts, &maxAttempts); err != nil {
@@ -355,19 +293,31 @@ func (s *Store) FinishAcquisitionRun(ctx context.Context, run AcquisitionRun, st
 		if n, err := jobRes.RowsAffected(); err != nil {
 			return err
 		} else if n == 0 {
-			if err := tx.Commit(); err != nil {
-				return err
-			}
 			return ErrRunStale
 		}
 	default:
 		return fmt.Errorf("library: unknown acquisition run status %q", status)
 	}
-	return tx.Commit()
+	return nil
 }
 
-// RecoverStaleRuns marks expired running attempts interrupted and requeues or
-// fails their jobs. It is safe to call at every startup.
+func recordAcquisitionResult(ctx context.Context, tx *sql.Tx, jobID, raw, resultHash, publishedRevision, now string) error {
+	jobRes, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'completed', result_sha256 = COALESCE(NULLIF(?, ''), result_sha256),
+			result_json = ?, published_revision = NULLIF(?, ''), lease_until = NULL, last_error = NULL, updated_at = ?, completed_at = ?
+			WHERE id = ? AND status = 'queued'`, resultHash, raw, publishedRevision, now, now, jobID)
+	if err != nil {
+		return err
+	}
+	if n, err := jobRes.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrRunStale
+	}
+	return nil
+}
+
+// RecoverStaleRuns first checks for an existing publication from the old
+// two-transaction protocol. Requeue only interrupted work without a receipt.
 func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 	now := nowUTC()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -375,19 +325,15 @@ func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id, job_id, attempt FROM acquisition_runs
-		WHERE status = 'running' AND lease_until < ?`, now)
+	rows, err := tx.QueryContext(ctx, `SELECT id, job_id, attempt,provider,source_id FROM acquisition_runs
+		WHERE status = 'running' AND lease_until <= ?`, now)
 	if err != nil {
 		return 0, err
 	}
-	type stale struct {
-		id, jobID string
-		attempt   int
-	}
-	var runs []stale
+	var runs []AcquisitionRun
 	for rows.Next() {
-		var r stale
-		if err := rows.Scan(&r.id, &r.jobID, &r.attempt); err != nil {
+		var r AcquisitionRun
+		if err := rows.Scan(&r.ID, &r.JobID, &r.Attempt, &r.Provider, &r.SourceID); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -398,12 +344,17 @@ func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	for _, r := range runs {
+		if ok, err := s.recoverCommitted(ctx, tx, r, now); err != nil {
+			return 0, err
+		} else if ok {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = 'interrupted', finished_at = ?, error = ?
-			WHERE id = ?`, now, "lease expired", r.id); err != nil {
+			WHERE id = ?`, now, "lease expired", r.ID); err != nil {
 			return 0, err
 		}
 		var attempts, maxAttempts int
-		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, r.jobID).Scan(&attempts, &maxAttempts); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, r.JobID).Scan(&attempts, &maxAttempts); err != nil {
 			return 0, err
 		}
 		status := "queued"
@@ -411,7 +362,7 @@ func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 			status = "failed"
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
-			WHERE id = ? AND status = 'queued'`, status, "interrupted; lease expired", now, r.jobID); err != nil {
+			WHERE id = ? AND status = 'queued'`, status, "interrupted; lease expired", now, r.JobID); err != nil {
 			return 0, err
 		}
 	}
@@ -547,6 +498,10 @@ func SortedNumbers(numbers []int) ([]int, error) {
 // with compare-and-swap. Existing chapters keep their title; a downloaded
 // chapter replaces the bytes and may carry a new title.
 func (s *Store) PublishAcquisitionRevision(ctx context.Context, provider, sourceID string, downloaded []InputChapter, remove []int, expected string, prov Provenance) (PublishResult, error) {
+	return s.publishAcquisition(ctx, provider, sourceID, downloaded, remove, expected, prov, nil)
+}
+
+func (s *Store) publishAcquisition(ctx context.Context, provider, sourceID string, downloaded []InputChapter, remove []int, expected string, prov Provenance, complete func(*sql.Tx) error) (PublishResult, error) {
 	src, err := s.Source(ctx, provider, sourceID)
 	if err != nil {
 		return PublishResult{}, err
@@ -614,6 +569,9 @@ func (s *Store) PublishAcquisitionRevision(ctx context.Context, provider, source
 				continue
 			}
 			return fmt.Errorf("%w: chapter %d was re-added remotely after the inventory snapshot", ErrRevisionConflict, n)
+		}
+		if complete != nil {
+			return complete(tx)
 		}
 		return nil
 	}

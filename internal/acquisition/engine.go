@@ -2,8 +2,6 @@ package acquisition
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,7 +64,13 @@ func (e *Engine) UploadChapter(ctx context.Context, jobID string, number int, da
 
 // RunJob executes one queued job. A completed job is an idempotent no-op.
 func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
-	_, _ = e.lib.RecoverStaleRuns(ctx)
+	return e.runJob(ctx, jobID, false)
+}
+
+func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out RunResult, err error) {
+	if _, err := e.lib.RecoverStaleRuns(ctx); err != nil {
+		return RunResult{}, err
+	}
 	job, err := e.lib.GetDownloadJob(ctx, jobID)
 	if err != nil {
 		return RunResult{}, err
@@ -85,6 +89,15 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 	expected := expectedNumbers(job)
 	var downloaded []DownloadedChapter
 	stage := ""
+	dispatch := library.Dispatch{Scheduled: scheduled}
+	// Count the lease even if dispatch, validation or publication later
+	// fails. A pre-claim denial leaves the result uncharged.
+	var acquired library.AcquisitionRun
+	defer func() {
+		if err != nil {
+			out.Run = acquired
+		}
+	}()
 	if len(expected) > 0 {
 		if e.downloader == nil {
 			return RunResult{}, ErrDownloaderUnavailable
@@ -94,8 +107,14 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 		}
 		// Policy and job creation are not permissions. Check before claiming a
 		// lease so a disabled worker cannot consume the retry budget.
-		if !e.downloader.AllowsText(job.Provider, job.SourceID) {
-			return RunResult{}, ErrTextPermission
+		dispatch.Authorize = func() error {
+			if !e.downloader.AllowsText(job.Provider, job.SourceID) {
+				return ErrTextPermission
+			}
+			return nil
+		}
+		if err := dispatch.Authorize(); err != nil {
+			return RunResult{}, err
 		}
 		src.SourceURL = narouEpisodeURL(job.SourceID)
 		stage, err = e.lib.NewAcquisitionStagingDir("acq-" + job.ID)
@@ -112,10 +131,11 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 		if err != nil {
 			return RunResult{}, err
 		}
-		run, _, claimErr := e.lib.ClaimAcquisitionRun(ctx, job.ID, e.lease)
+		run, _, claimErr := e.lib.ClaimDispatch(ctx, job.ID, e.lease, dispatch)
 		if claimErr != nil {
 			return RunResult{}, claimErr
 		}
+		acquired = run
 		manifest, err := e.downloader.Download(ctx, req, stage)
 		if err != nil {
 			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), "", "", "", nil, "")
@@ -133,10 +153,11 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 		}
 		return e.publish(ctx, job, run, src, downloaded, base, manifestJSON, manifest.Diagnostics)
 	}
-	run, _, claimErr := e.lib.ClaimAcquisitionRun(ctx, job.ID, e.lease)
+	run, _, claimErr := e.lib.ClaimDispatch(ctx, job.ID, e.lease, dispatch)
 	if claimErr != nil {
 		return RunResult{}, claimErr
 	}
+	acquired = run
 	return e.publish(ctx, job, run, src, nil, base, nil, nil)
 }
 
@@ -176,7 +197,12 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 	}
 	sort.Ints(remove)
 	sort.Slice(manifestChapters, func(i, j int) bool { return manifestChapters[i].Number < manifestChapters[j].Number })
-	pub, err := e.lib.PublishAcquisitionRevision(ctx, job.Provider, job.SourceID, inputs, remove, expected, library.Provenance{
+	view := library.DownloadJobResultView{Status: "completed", Chapters: []library.DownloadJobChapter{}}
+	for _, c := range manifestChapters {
+		view.Chapters = append(view.Chapters, library.DownloadJobChapter{Number: c.Number, Filename: c.Filename, SourceSHA256: c.SHA256})
+	}
+	receipt := library.AcquisitionReceipt{Run: run, Manifest: string(manifestJSON), Diagnostics: strings.Join(diagnostics, "\n"), Result: view}
+	pub, err := e.lib.CommitAcquisition(ctx, receipt, inputs, remove, expected, library.Provenance{
 		RequestSHA256: job.RequestSHA256, Downloader: "narou-text-downloader",
 		SourceURL: narouURL(src), FetchedAt: library.FormatInstant(e.now()), Publisher: "media-core-acquisition",
 	})
@@ -184,21 +210,7 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 		_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), string(manifestJSON), strings.Join(diagnostics, "\n"), "", nil, "")
 		return RunResult{}, err
 	}
-	view := &library.DownloadJobResultView{Status: "completed", Chapters: []library.DownloadJobChapter{}}
-	for _, c := range manifestChapters {
-		view.Chapters = append(view.Chapters, library.DownloadJobChapter{Number: c.Number, Filename: c.Filename, SourceSHA256: c.SHA256})
-	}
-	raw, _ := json.Marshal(view)
-	resultHash := sha256.Sum256(raw)
-	if err := e.lib.FinishAcquisitionRun(ctx, run, "completed", "", string(manifestJSON), strings.Join(diagnostics, "\n"), pub.RevisionID, view, hex.EncodeToString(resultHash[:])); err != nil {
-		return RunResult{}, err
-	}
 	if len(inputs) > 0 {
-		numbers := make([]int, 0, len(inputs))
-		for _, c := range inputs {
-			numbers = append(numbers, c.Number)
-		}
-		_ = e.lib.ClearRemoteDirty(ctx, job.Provider, job.SourceID, numbers, job.CreatedAt)
 		_ = e.lib.ClearJobStaging(job.ID)
 	}
 	updated, err := e.lib.GetDownloadJob(ctx, job.ID)

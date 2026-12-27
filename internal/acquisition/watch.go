@@ -36,9 +36,19 @@ type SyncReport struct {
 // SyncEvents reconciles decoded Release Watcher events into remote inventory
 // and deduplicated acquisition jobs. It is idempotent by event_id.
 func (e *Engine) SyncEvents(ctx context.Context, events []importer.Event) (SyncReport, error) {
+	return e.syncEvents(ctx, events, true)
+}
+
+// PlanEvents uses the normal durable projection, without dispatching inline.
+// Tick drains all eligible sources exactly once under a shared limit.
+func (e *Engine) PlanEvents(ctx context.Context, events []importer.Event) (SyncReport, error) {
+	return e.syncEvents(ctx, events, false)
+}
+
+func (e *Engine) syncEvents(ctx context.Context, events []importer.Event, inline bool) (SyncReport, error) {
 	report := SyncReport{Events: []SyncResult{}}
 	for _, ev := range events {
-		result, err := e.syncEvent(ctx, ev)
+		result, err := e.syncEvent(ctx, ev, inline)
 		if err != nil {
 			report.Events = append(report.Events, result)
 			return report, err
@@ -62,7 +72,7 @@ func (e *Engine) SyncEvents(ctx context.Context, events []importer.Event) (SyncR
 	return report, nil
 }
 
-func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, error) {
+func (e *Engine) syncEvent(ctx context.Context, ev importer.Event, inline bool) (SyncResult, error) {
 	result := SyncResult{EventID: ev.EventID, EventType: ev.EventType}
 	state, found, err := e.lib.GetAcquisitionEventState(ctx, ev.EventID)
 	if err != nil {
@@ -162,8 +172,8 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, 
 		return result, err
 	}
 	result.JobID = job.ID
-	if policy.Mode == library.PolicyAutomatic && e.downloader != nil && job.Status == "queued" {
-		runResult, runErr := e.RunJob(ctx, job.ID)
+	if inline && policy.Mode == library.PolicyAutomatic && e.downloader != nil && job.Status == "queued" {
+		runResult, runErr := e.runJob(ctx, job.ID, true)
 		switch {
 		case runErr == nil:
 			result.Status = "job_completed"
@@ -180,7 +190,7 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event) (SyncResult, 
 		}
 	}
 	result.Status = "job_queued"
-	if policy.Mode == library.PolicyAutomatic {
+	if policy.Mode == library.PolicyAutomatic && e.downloader == nil {
 		result.Detail = "downloader is not configured"
 	}
 	return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, job.ID, result.Detail)

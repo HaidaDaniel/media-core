@@ -169,3 +169,93 @@ func TestAcquireTextPermissionAcrossCLIAndTick(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+// The only executable here is a marker script. Failure must cost exactly
+// one tick attempt, with the next untouched source getting its turn.
+func TestAcquireTickPolicyAndBudget(t *testing.T) {
+	dir := t.TempDir()
+	state, root := filepath.Join(dir, "state"), filepath.Join(dir, "library")
+	script, grant := filepath.Join(dir, "operator.sh"), filepath.Join(dir, "admission")
+	src := filepath.Join(dir, "events.json")
+	raw, err := os.ReadFile(filepath.Join("..", "contracts", "release-watcher", "envelope_nested.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range map[string][]byte{
+		src:    raw,
+		grant:  []byte("narou text n2166fe\nnarou text n1111a\n"),
+		script: []byte("grep '\"id\"' \"$NOVEL_HARNESS_NAROU_REQUEST\" >>calls\nexit 1\n"),
+	} {
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("MEDIA_CORE_NAROU_TEXT_GRANTS", grant)
+	t.Setenv("MEDIA_CORE_ACQUIRE_SYNC_COMMAND", "")
+	t.Setenv("MEDIA_CORE_ACQUIRE_SYNC_SOURCE", src)
+	t.Setenv("MEDIA_CORE_ACQUIRE_CURSOR", filepath.Join(state, "cursor.json"))
+	t.Setenv("MEDIA_CORE_ACQUIRE_TICK_INTERVAL", "15m")
+	t.Setenv("MEDIA_CORE_NAROU_DOWNLOADER", script)
+	t.Setenv("MEDIA_CORE_NODE", "/bin/sh")
+	if code, _, stderr := runTick(t, "init", "--state-dir", state); code != 0 {
+		t.Fatal(stderr)
+	}
+	db, err := store.Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.DB().Exec(`INSERT INTO works(id,revision,created_at,updated_at) VALUES('w1',0,'now','now');
+	INSERT INTO editions(id,work_id,kind,revision,created_at,updated_at) VALUES('e1','w1','web_novel',0,'now','now')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib, err := library.New(db.DB(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	for _, code := range []string{"n2166fe", "n1111a"} {
+		if _, err := lib.BindSource(ctx, "narou", code, "e1", "ja", "Test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick := func() (int, string) {
+		t.Helper()
+		code, out, stderr := runTick(t, "acquire", "tick", "--limit", "1", "--state-dir", state, "--library-root", root)
+		return code, out + stderr
+	}
+	for range 2 {
+		if code, out := tick(); code != 0 {
+			t.Errorf("manual tick did work %d %s", code, out)
+		}
+	}
+	jobs, err := lib.ListDownloadJobs(ctx, "queued", 3)
+	if err != nil || len(jobs) != 1 || jobs[0].Attempts != 0 {
+		t.Fatalf("manual dispatch attempted: %+v %v", jobs, err)
+	}
+	if _, err := lib.SetAcquisitionPolicy(ctx, "narou", "n2166fe", library.PolicyAutomatic, true); err != nil {
+		t.Fatal(err)
+	}
+	// A fresh event and an older queued job share the same tick budget.
+	if _, err := lib.SetAcquisitionPolicy(ctx, "narou", "n1111a", library.PolicyAutomatic, true); err != nil {
+		t.Fatal(err)
+	}
+	next := strings.NewReplacer("n2166fe", "n1111a", "N2166FE", "N1111A", "evt_nested", "evt_second").Replace(string(raw))
+	if err := os.WriteFile(src, []byte(next), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, out := tick()
+		calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+		if err != nil || strings.Count(string(calls), "\n") != attempt {
+			t.Fatalf("attempt %d: %q %v %s", attempt, calls, err, out)
+		}
+		if attempt == 2 && (!strings.Contains(string(calls), "n2166fe") || !strings.Contains(string(calls), "n1111a")) {
+			t.Fatal("source starvation", string(calls))
+		}
+		if !strings.Contains(out, "failed") || strings.Contains(out, dir) {
+			t.Fatalf("missing safe failure report: %s", out)
+		}
+	}
+}

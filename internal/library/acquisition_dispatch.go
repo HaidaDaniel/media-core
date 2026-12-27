@@ -1,0 +1,224 @@
+package library
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// ErrAcquisitionHeld leaves the job available for a deliberate later retry.
+var ErrAcquisitionHeld = fmt.Errorf("%w: acquisition paused or not eligible for this dispatch", ErrNotReady)
+
+// Dispatch applies to this one attempt. Authorize may only consult external
+// operator state, never re-enter the database holding the claim transaction.
+type Dispatch struct {
+	Scheduled bool
+	Authorize func() error
+}
+
+type dispatchBinding struct {
+	source, edition, watch, grant, mode string
+}
+
+type dispatchGuard struct {
+	dispatch Dispatch
+	binding  dispatchBinding
+}
+
+func checkDispatch(ctx context.Context, tx *sql.Tx, job DownloadJob, d Dispatch) (dispatchBinding, error) {
+	var b dispatchBinding
+	err := tx.QueryRowContext(ctx, `SELECT s.id,s.edition_id,COALESCE(w.watch_id,''),COALESCE(i.id,''),COALESCE(p.mode,'manual')
+ FROM content_sources s JOIN editions e ON e.id=s.edition_id JOIN works k ON k.id=e.work_id
+ LEFT JOIN acquisition_policies p ON p.provider=s.provider AND p.source_id=s.external_id
+ LEFT JOIN watch_links w ON w.content_source_id=s.id
+ LEFT JOIN import_bindings i ON i.namespace=w.producer AND i.publication_id=w.publication_id AND i.edition_id=w.edition_id AND i.state='active'
+ WHERE s.provider=? AND s.external_id=? AND e.archived_at IS NULL AND k.archived_at IS NULL
+ AND COALESCE(p.enabled,1)=1
+ AND (w.watch_id IS NULL OR (i.id IS NOT NULL AND w.desired='active' AND w.observed NOT IN ('paused','removed')))`,
+		job.Provider, job.SourceID).Scan(&b.source, &b.edition, &b.watch, &b.grant, &b.mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return b, ErrAcquisitionHeld
+	}
+	if err != nil {
+		return b, err
+	}
+	if d.Scheduled {
+		switch job.Trigger {
+		case "manual", "baseline": // explicit user requests
+		case "event", "inventory":
+			if b.mode != PolicyAutomatic {
+				return b, ErrAcquisitionHeld
+			}
+		default:
+			return b, ErrAcquisitionHeld
+		}
+	}
+	if d.Authorize != nil {
+		err = d.Authorize()
+	}
+	return b, err
+}
+
+// ClaimDispatch takes the lease, tests eligibility and increments exactly
+// one attempt under the same writer lock. The pre-read is just a snapshot.
+func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Duration, d Dispatch) (AcquisitionRun, DownloadJob, error) {
+	job, err := s.GetDownloadJob(ctx, jobID)
+	if err != nil {
+		return AcquisitionRun{}, DownloadJob{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	defer tx.Rollback()
+	binding, err := checkDispatch(ctx, tx, job, d)
+	if err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	var running bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM acquisition_runs WHERE provider=? AND source_id=? AND status='running')`, job.Provider, job.SourceID).Scan(&running); err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	if running {
+		return AcquisitionRun{}, job, ErrJobBusy
+	}
+	if job.Status != "queued" {
+		return AcquisitionRun{}, job, ErrDownloadJobConflict
+	}
+	now := time.Now().UTC()
+	stamp, until := FormatInstant(now), FormatInstant(now.Add(lease))
+	if job.Attempts >= job.MaxAttempts {
+		return AcquisitionRun{}, job, ErrJobExhausted
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET attempts=attempts+1,lease_until=?,updated_at=?
+ WHERE id=? AND status='queued' AND attempts=? AND attempts<max_attempts AND request_sha256=? AND trigger=?`,
+		until, stamp, jobID, job.Attempts, job.RequestSHA256, job.Trigger)
+	if err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return AcquisitionRun{}, job, ErrRunStale
+	}
+	id, err := newID()
+	if err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	job.Attempts++
+	_, err = tx.ExecContext(ctx, `INSERT INTO acquisition_runs(id,job_id,provider,source_id,status,attempt,lease_until,started_at)
+ VALUES(?,?,?,?,'running',?,?,?)`, id, jobID, job.Provider, job.SourceID, job.Attempts, until, stamp)
+	if err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	run := AcquisitionRun{ID: id, JobID: jobID, Provider: job.Provider, SourceID: job.SourceID, Status: "running", Attempt: job.Attempts, LeaseUntil: until, StartedAt: stamp,
+		guard: &dispatchGuard{dispatch: d, binding: binding}}
+	job.UpdatedAt, job.LeaseUntil, job.ActiveRun = stamp, until, &run
+	return run, job, nil
+}
+
+// ScheduledJob is a cursor over the oldest eligible request per source.
+// Prefer the least recently attempted source. An invocation takes a fixed
+// upper bound on run IDs, so retries cannot loop within the same tick.
+type ScheduledJob struct {
+	ID           string
+	lastRun, row int64
+}
+
+// ScheduleBoundary excludes jobs and attempts created later, so a busy
+// producer cannot extend a scan of withheld sources indefinitely.
+type ScheduleBoundary struct{ run, job int64 }
+
+func (s *Store) ScheduleBoundary(ctx context.Context) (ScheduleBoundary, error) {
+	var b ScheduleBoundary
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT MAX(rowid) FROM acquisition_runs),0),
+ COALESCE((SELECT MAX(rowid) FROM download_jobs),0)`).Scan(&b.run, &b.job)
+	return b, err
+}
+
+func (s *Store) ScheduledJobs(ctx context.Context, boundary ScheduleBoundary, after ScheduledJob) ([]ScheduledJob, error) {
+	rows, err := s.db.QueryContext(ctx, `WITH pending AS (
+ SELECT j.id,j.rowid AS seq,j.provider,j.source_id,
+ ROW_NUMBER() OVER(PARTITION BY j.provider,j.source_id ORDER BY j.attempts,j.rowid) AS pos
+ FROM download_jobs j LEFT JOIN acquisition_policies p ON p.provider=j.provider AND p.source_id=j.source_id
+ WHERE j.rowid<=? AND j.status='queued' AND j.attempts<j.max_attempts AND COALESCE(p.enabled,1)=1
+ AND (j.trigger IN ('manual','baseline') OR (j.trigger IN ('event','inventory') AND p.mode='automatic'))
+ ), recent AS (SELECT provider,source_id,MAX(rowid) AS latest,MAX(status='running') AS busy FROM acquisition_runs GROUP BY provider,source_id)
+ SELECT j.id,COALESCE(r.latest,0),j.seq FROM pending j LEFT JOIN recent r USING(provider,source_id)
+ WHERE j.pos=1 AND COALESCE(r.busy,0)=0 AND COALESCE(r.latest,0)<=? AND (COALESCE(r.latest,0),j.seq)>(?,?)
+ ORDER BY COALESCE(r.latest,0),j.seq LIMIT 64`, boundary.job, boundary.run, after.lastRun, after.row)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ScheduledJob
+	for rows.Next() {
+		var j ScheduledJob
+		if err := rows.Scan(&j.ID, &j.lastRun, &j.row); err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+// AcquisitionReceipt contains only the outcome of the validated attempt.
+// The publication transaction records the revision and this receipt together.
+type AcquisitionReceipt struct {
+	Run                   AcquisitionRun
+	Manifest, Diagnostics string
+	Result                DownloadJobResultView
+}
+
+func (s *Store) CommitAcquisition(ctx context.Context, receipt AcquisitionReceipt, downloaded []InputChapter, remove []int, expected string, prov Provenance) (PublishResult, error) {
+	run := receipt.Run
+	if run.guard == nil || receipt.Result.Status != "completed" {
+		return PublishResult{}, ErrRunStale
+	}
+	raw, err := jsonMarshal(&receipt.Result)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	complete := func(tx *sql.Tx) error {
+		job := DownloadJob{ID: run.JobID, Provider: run.Provider, SourceID: run.SourceID}
+		var revision string
+		err := tx.QueryRowContext(ctx, `SELECT j.trigger,s.current_revision FROM download_jobs j
+ JOIN content_sources s ON s.provider=j.provider AND s.external_id=j.source_id
+ JOIN acquisition_runs r ON r.job_id=j.id AND r.attempt=j.attempts AND r.lease_until=j.lease_until
+ WHERE r.id=? AND r.status='running' AND j.id=? AND j.status='queued' AND j.request_sha256=?
+ AND s.id=? AND j.attempts=? AND r.lease_until>?`, run.ID, run.JobID, prov.RequestSHA256, run.guard.binding.source, run.Attempt, nowUTC()).Scan(&job.Trigger, &revision)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrRunStale
+		}
+		if err != nil {
+			return err
+		}
+		binding, err := checkDispatch(ctx, tx, job, run.guard.dispatch)
+		if err != nil {
+			return err
+		}
+		if binding != run.guard.binding {
+			return ErrAcquisitionHeld
+		}
+		for _, ch := range downloaded {
+			// A later removal or update must not be acknowledged by this
+			// attempt. Just observing the same inventory keeps updated_at.
+			var changed bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM acquisition_remote_chapters WHERE provider=? AND source_id=? AND number=?
+ AND (removed_at IS NOT NULL OR (dirty=1 AND updated_at>?)))`, job.Provider, job.SourceID, ch.Number, run.StartedAt).Scan(&changed); err != nil {
+				return err
+			}
+			if changed {
+				return ErrRevisionConflict
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE acquisition_remote_chapters SET dirty=0,updated_at=? WHERE provider=? AND source_id=? AND number=? AND dirty=1`, nowUTC(), job.Provider, job.SourceID, ch.Number); err != nil {
+				return err
+			}
+		}
+		return finishAcquisition(ctx, tx, run, "completed", "", receipt.Manifest, receipt.Diagnostics, revision, &receipt.Result, SHA256([]byte(raw)))
+	}
+	return s.publishAcquisition(ctx, run.Provider, run.SourceID, downloaded, remove, expected, prov, complete)
+}

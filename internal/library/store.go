@@ -182,8 +182,13 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 		if existing != digest {
 			return PublishResult{}, fmt.Errorf("library: revision hash mismatch")
 		}
+		if req.PostCASGuard == nil {
+			result.Status = "already_present"
+			return result, nil
+		}
+		// Even identical bytes must check the lease and commit the run
+		// receipt with the pointer. Historical revisions stay immutable.
 		result.Status = "already_present"
-		return result, nil
 	}
 	expected := src.CurrentRevision
 	if req.ExpectedRevision != nil {
@@ -264,7 +269,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	// mismatch instead of serving a revision the database never accepted.
 	alreadyPresent, err := s.recordRevision(ctx, src.SourceID, digest, expected, inv, prov, chapters, req.PostCASGuard)
 	if err != nil {
-		if createdRevision && errors.Is(err, ErrRevisionConflict) {
+		if createdRevision && req.PostCASGuard == nil && errors.Is(err, ErrRevisionConflict) {
 			_ = os.RemoveAll(revisionDir)
 		}
 		return PublishResult{}, err
@@ -392,7 +397,7 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 		if err := tx.QueryRowContext(ctx, `SELECT current_revision FROM content_sources WHERE id = ?`, sourceID).Scan(&current); err != nil {
 			return false, err
 		}
-		if current.Valid && current.String == revision {
+		if current.Valid && current.String == revision && postCASGuard == nil {
 			if err := tx.Commit(); err != nil {
 				return false, err
 			}

@@ -1,7 +1,7 @@
 # Task 0119 - Respect manual policy and a single acquisition budget per tick
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: bugfix
 Type: bugfix
@@ -23,7 +23,6 @@ Separate sync planning from draining in tick. Re-read mode at claim. Only explic
 - internal/cli/acquisition.go
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
-
 - internal/library/store.go
 - internal/library/acquisition.go
 - internal/acquisition/engine.go

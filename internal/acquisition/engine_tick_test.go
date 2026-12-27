@@ -1,0 +1,189 @@
+package acquisition
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/importer"
+	"github.com/HaidaDaniel/media-core/internal/library"
+)
+
+func TestScheduleManualAndExplicit(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDownloader{}
+	e, lib, _ := newEngineTest(t, d)
+	seedSource(t, lib, "nsync")
+	ev := watchEvent("man", "release.added", 1, 7)
+	plan, err := e.PlanEvents(ctx, []importer.Event{ev})
+	if err != nil || plan.Queued != 1 {
+		t.Fatal(plan, err)
+	}
+	id := plan.Events[0].JobID
+	for range 2 {
+		drain, err := e.RunScheduled(ctx, 1)
+		if err != nil || drain.Summary.Attempted != 0 || len(d.requested()) != 0 {
+			t.Fatal(drain, err)
+		}
+	}
+	for range 2 {
+		r, err := e.RunJob(ctx, id)
+		if err != nil || r.Job.Status != "completed" || len(d.requested()) != 1 {
+			t.Fatal(r, err)
+		}
+	}
+	manual, err := lib.CreateDownloadJob(ctx, "narou", "nsync", []int{8}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain, err := e.RunScheduled(ctx, 1)
+	if err != nil || len(drain.Runs) != 1 || drain.Runs[0].Job.ID != manual.ID || len(d.requested()) != 2 {
+		t.Fatal(drain, err)
+	}
+}
+
+func TestScheduleSourceRotationAndHolds(t *testing.T) {
+	d := &fakeDownloader{fail: "broken fixture"}
+	e, lib, _ := newEngineTest(t, d)
+	ctx := t.Context()
+	for _, source := range []string{"npaused", "none", "ntwo"} {
+		seedSource(t, lib, source)
+		if _, err := lib.SetAcquisitionPolicy(ctx, "narou", source, library.PolicyManual, source != "npaused"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lib.CreateDownloadJob(ctx, "narou", source, []int{1}, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := e.RunScheduled(ctx, 1)
+	if err != nil || first.Summary.Attempted != 1 || first.Summary.Failed != 1 || len(d.requested()) != 1 {
+		t.Fatal(first, err)
+	}
+	d.fail = ""
+	second, err := e.RunScheduled(ctx, 1)
+	if err != nil || len(second.Runs) != 1 || second.Runs[0].Job.SourceID != "ntwo" || len(d.requested()) != 2 {
+		t.Fatal(second, err)
+	}
+	third, err := e.RunScheduled(ctx, 20)
+	if err != nil || len(third.Runs) != 1 || third.Runs[0].Job.SourceID != "none" || third.Runs[0].Job.Attempts != 2 || len(d.requested()) != 3 {
+		t.Fatal(third, err)
+	}
+}
+
+func TestScheduleStaleAttemptCannotPublish(t *testing.T) {
+	for _, kind := range []string{"policy", "lease", "recovered", "same_bytes"} {
+		t.Run(kind, func(t *testing.T) {
+			d := &fakeDownloader{}
+			e, lib, _ := newEngineTest(t, d)
+			ctx := t.Context()
+			seedSource(t, lib, "nsync")
+			old := publishChapters(t, lib, "nsync", map[int]string{1: "chapter 1\n"})
+			if _, err := lib.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+				t.Fatal(err)
+			}
+			num := 2
+			if kind == "same_bytes" {
+				num = 1
+			}
+			plan, err := e.PlanEvents(ctx, []importer.Event{watchEvent("change", "release.updated", num)})
+			if err != nil || plan.Queued != 1 || len(d.requested()) != 0 {
+				t.Fatal(plan, err)
+			}
+			d.before = func() {
+				if kind == "policy" || kind == "same_bytes" {
+					_, err := lib.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyManual, true)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if kind == "recovered" {
+					if n, err := lib.RecoverStaleRuns(ctx); err != nil || n != 1 {
+						t.Fatal(n, err)
+					}
+				}
+			}
+			if kind == "lease" || kind == "recovered" {
+				e.lease = -time.Second
+			}
+			out, err := e.RunScheduled(ctx, 1)
+			if err != nil || out.Summary.Attempted != 1 || out.Summary.Failed != 1 {
+				t.Fatal(out, err)
+			}
+			src, err := lib.Source(ctx, "narou", "nsync")
+			if err != nil || src.CurrentRevision != old {
+				t.Fatal(src, err)
+			}
+			job, err := lib.GetDownloadJob(ctx, plan.Events[0].JobID)
+			if err != nil || job.Status != "queued" || job.PublishedRevision != "" || job.Attempts != 1 {
+				t.Fatal(job, err)
+			}
+			if kind == "policy" || kind == "same_bytes" {
+				if _, _, err = lib.ClaimDispatch(ctx, job.ID, time.Minute, library.Dispatch{Scheduled: true}); !errors.Is(err, library.ErrAcquisitionHeld) {
+					t.Fatal(err)
+				}
+				d.before = nil
+				r, err := e.RunJob(ctx, job.ID)
+				if err != nil || r.Job.Status != "completed" || r.Job.Attempts != 2 {
+					t.Fatal(r, err)
+				}
+			}
+		})
+	}
+}
+
+func TestScheduleRecognizesInterruptedLegacyPublication(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDownloader{}
+	e, lib, _ := newEngineTest(t, d)
+	seedSource(t, lib, "nsync")
+	job, err := lib.CreateDownloadJob(ctx, "narou", "nsync", []int{3}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := lib.ClaimAcquisitionRun(ctx, job.ID, -time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Recreate the old gap: immutable revision committed, no job finish.
+	pub, err := lib.PublishAcquisitionRevision(ctx, "narou", "nsync", []library.InputChapter{{Number: 3, Text: []byte("kept")}}, nil, "", library.Provenance{
+		RequestSHA256: job.RequestSHA256, Downloader: "narou-text-downloader", Publisher: "media-core-acquisition", FetchedAt: run.StartedAt,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.Recover(ctx); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	for range 2 {
+		result, err := e.RunJob(ctx, job.ID)
+		if err != nil || result.Job.Status != "completed" || result.Job.Attempts != 1 || result.Revision != pub.RevisionID || result.Job.Result == nil || len(result.Job.Result.Chapters) != 1 ||
+			result.Job.Result.Chapters[0].SourceSHA256 != library.SHA256([]byte("kept")) || len(d.requested()) != 0 {
+			t.Fatal(result, err)
+		}
+	}
+}
+
+type selectiveDownloader struct{ *fakeDownloader }
+
+func (d selectiveDownloader) AllowsText(provider, id string) bool { return id == "nallowed" }
+
+func TestScheduleSkipsPageOfBlockedSources(t *testing.T) {
+	d := selectiveDownloader{&fakeDownloader{}}
+	e, lib, _ := newEngineTest(t, d)
+	ctx := t.Context()
+	for i := range 67 {
+		id := "nblocked" + itoa(i)
+		if i == 66 {
+			id = "nallowed"
+		}
+		seedSource(t, lib, id)
+		if _, err := lib.CreateDownloadJob(ctx, "narou", id, []int{3}, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := e.RunScheduled(ctx, 1)
+	if err != nil || out.Summary.Attempted != 1 || out.Summary.Held != 66 || len(out.Summary.Issues) != 20 ||
+		len(d.requested()) != 1 || len(out.Runs) != 1 || out.Runs[0].Job.SourceID != "nallowed" {
+		t.Fatal(out.Summary, err)
+	}
+}
