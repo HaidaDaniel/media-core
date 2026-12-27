@@ -1,6 +1,6 @@
 # Task 0123 - Connect Media Core to the existing watcher MCP tools
 
-State: doing
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: integration
