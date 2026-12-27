@@ -89,3 +89,68 @@ func TestInboxPickerSessionAndPublication(t *testing.T) {
 		t.Fatalf("first=%v replay=%v", first, replay)
 	}
 }
+
+func TestPickedInboxDuplicateLabelsKeepOriginalConsent(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	headers, _ := browserSession(t, srv)
+	_, edition, base := seedContent(t, svc, "picker-label", "n182b", map[int]string{1: "old"})
+	inbox := filepath.Join(filepath.Dir(srv.cfg.StateDir), "library", "inbox")
+	const unsafe = "skip\u202e.txt"
+	for _, name := range []string{"Pick.txt", "other.txt", ".hidden.txt", unsafe} {
+		if err := os.WriteFile(filepath.Join(inbox, name), []byte("Unique staged title\nnew"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const prefix = "/api/v1/library-browser/"
+	response, raw := doJSON(t, srv, "GET", prefix+"inbox", headers, nil)
+	list := expectSuccess(t, response, raw)["entries"].([]any)
+	if len(list) != 2 || list[0].(map[string]any)["label"] != "Pick.txt" {
+		t.Fatalf("unexpected choices %v", list)
+	}
+	handle := list[0].(map[string]any)["handle"]
+	preview := func(body map[string]any, wantHidden int) map[string]any {
+		t.Helper()
+		r, data := doJSON(t, srv, "POST", prefix+"import-preview", headers, body)
+		v := expectSuccess(t, r, data)
+		duplicates := v["duplicates"].([]any)
+		hidden, visible := 0, 0
+		for _, value := range duplicates {
+			d := value.(map[string]any)
+			if d["where"] != "staged" {
+				t.Fatalf("unexpected %v", d)
+			}
+			if d["name"] == nil {
+				hidden++
+			}
+			if d["name"] == "other.txt" {
+				visible++
+			}
+		}
+		if len(duplicates) != 3 || hidden != wantHidden || visible != 1 {
+			t.Fatalf("duplicates=%v want %d withheld", duplicates, wantHidden)
+		}
+		return v
+	}
+	preview(map[string]any{"name": "Pick.txt"}, 0)
+	preview(map[string]any{"entry_handle": handle}, 2)
+	target := map[string]any{"entry_handle": handle, "provider": "narou", "source_id": "n182b"}
+	request := func() map[string]any {
+		p := preview(target, 2)
+		return map[string]any{"provider": "narou", "source_id": "n182b", "entry_handle": handle,
+			"edition_id": edition, "base_revision": base, "preview_id": p["preview_id"], "language": p["language"],
+			"title": p["title"], "override_duplicates": true}
+	}
+	stale := request()
+	if err := os.Rename(filepath.Join(inbox, ".hidden.txt"), filepath.Join(inbox, ".private.txt")); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := doJSON(t, srv, "POST", prefix+"import", headers, stale)
+	if r.StatusCode != 409 {
+		t.Fatalf("changed withheld candidate accepted: %d", r.StatusCode)
+	}
+	fresh := request()
+	r, raw = doJSON(t, srv, "POST", prefix+"import", headers, fresh)
+	if got := expectSuccess(t, r, raw)["status"]; got != "imported" {
+		t.Fatalf("result=%v", got)
+	}
+}

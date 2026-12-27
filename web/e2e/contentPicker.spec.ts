@@ -119,6 +119,8 @@ test("pick a local book by label, create an edition, return from Work and update
   await useCopy.tap();
   await button("Preview for this edition").tap();
   await expect(button("Confirm import")).toBeDisabled();
+  await expect(page.getByText(/name withheld/)).toHaveCount(2);
+  expect(await page.locator("body").textContent()).not.toMatch(/\.hidden|\u202e/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("duplicate.png"), fullPage: true });
   await page.getByLabel("Override duplicate detection").check();

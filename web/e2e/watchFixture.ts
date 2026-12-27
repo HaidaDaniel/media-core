@@ -166,7 +166,9 @@ export class WatchFixture {
   }
 
   stageLocalText(text: string) {
-    writeFileSync(path.join(this.dir, "library", "inbox", "追加.txt"), text);
+    for (const label of ["追加.txt", ".hidden.txt", "skip\u202e.txt"]) {
+      writeFileSync(path.join(this.dir, "library", "inbox", label), text);
+    }
   }
 
   async login(page: Page) {

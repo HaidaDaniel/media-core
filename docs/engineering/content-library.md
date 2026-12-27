@@ -342,7 +342,10 @@ sorts eligible results by name and sets `truncated` when the directory
 exceeds this bound. Stage small batches. No directory descent or extraction
 runs while listing. Hidden, non-printable, path-like and outer-whitespace
 names, symlinks, unsupported files and oversized single files are omitted.
-Directories still need validation. A listing returns only a safe basename
+Directories still need validation. Picker previews withhold excluded staged
+names in duplicate warnings. Consent still covers the complete reported set,
+so renaming a withheld match invalidates an earlier approval.
+A listing returns only a safe basename
 label, format and opaque handle per item. It carries no credentials.
 
 Use `entry_handle` in place of `name` for both session preview and import.

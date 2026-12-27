@@ -13,6 +13,15 @@ function bound(preview: InboxPreviewWire): preview is Target {
     !!preview.preview_id && /^[a-f0-9]{64}$/.test(preview.preview_id);
 }
 
+// A picker can withhold the name of an excluded staged match. Never
+// interpolate a hidden filename or a direction override into its label.
+function stagedLabel(name: string | undefined, picked: boolean) {
+  if (picked && (!name || name.trim() !== name || /^[.]|[/\\]|\p{C}|\p{Zl}|\p{Zp}/u.test(name))) {
+    return ", name withheld";
+  }
+  return name ? <>, entry <bdi>{name}</bdi></> : null;
+}
+
 // The parent keys this form by the target including any looked-up
 // revision. Changing that context discards both approval and pending reads.
 export function ContentInbox({ provider, source, current, name, handle, setName, importing, setImporting, onImported }: {
@@ -111,7 +120,10 @@ export function ContentInbox({ provider, source, current, name, handle, setName,
       {duplicates && <>
         <p className="content-hint">Duplicate title candidates:</p>
         <ul>{preview.duplicates?.map((d, i) =>
-          <li key={i} style={{ whiteSpace: "break-spaces" }}>{d.title} ({d.where}{d.work_id && ", work " + d.work_id}{d.name && ", entry " + d.name})</li>)}</ul>
+          <li key={i} style={{ whiteSpace: "break-spaces" }}>
+            <bdi>{d.title}</bdi> ({d.where}{d.work_id && ", work " + d.work_id}
+            {d.where === "staged" && stagedLabel(d.name, !!handle)})
+          </li>)}</ul>
       </>}
       {preview.warnings?.map((warning, i) => <p key={i}>{warning}</p>)}
       {bound(preview) ? <>

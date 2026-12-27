@@ -55,9 +55,19 @@ it("requires an explicit copy and fresh approval when two sources have identical
   expect(screen.queryByText("Preview for this edition")).toBeNull();
   fireEvent.click(await button(/Use local copy .*one/));
   api.previewPickedEntry.mockResolvedValueOnce({ ...entry, edition_id: "ed", provider: "local", source_id: "one",
-    preview_id: "a".repeat(64), base_revision: "", duplicates: [{ title: "Sample", where: "library" }] });
+    preview_id: "a".repeat(64), base_revision: "", duplicates: [
+      { title: "Sample", where: "library" },
+      { title: "Sample", where: "staged", name: ".hidden.txt" },
+      { title: "Sample", where: "staged", name: "skip\u202e.txt" },
+      { title: "Sample", where: "staged" },
+      { title: "Sample", where: "staged", name: "ok.txt" },
+    ] });
   fireEvent.click(await button("Preview for this edition"));
-  fireEvent.click(await screen.findByLabelText("Override duplicate detection"));
+  const override = await screen.findByLabelText("Override duplicate detection");
+  expect(screen.getAllByText(/name withheld/)).toHaveLength(3);
+  expect(screen.getByText("ok.txt")).toBeDefined();
+  expect(document.body.textContent).not.toMatch(/\.hidden|\u202e/);
+  fireEvent.click(override);
   expect((await button("Confirm import") as HTMLButtonElement).disabled).toBe(false);
   fireEvent.click(await button("Change local source"));
   fireEvent.click(await button(/Use local copy .*two/));

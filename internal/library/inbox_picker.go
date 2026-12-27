@@ -109,3 +109,15 @@ func (s *Store) PickInboxEntry(ctx context.Context, handle string) (string, erro
 	}
 	return "", ErrRevisionConflict
 }
+
+// HideExcludedInboxLabels is a presentation step for handle-based responses
+// only. Keep the number of matches. The stored preview digest still covers
+// the original names and confirmation recomputes it from the full set.
+func (p *InboxPreview) HideExcludedInboxLabels() {
+	for i, d := range p.Duplicates {
+		if d.Where == "staged" && !selectableName(d.Name) {
+			p.Duplicates[i].Name = ""
+			p.Duplicates[i].Title = p.Title
+		}
+	}
+}

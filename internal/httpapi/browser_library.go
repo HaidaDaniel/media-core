@@ -198,6 +198,9 @@ func (s *Server) handleBrowserImportPreview(w http.ResponseWriter, r *http.Reque
 			s.writeLibraryError(w, err)
 			return
 		}
+		if req.EntryHandle != nil {
+			preview.HideExcludedInboxLabels()
+		}
 		writeSuccess(w, preview)
 		return
 	}
@@ -205,6 +208,9 @@ func (s *Server) handleBrowserImportPreview(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		s.writeLibraryError(w, err)
 		return
+	}
+	if req.EntryHandle != nil {
+		preview.HideExcludedInboxLabels()
 	}
 	writeSuccess(w, preview)
 }
