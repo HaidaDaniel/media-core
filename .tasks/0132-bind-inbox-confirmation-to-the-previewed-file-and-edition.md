@@ -23,9 +23,17 @@ Issue bounded identity digest for preview and require same bytes and edition on 
 - internal/library/import_external.go
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
+- internal/app/contracts.go
+- internal/library/inbox.go
+- docs/engineering/content-library.md
 
 ## Files allowed to edit
 
+- internal/app/contracts.go
+- web/e2e/reader.spec.ts
+- web/e2e/watch.spec.ts
+- web/e2e/watchFixture.ts
+- docs/engineering/content-library.md
 - internal/library/import_external*.go
 - internal/library/inbox*.go
 - internal/app/library_import*.go
@@ -91,6 +99,7 @@ Issue bounded identity digest for preview and require same bytes and edition on 
 
 ## Notes
 
+- Execution clarification before claim. BrowserImportInbox is in internal/app/contracts.go. Require the bound preview there for session writes while retaining the CLI. Migrate the two other direct browser import seed calls and use the existing disposable watch fixture for a file replacement test. Document the stricter session contract and recovery.
 - Milestone: W1. Unified Media Library · media-core · P1 · complexity medium · lane B, Go HTTP and session contracts.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/library/import_external*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
