@@ -1,7 +1,7 @@
 # Task 0111 - Inventory the running NAS and Safe volume read only
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-media-20261227
 Mode: mvp
 Lane: audit
 Type: audit
