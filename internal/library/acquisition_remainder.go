@@ -10,6 +10,12 @@ import (
 // later observation may legitimately need the same numbers again.
 const SupersededJob = "request superseded by current inventory"
 
+// Browser gap and retry requests reconcile with current bytes at claim.
+// Only an explicit refresh still asks for clean chapters. Preserve the
+// original behavior of manual and baseline requests from legacy clients.
+const explicitRefresh = `(j.trigger IN ('manual','baseline') AND
+ COALESCE(j.refresh_token,'') NOT GLOB 'browser-v1/*/reconcile/*')`
+
 // Shared by the download preview and the scheduler. A pending job
 // covers only the work it would still do under the current revision.
 // One obsolete member retires its entire job at the next claim.
@@ -35,9 +41,10 @@ const acquisitionRemainders = `, wanted(id,explicit,n,op) AS (
 // fetch the same chapters even though their attempts never ran concurrently.
 func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, source string, j *DownloadJob, expected *string) (bool, error) {
 	var revision, missing, refresh, remove string
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(s.current_revision,''),j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json
+	var explicit bool
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(s.current_revision,''),j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json,`+explicitRefresh+`
  FROM download_jobs j JOIN content_sources s ON s.id=? WHERE j.id=? AND j.trigger=? AND j.status='queued' AND j.attempts=? AND j.request_sha256=?`,
-		source, j.ID, j.Trigger, j.Attempts, j.RequestSHA256).Scan(&revision, &missing, &refresh, &remove)
+		source, j.ID, j.Trigger, j.Attempts, j.RequestSHA256).Scan(&revision, &missing, &refresh, &remove, &explicit)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && expected != nil && *expected != revision {
 		return false, ErrRunStale
 	}
@@ -49,7 +56,7 @@ func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, source strin
 	// intentional even when the remote dirty flag has already been cleared.
 	rows, err := tx.QueryContext(ctx, `WITH pending(id,explicit,missing,refresh,removals) AS (
  VALUES (?,?,?,?,?))`+acquisitionRemainders+` SELECT n,action FROM remainder WHERE action IS NOT NULL ORDER BY n`,
-		j.ID, j.Trigger == "baseline" || j.Trigger == "manual", missing, refresh, remove, source, revision, j.Provider, j.SourceID)
+		j.ID, explicit, missing, refresh, remove, source, revision, j.Provider, j.SourceID)
 	if err != nil {
 		return false, err
 	}

@@ -34,18 +34,22 @@ const historyQuery = `SELECT j.id,j.status,j.attempts,j.max_attempts,j.created_a
  COALESCE(j.last_error,j.error,''),j.updated_at,j.request_sha256,COALESCE(j.result_sha256,''),
  COALESCE((SELECT id FROM acquisition_runs a WHERE a.job_id=j.id ORDER BY a.rowid DESC LIMIT 1),''),
  json_array_length(j.missing_chapters_json)+json_array_length(j.refresh_chapters_json),json_array_length(j.remove_chapters_json),
- j.lease_until IS NOT NULL,COALESCE(j.refresh_token,'')
+ COALESCE(j.lease_until,''),COALESCE(j.refresh_token,'')
  FROM download_jobs j WHERE j.provider='narou' AND j.source_id=?`
 
 func scanDownloadHistory(row interface{ Scan(...any) error }, prefix string) (DownloadHistory, error) {
 	var j DownloadHistory
 	var message, updated, request, result, run, token string
 	var removed int
-	var running bool
-	if err := row.Scan(&j.ID, &j.Status, &j.Attempts, &j.MaxAttempts, &j.CreatedAt, &j.PublishedRevision, &message, &updated, &request, &result, &run, &j.Count, &removed, &running, &token); err != nil {
+	var lease string
+	if err := row.Scan(&j.ID, &j.Status, &j.Attempts, &j.MaxAttempts, &j.CreatedAt, &j.PublishedRevision, &message, &updated, &request, &result, &run, &j.Count, &removed, &lease, &token); err != nil {
 		return j, err
 	}
-	if j.Status == "queued" && running {
+	if j.Status == "queued" && lease != "" {
+		if lease <= nowUTC() {
+			j.Reason = "recovery_pending"
+			return j, nil
+		}
 		j.Status = "running"
 	}
 	if j.Status == "failed" || j.Status == "queued" {
@@ -56,7 +60,7 @@ func scanDownloadHistory(row interface{ Scan(...any) error }, prefix string) (Do
 			j.Reason = "integrity_review"
 		case j.Status == "failed":
 			j.Reason = "failed"
-			if removed == 0 && j.Count > 0 && j.Count <= MaxWatchInventory && !running {
+			if removed == 0 && j.Count > 0 && j.Count <= MaxWatchInventory && lease == "" {
 				raw, err := json.Marshal([]any{j.ID, j.Attempts, request, updated, run, result})
 				if err != nil {
 					return j, err

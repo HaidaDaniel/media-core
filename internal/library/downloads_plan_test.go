@@ -496,3 +496,79 @@ func TestDownloadPlanDirectLeaseUnderManualPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadPlanChangedOutstandingAtClaim(t *testing.T) {
+	for _, action := range []string{"all", "selected", "retry", "refresh"} {
+		t.Run(action, func(t *testing.T) {
+			f := newDownloadPlanTest(t, 1, 7)
+			ctx := t.Context()
+			f.publish(t, chapter(1, "local"))
+			snap := observedBook(2, 1, 7)
+			snap.Chapters[0].Title = "changed"
+			if _, err := f.ApplyWatchInventory(ctx, f.link, "grant", snap); err != nil {
+				t.Fatal(err)
+			}
+			a := f.intent(t, "request", action)
+			switch action {
+			case "selected":
+				a.Chapters = []int{1, 7}
+			case "refresh":
+				a.Chapters = []int{1}
+			case "retry":
+				failed := f.fail(t, f.submit(t, f.intent(t, "original", "all")).Jobs[0])
+				a.JobID, a.FailureID = failed.ID, failed.FailureID
+			}
+			id := f.submit(t, a).Jobs[0]
+			other, err := f.PlanAcquisitionJob(ctx, DownloadJobInput{Provider: "narou", SourceID: "n1234a", Trigger: "event", RequestedBy: "watch", RefreshChapters: []int{1}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			base := f.plan(t).Revision
+			run, j, err := f.ClaimDispatch(ctx, other.ID, time.Minute, Dispatch{ExpectedRevision: &base})
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := chapter(1, "fresh")
+			if _, err := f.CommitAcquisition(ctx, attemptReceipt(run, c), []InputChapter{c}, nil, base, Provenance{RequestSHA256: j.RequestSHA256}); err != nil {
+				t.Fatal(err)
+			}
+			p := f.plan(t)
+			_, j, err = f.ClaimDispatch(ctx, id, time.Minute, Dispatch{Scheduled: true, ExpectedRevision: &p.Revision})
+			if err != nil || p.Active != 1 || p.Chapters[0].Changed {
+				t.Fatal(p, j, err)
+			}
+			if action == "refresh" {
+				if !p.Chapters[0].Active || !slices.Equal(j.RefreshChapters, []int{1}) {
+					t.Fatal(p, j)
+				}
+			} else if p.Chapters[0].Active || len(j.RefreshChapters) != 0 || !slices.Equal(j.MissingChapters, []int{7}) {
+				t.Fatal(p, j)
+			}
+		})
+	}
+}
+
+func TestDownloadPlanExpiredLeaseRequiresRecovery(t *testing.T) {
+	f := newDownloadPlanTest(t, 1)
+	ctx := t.Context()
+	id := f.submit(t, f.intent(t, "old", "missing")).Jobs[0]
+	if _, err := f.db.Exec("UPDATE download_jobs SET attempts=max_attempts-1 WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.ClaimDispatch(ctx, id, -time.Minute, Dispatch{Scheduled: true}); err != nil {
+		t.Fatal(err)
+	}
+	a := f.intent(t, "new", "selected", 1)
+	if _, err := f.RequestDownloads(ctx, "e1", "n1234a", a); !errors.Is(err, ErrJobBusy) {
+		t.Fatal("accepted expired overlap", err)
+	}
+	if p := f.plan(t); p.Active != 0 || p.Jobs[0].Reason != "recovery_pending" {
+		t.Fatal(p)
+	}
+	if n, err := f.RecoverStaleRuns(ctx); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if r := f.submit(t, a); r.Queued != 1 || len(r.Jobs) != 1 || r.Jobs[0] == id {
+		t.Fatal(r)
+	}
+}

@@ -195,7 +195,7 @@ func (s *Store) selectDownloads(ctx context.Context, tx *sql.Tx, snap downloadSn
 	return targets, nil
 }
 
-func queueDownloadBatches(ctx context.Context, tx *sql.Tx, snap downloadSnapshot, targets []requestedChapter, hash string, r *DownloadReceipt) error {
+func queueDownloadBatches(ctx context.Context, tx *sql.Tx, snap downloadSnapshot, targets []requestedChapter, intent string, r *DownloadReceipt) error {
 	for start := 0; start < len(targets); start += downloadBatchSize {
 		missing, refresh := []int{}, []int{}
 		for _, item := range targets[start:min(start+downloadBatchSize, len(targets))] {
@@ -207,7 +207,7 @@ func queueDownloadBatches(ctx context.Context, tx *sql.Tx, snap downloadSnapshot
 		}
 		slices.Sort(missing)
 		slices.Sort(refresh)
-		token := snap.prefix() + hash + "/" + strconv.Itoa(start)
+		token := snap.prefix() + intent + "/" + strconv.Itoa(start)
 		req, err := downloadRequestHashDetail("narou", snap.SourceID, missing, refresh, []int{}, token)
 		if err != nil {
 			return err
@@ -270,7 +270,11 @@ func (s *Store) RequestDownloads(ctx context.Context, edition, code string, a Do
 	if err != nil {
 		return empty, err
 	}
-	if err := queueDownloadBatches(ctx, tx, snap, targets, hash, &receipt); err != nil {
+	token := hash
+	if a.Action != "refresh" {
+		token = "reconcile/" + hash
+	}
+	if err := queueDownloadBatches(ctx, tx, snap, targets, token, &receipt); err != nil {
 		return empty, err
 	}
 	result, err := jsonMarshal(receipt)
