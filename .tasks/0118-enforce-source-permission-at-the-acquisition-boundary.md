@@ -1,6 +1,6 @@
 # Task 0118 - Enforce source permission at the acquisition boundary
 
-State: doing
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: bugfix
