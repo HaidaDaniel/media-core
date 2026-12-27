@@ -1,6 +1,6 @@
 # Task 0134 - Verify downloader provenance and permitted source access
 
-State: doing
+State: done
 Owner: opencode-media-20261227
 Mode: mvp
 Lane: audit
