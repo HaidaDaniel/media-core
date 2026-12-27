@@ -1,7 +1,7 @@
 # Task 0129 - Request sparse downloads and recover a failed job by identity
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
 Type: feature

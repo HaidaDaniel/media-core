@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -21,6 +22,7 @@ type Dispatch struct {
 
 type dispatchBinding struct {
 	source, edition, watch, grant, mode string
+	watchRevision                       int64
 }
 
 type dispatchGuard struct {
@@ -44,6 +46,21 @@ func checkDispatch(ctx context.Context, tx *sql.Tx, job DownloadJob, d Dispatch)
 	}
 	if err != nil {
 		return b, err
+	}
+	// A confirmed browser selection requires a current, trusted watch
+	// at both claim and publication. Legacy manual job semantics stay intact.
+	if strings.HasPrefix(job.RefreshToken, browserGrantPrefix) {
+		err := tx.QueryRowContext(ctx, `SELECT w.revision FROM watch_links w
+ JOIN watch_inventory_heads h USING(producer,watch_id)
+ LEFT JOIN watch_replay r USING(producer,watch_id)
+ WHERE w.content_source_id=? AND w.observed='active' AND h.generation=w.generation
+ AND (r.turn IS NULL OR (r.ready=1 AND r.grant_id=?))`, b.source, b.grant).Scan(&b.watchRevision)
+		if errors.Is(err, sql.ErrNoRows) {
+			return b, ErrAcquisitionHeld
+		}
+		if err != nil {
+			return b, err
+		}
 	}
 	if d.Scheduled {
 		switch job.Trigger {
@@ -121,6 +138,17 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 		return AcquisitionRun{}, job, ErrJobBusy
 	}
 	if job.Status != "queued" {
+		return AcquisitionRun{}, job, ErrDownloadJobConflict
+	}
+	if strings.HasPrefix(job.RefreshToken, browserGrantPrefix) && !strings.HasPrefix(job.RefreshToken, browserGrant(binding.source, binding.edition, binding.watch, binding.grant)) {
+		// A revoked grant never becomes current again. Retire only this
+		// unleased request so it cannot starve the new binding.
+		if _, err := tx.ExecContext(ctx, "UPDATE download_jobs SET status='failed',last_error=?,updated_at=? WHERE id=? AND status='queued' AND lease_until IS NULL AND request_sha256=?", SupersededJob, nowUTC(), job.ID, job.RequestSHA256); err != nil {
+			return AcquisitionRun{}, job, err
+		}
+		if err := tx.Commit(); err != nil {
+			return AcquisitionRun{}, job, err
+		}
 		return AcquisitionRun{}, job, ErrDownloadJobConflict
 	}
 	if job.Attempts >= job.MaxAttempts {
@@ -242,11 +270,11 @@ func (s *Store) CommitAcquisition(ctx context.Context, receipt AcquisitionReceip
 	complete := func(tx *sql.Tx) error {
 		job := DownloadJob{ID: run.JobID, Provider: run.Provider, SourceID: run.SourceID}
 		var revision, missing, refresh, removals, started string
-		err := tx.QueryRowContext(ctx, `SELECT j.trigger,s.current_revision,j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json,r.started_at FROM download_jobs j
+		err := tx.QueryRowContext(ctx, `SELECT j.trigger,COALESCE(j.refresh_token,''),s.current_revision,j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json,r.started_at FROM download_jobs j
  JOIN content_sources s ON s.provider=j.provider AND s.external_id=j.source_id
  JOIN acquisition_runs r ON r.job_id=j.id AND r.attempt=j.attempts AND r.lease_until=j.lease_until
  WHERE r.id=? AND r.status='running' AND j.id=? AND j.status='queued' AND j.request_sha256=?
- AND s.id=? AND j.attempts=? AND r.lease_until>?`, run.ID, run.JobID, prov.RequestSHA256, run.guard.binding.source, run.Attempt, nowUTC()).Scan(&job.Trigger, &revision, &missing, &refresh, &removals, &started)
+ AND s.id=? AND j.attempts=? AND r.lease_until>?`, run.ID, run.JobID, prov.RequestSHA256, run.guard.binding.source, run.Attempt, nowUTC()).Scan(&job.Trigger, &job.RefreshToken, &revision, &missing, &refresh, &removals, &started)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRunStale
 		}
