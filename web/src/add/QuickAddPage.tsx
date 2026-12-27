@@ -17,6 +17,7 @@ import {
   type ArtworkCandidate,
 } from "../artwork/artworkApi";
 import { Button, Input, Select } from "../ui";
+import { QuickWatch } from "../content/WatchForm";
 import {
   addEdition,
   createWork,
@@ -338,6 +339,7 @@ export function QuickAddPage(): JSX.Element {
   return (
     <section className="login-page quick-add">
       <h2>Quick add</h2>
+      {phase.name === "form" && <QuickWatch />}
 
       {phase.name === "existing" && (
         <div className="quick-add-result">

@@ -1,0 +1,42 @@
+.watch-panel {
+  margin-block: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  padding: var(--space-3);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.watch-panel summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  padding-block: var(--space-2);
+}
+.watch-panel > summary { color: var(--fg); }
+.watch-panel p { margin-block: var(--space-2); }
+.watch-panel small { color: var(--muted-strong); }
+.watch-panel .ui-button { white-space: normal; min-height: 2.75rem; }
+.watch-form fieldset, .watch-match, .watch-preview, .watch-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+.watch-form fieldset { padding: 0; border: 0; }
+.watch-panel label { display: grid; gap: var(--space-1); }
+.watch-preview, .watch-source {
+  background: var(--bg-sunken);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  margin-block: var(--space-2);
+}
+.watch-warning { color: var(--warning); }
+.watch-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.watch-actions label { flex: 1 1 12rem; }
+.watch-actions .ui-button { align-self: end; }
+.watch-panel :is(summary, button, input, a, .watch-source, .watch-preview) {
+  scroll-margin-block-start: 8rem;
+}
+.watch-panel .ui-badge { justify-self: start; }

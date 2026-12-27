@@ -1,7 +1,7 @@
 # Task 0128 - Add and manage a supported source from work details
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
 Type: feature
