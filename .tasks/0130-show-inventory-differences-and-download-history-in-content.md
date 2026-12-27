@@ -1,6 +1,6 @@
 # Task 0130 - Show inventory differences and download history in Content
 
-State: doing
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
