@@ -38,15 +38,26 @@ export interface WatchView {
     original_title: string;
     enabled: boolean;
     interval_seconds: number;
+    can_scan: boolean;
+    last_checked_at: string | null;
+    check_failed?: boolean;
+    catalog_complete?: boolean;
     last_success_at: string | null;
     next_check_at: string | null;
     removed_at: string | null;
+  };
+  scan?: {
+    outcome: "unknown" | "limited" | "failed" | "unchanged" | "baseline" | "ok";
+    partial?: boolean;
+    events_created?: number;
+    next_allowed_at?: string;
+    last_success_at?: string;
   };
   issue?: string;
   reconciled?: boolean;
 }
 
-export type WatchAction = "pause" | "resume" | "disconnect" | "reconnect" | "interval";
+export type WatchAction = "scan" | "pause" | "resume" | "disconnect" | "reconnect" | "interval";
 
 export const previewWatch = (book: WatchBook) => post<WatchView>("/library-browser/watch/preview", book);
 export const confirmWatch = (input: Confirmation) => post<WatchView>("/library-browser/watch/confirm", input);

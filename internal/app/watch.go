@@ -32,17 +32,18 @@ type WatchConfirmation struct {
 }
 
 type WatchView struct {
-	CanonicalURL string             `json:"canonical_url"`
-	SourceID     string             `json:"source_id"`
-	Title        string             `json:"title"`
-	EditionID    string             `json:"edition_id,omitempty"`
-	WorkID       string             `json:"work_id,omitempty"`
-	Bound        bool               `json:"bound"`
-	Match        *ResolveResult     `json:"match,omitempty"`
-	Link         *library.WatchLink `json:"link,omitempty"`
-	Remote       *watcher.Watch     `json:"remote,omitempty"`
-	Issue        watcher.Failure    `json:"issue,omitempty"`
-	Reconciled   bool               `json:"reconciled,omitempty"`
+	Scan         *watcher.ScanResult `json:"scan,omitempty"`
+	CanonicalURL string              `json:"canonical_url"`
+	SourceID     string              `json:"source_id"`
+	Title        string              `json:"title"`
+	EditionID    string              `json:"edition_id,omitempty"`
+	WorkID       string              `json:"work_id,omitempty"`
+	Bound        bool                `json:"bound"`
+	Match        *ResolveResult      `json:"match,omitempty"`
+	Link         *library.WatchLink  `json:"link,omitempty"`
+	Remote       *watcher.Watch      `json:"remote,omitempty"`
+	Issue        watcher.Failure     `json:"issue,omitempty"`
+	Reconciled   bool                `json:"reconciled,omitempty"`
 }
 
 func watchFailure(err error) watcher.Failure {

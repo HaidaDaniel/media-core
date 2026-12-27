@@ -23,6 +23,11 @@ import (
 // This fixture only speaks MCP on loopback. No source fetches.
 type browserWatchFixture struct {
 	sync.Mutex
+	scans                                   int
+	scanError                               string
+	scanPartial                             bool
+	noScan                                  bool
+	started, release                        chan struct{}
 	exists, lost, truncated, denied, paused bool
 	adds, changes, seconds                  int
 }
@@ -30,7 +35,11 @@ type browserWatchFixture struct {
 func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 	t.Helper()
 	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	for _, tool := range []string{"list_watches", "get_watch", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"} {
+	tools := []string{"list_watches", "get_watch", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"}
+	if !f.noScan {
+		tools = append(tools, "scan_watch")
+	}
+	for _, tool := range tools {
 		s.AddTool(&mcp.Tool{Name: tool, InputSchema: map[string]string{"type": "object"}}, func(ctx context.Context, r *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			var args map[string]any
 			if json.Unmarshal(r.Params.Arguments, &args) != nil {
@@ -42,7 +51,11 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 				f.seconds = 3600
 			}
 			watch := func() map[string]any {
-				return map[string]any{"source_type": "naro", "original_title": "Watcher title", "watch_id": "w1", "publication_id": "p1", "enabled": !f.paused, "interval_seconds": f.seconds, "original_url": watchURL}
+				row := map[string]any{"source_type": "naro", "original_title": "Watcher title", "watch_id": "w1", "publication_id": "p1", "enabled": !f.paused, "interval_seconds": f.seconds, "original_url": watchURL}
+				if f.scans > 0 {
+					row["last_success_at"] = "2026-12-01T09:01:00Z"
+				}
+				return row
 			}
 			var body any
 			var problem string
@@ -73,6 +86,17 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 					break
 				}
 				body = map[string]any{"watch": watch(), "publication": map[string]any{"id": "p1", "source_id": "s1", "original_url": watchURL}, "source": map[string]any{"id": "s1", "kind": "naro", "external_id": "N1234A"}}
+			case "scan_watch":
+				f.scans++
+				if len(args) != 1 || args["watch_id"] != "w1" || !f.exists || f.paused {
+					t.Error("unbound or paused scan", args)
+				}
+				if f.started != nil {
+					close(f.started)
+					<-f.release
+				}
+				problem = f.scanError
+				body = map[string]any{"watch_id": "w1", "publication_id": "p1", "outcome": "unchanged", "partial": f.scanPartial, "events_created": 0, "generation": "g3", "last_success_at": "2026-12-01T09:01:00Z", "next_allowed_at": "2026-12-01T09:02:00Z"}
 			case "add_watch":
 				f.adds++
 				if f.exists || args["url"] != watchURL {

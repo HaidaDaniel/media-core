@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ApiError } from "../api/client";
 import { Badge, Button, Input } from "../ui";
 import { libraryEdition, type SourceWire } from "./contentApi";
 import { changeWatch, watchStatus, type WatchAction, type WatchView } from "./watchApi";
@@ -6,6 +7,45 @@ import { WatchForm, watchError, watchIssue } from "./WatchForm";
 
 function when(value: string | null) {
   return value ? new Date(value).toLocaleString() : "Unknown";
+}
+
+// Keep the producer's retry time across local status refreshes. The
+// regular next_check_at is a schedule, not the manual retry deadline.
+function WatchCheck({ view, disabled, run }: { view: WatchView; disabled: boolean; run: () => void }) {
+  const { link, remote, scan } = view;
+  const [limit, setLimit] = useState(0);
+  const announced = Date.parse(scan?.next_allowed_at ?? "") || 0;
+  const until = Math.max(announced, limit);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (announced) setLimit(previous => Math.max(previous, announced));
+    setNow(Date.now());
+  }, [announced]);
+  useEffect(() => {
+    if (until <= now) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(86_400_000, Math.max(0, until - Date.now())));
+    return () => window.clearTimeout(timer);
+  }, [until, now]);
+
+  if (!link?.owned) return null;
+  const active = link.desired === "active" && remote?.enabled && !remote.removed_at;
+  const unknown = scan?.outcome === "unknown";
+  const success = scan && (scan.outcome === "ok" || scan.outcome === "baseline" || scan.outcome === "unchanged");
+  return <>
+    {remote?.last_checked_at && <small>Last check · {when(remote.last_checked_at)}</small>}
+    {remote?.check_failed && <small className="watch-warning">The last recorded check failed.</small>}
+    {!remote && scan?.last_success_at && <small>Last success · {when(scan.last_success_at)}</small>}
+    {success && <span role="status">{scan.outcome === "baseline" ? "Baseline recorded" :
+      scan.outcome === "unchanged" ? "No changes detected" : "New events · " + scan.events_created}</span>}
+    {(remote?.catalog_complete === false || (success && scan.partial)) &&
+      <small className="watch-warning">Partial catalog · missing entries are unconfirmed.</small>}
+    {until > now && <small>Next manual check · {when(new Date(until).toISOString())}</small>}
+    {unknown && view.issue !== "watcher_scan_unknown" && <p role="status">{watchIssue("watcher_scan_unknown")}</p>}
+    {active && !remote.can_scan && <small>Manual checks are unavailable on this watcher.</small>}
+    <Button disabled={disabled || !active || !remote?.can_scan || until > now || unknown ||
+      (!!view.issue && view.issue !== "watcher_rate_limited" && view.issue !== "watcher_scan_failed")}
+      onClick={run}>Check now</Button>
+  </>;
 }
 
 function WatchSource({ source, reload }: { source: SourceWire; reload: number }) {
@@ -60,7 +100,10 @@ function WatchSource({ source, reload }: { source: SourceWire; reload: number })
     try {
       saved(await changeWatch(link, action, action === "interval" ? Number(interval) : undefined));
     } catch (e) {
-      setError(watchError(e));
+      if (action === "scan" && (!(e instanceof ApiError) || !e.status || e.status >= 500 || e.status < 400)) {
+        setView(previous => previous && { ...previous, scan: undefined, issue: undefined });
+        setError(watchIssue("watcher_scan_unknown"));
+      } else setError(watchError(e));
     } finally { setWriting(false); }
   }
 
@@ -86,6 +129,7 @@ function WatchSource({ source, reload }: { source: SourceWire; reload: number })
           {remote.enabled && <small>Next check · {when(remote.next_check_at)}</small>}
           <small>Checks every {remote.interval_seconds} seconds</small>
         </>}
+        <WatchCheck view={view} disabled={busy || !!error} run={() => void change("scan")} />
         {link.owned && remote && !remote.removed_at && !error && <>
           <form className="watch-actions" onSubmit={e => { e.preventDefault(); void change("interval"); }}>
             <label>Interval in seconds

@@ -24,6 +24,10 @@ func CanonicalBook(raw string) (string, string, error) {
 }
 
 type Watch struct {
+	CanScan         bool       `json:"can_scan"`
+	LastChecked     *time.Time `json:"last_checked_at"`
+	CheckFailed     bool       `json:"check_failed,omitempty"`
+	Complete        *bool      `json:"catalog_complete,omitempty"`
 	ID              string     `json:"watch_id"`
 	Publication     string     `json:"publication_id"`
 	URL             string     `json:"original_url"`
@@ -88,7 +92,13 @@ func (c *Client) Show(ctx context.Context, id string) (Detail, error) {
 		return Detail{}, Invalid
 	}
 	var row struct {
-		Watch       Watch `json:"watch"`
+		Watch struct {
+			Watch
+			LastError *string `json:"last_error_category"`
+		} `json:"watch"`
+		Observation *struct {
+			Complete *bool `json:"complete"`
+		} `json:"observation"`
 		Publication struct {
 			ID     string `json:"id"`
 			Source string `json:"source_id"`
@@ -100,10 +110,16 @@ func (c *Client) Show(ctx context.Context, id string) (Detail, error) {
 			External string `json:"external_id"`
 		} `json:"source"`
 	}
-	if err := c.call(ctx, "get_watch", map[string]string{"watch_id": id}, &row); err != nil {
+	var canScan bool
+	if err := c.callListed(ctx, "get_watch", map[string]string{"watch_id": id}, &row, &canScan); err != nil {
 		return Detail{}, err
 	}
-	w, p, s := row.Watch, row.Publication, row.Source
+	w, p, s := row.Watch.Watch, row.Publication, row.Source
+	w.CanScan, w.Complete = canScan, nil
+	w.CheckFailed = row.Watch.LastError != nil && *row.Watch.LastError != ""
+	if row.Observation != nil {
+		w.Complete = row.Observation.Complete
+	}
 	code, url, err := CanonicalBook(w.URL)
 	if err != nil || !w.valid() || w.ID != id || w.SourceType != "naro" || w.Publication != p.ID || p.URL != url || p.Source != s.ID ||
 		!validID.MatchString(s.ID) || s.Kind != "naro" || s.External != strings.ToUpper(code) {
@@ -248,7 +264,8 @@ func (c *Client) change(ctx context.Context, b Binding, tool string, args map[st
 	}
 	args["watch_id"] = b.WatchID
 	var w Watch
-	if err := c.call(ctx, tool, args, &w); err != nil {
+	var canScan bool
+	if err := c.callListed(ctx, tool, args, &w, &canScan); err != nil {
 		if err == TimedOut || err == Unavailable || err == Malformed {
 			return Watch{}, Uncertain
 		}
@@ -257,5 +274,7 @@ func (c *Client) change(ctx context.Context, b Binding, tool string, args map[st
 	if !w.valid() || w.ID != b.WatchID || w.Publication != b.PublicationID || w.URL != detail.Watch.URL || w.SourceType != detail.Watch.SourceType || w.Removed != nil {
 		return Watch{}, Uncertain
 	}
+	w.CanScan = canScan
+	w.Complete = nil
 	return w, nil
 }

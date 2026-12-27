@@ -78,7 +78,10 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 		if link.Desired != "detached" {
 			return WatchView{}, watchConflict()
 		}
-	case "pause", "resume", "interval":
+	case "pause", "resume", "interval", "scan":
+		if req.Action == "scan" && link.Desired != "active" {
+			return WatchView{}, watchConflict()
+		}
 		if link.Desired == "detached" {
 			return WatchView{}, watchConflict()
 		}
@@ -97,7 +100,7 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 	if err != nil {
 		return WatchView{}, mapLibraryError(err)
 	}
-	if target != nil && target.EditionID != link.EditionID {
+	if target != nil && target.EditionID != link.EditionID || req.Action == "scan" && target == nil {
 		return WatchView{}, watchConflict()
 	}
 	if c == nil {
@@ -105,6 +108,34 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 		return v, nil
 	}
 	b := watchBinding(link)
+	if req.Action == "scan" {
+		// Consume the caller's revision before the external operation. A
+		// disconnected browser must refresh even if its reply was lost.
+		// Leave both inventory and event checkpoints to their consumers.
+		claimed, err := st.ObserveWatch(ctx, link, library.WatchObservation{State: link.Observed})
+		if err != nil {
+			return WatchView{}, mapLibraryError(err)
+		}
+		// Reserve part of the HTTP budget for a read-back. No second write,
+		// even when the producer committed but its response was lost.
+		attempt, cancel := context.WithTimeout(ctx, 16*time.Second)
+		result, scanErr := c.Scan(attempt, b)
+		cancel()
+		fresh, e := s.WatchStatus(ctx, c, edition, source)
+		if e != nil {
+			return WatchView{}, e
+		}
+		if fresh.Link == nil || fresh.Link.WatchIdentity != claimed.WatchIdentity {
+			return WatchView{}, watchConflict()
+		}
+		if result.Outcome != "" {
+			fresh.Scan = &result
+		}
+		if scanErr != nil && fresh.Issue == "" {
+			fresh.Issue = watchFailure(scanErr)
+		}
+		return fresh, nil
+	}
 	var remote watcher.Watch
 	switch req.Action {
 	case "reconnect":

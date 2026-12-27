@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { WatchFixture } from "./watchFixture";
 
 let fixture: WatchFixture;
@@ -47,12 +47,14 @@ test("Narou preview, one confirmed watch and retained original after disconnect"
   await open();
   await button("Pause monitoring").tap();
   await expect(page.getByText("Watcher · paused")).toBeVisible();
+  await expect(button("Check now")).toBeDisabled();
   await page.reload();
   await open();
   await button("Resume monitoring").tap();
   await page.getByLabel("Interval in seconds").fill("7200");
   await button("Set interval").tap();
   await expect(page.getByText("Checks every 7200 seconds")).toBeVisible();
+  await checkOneWatch(page);
   await page.getByText("Connect a Narou source", { exact: true }).tap();
   await page.getByLabel("Narou book URL").fill("https://ncode.syosetu.com/n1234a/");
   await page.getByLabel("Book title").fill("Should not replace");
@@ -97,3 +99,43 @@ test("monitoring outage and permission denial still allow local storage", async 
   await expect(page.getByText("Saved locally", { exact: true })).toBeVisible();
   fixture.state = "available";
 });
+
+async function checkOneWatch(page: Page) {
+  const check = page.getByRole("button", { name: "Check now" });
+  const refresh = page.getByRole("button", { name: "Refresh status" });
+  fixture.state = "no-scan";
+  await refresh.tap();
+  await expect(page.getByText(/Manual checks are unavailable/)).toBeVisible();
+  await expect(check).toBeDisabled();
+  expect(fixture.scans).toBe(0);
+
+  fixture.state = "lose-scan";
+  await refresh.tap();
+  await expect(check).toBeEnabled();
+  const request = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/watch/n1234a"));
+  await check.tap();
+  expect((await request).postDataJSON()).toEqual({ action: "scan", revision: expect.any(Number) });
+  await expect(page.getByText(/Scan outcome unknown/)).toBeVisible();
+  await expect(page.getByText(/Last success ·/)).not.toContainText("Unknown");
+  await expect(check).toBeDisabled();
+  fixture.state = "available";
+  await refresh.tap();
+  await expect(page.getByText(/Scan outcome unknown/)).toHaveCount(0);
+  expect(fixture.scans).toBe(1);
+
+  let release!: () => void;
+  fixture.scanGate = new Promise<void>(r => { release = r; });
+  try {
+    await check.tap();
+    await expect.poll(() => fixture.scans).toBe(2);
+    await expect(check).toBeDisabled();
+    await check.evaluate(button => (button as HTMLButtonElement).click());
+  } finally { release(); }
+  await expect(page.getByText(/Partial catalog/)).toBeVisible();
+  await expect(page.getByText(/Next manual check/)).toBeVisible();
+  await refresh.tap();
+  await expect(page.getByText(/Partial catalog/)).toHaveCount(0);
+  await expect(page.getByText(/Next manual check/)).toBeVisible();
+  await expect(check).toBeDisabled();
+  expect(fixture.scans).toBe(2);
+}

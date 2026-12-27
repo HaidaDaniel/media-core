@@ -34,10 +34,14 @@ export class WatchFixture {
   changes = 0;
   enabled = true;
   seconds = 3600;
+  scans = 0;
+  scanGate?: Promise<void>;
 
   private row() {
     return { watch_id: "watch_one", publication_id: "pub_one", source_type: "naro", original_url: url,
-      original_title: "Synthetic catalog", enabled: this.enabled, interval_seconds: this.seconds };
+      original_title: "Synthetic catalog",
+      last_checked_at: this.scans ? "2026-12-01T09:01:00Z" : null,
+      last_success_at: this.scans ? "2026-12-01T09:01:00Z" : null, enabled: this.enabled, interval_seconds: this.seconds };
   }
 
   private call(name: string, args: Record<string, string>) {
@@ -48,6 +52,12 @@ export class WatchFixture {
       return { ...this.row(), created: true, external_work_reference: "ncode:N1234A" };
     }
     if (args.watch_id !== "watch_one" || !this.adds) return { error: { code: "not_found" } };
+    if (name === "scan_watch" && this.enabled && Object.keys(args).length === 1) {
+      this.scans++;
+      return { watch_id: "watch_one", publication_id: "pub_one", outcome: "unchanged",
+        events_created: 0, partial: true, next_allowed_at: new Date(Date.now() + 60_000).toISOString(),
+        last_success_at: "2026-12-01T09:01:00Z" };
+    }
     if (name === "get_watch") return {
       watch: this.row(), publication: { id: "pub_one", source_id: "src_one", original_url: url },
       source: { id: "src_one", kind: "naro", external_id: "N1234A" },
@@ -69,6 +79,7 @@ export class WatchFixture {
       const { id, method, params } = JSON.parse(raw);
       if (id === undefined) { res.writeHead(202).end(); return; }
       const tools = ["list_watches", "get_watch", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"];
+      if (this.state !== "no-scan") tools.push("scan_watch");
       let result;
       if (method === "initialize") result = {
         protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" },
@@ -76,6 +87,10 @@ export class WatchFixture {
       if (method === "tools/list") result = { tools: tools.map(name => ({ name, inputSchema: { type: "object" } })) };
       if (method === "tools/call") {
         const body = this.call(params.name, params.arguments);
+        if (params.name === "scan_watch") {
+          if (this.state === "lose-scan") { res.destroy(); return; }
+          await this.scanGate;
+        }
         result = { content: [{ type: "text", text: JSON.stringify(body) }], structuredContent: body, isError: "error" in body };
       }
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({

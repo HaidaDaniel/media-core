@@ -38,6 +38,9 @@ const (
 	Stale         Failure = "watcher_stale_generation"
 	CursorLost    Failure = "watcher_cursor_lost"
 	Partial       Failure = "watcher_partial"
+	Inactive      Failure = "watcher_inactive"
+	ScanUnknown   Failure = "watcher_scan_unknown"
+	ScanFailed    Failure = "watcher_scan_failed"
 	Uncertain     Failure = "watcher_reconciliation_required"
 	Denied        Failure = "watcher_policy_denied"
 )
@@ -133,10 +136,16 @@ func transportError(ctx context.Context, err error) error {
 // Each call uses a short-lived, stateless session. Re-probe the advertised
 // tools and reread the operator secret after restarts or changes to access.
 func (c *Client) call(parent context.Context, name string, args, out any) error {
+	return c.callListed(parent, name, args, out, nil)
+}
+
+// Only an advertised tool in the authenticated session enables the control.
+// Never trust a capability flag from a watch record itself.
+func (c *Client) callListed(parent context.Context, name string, args, out any, scan *bool) error {
 	write := false
 	switch name {
 	case "list_watches", "get_watch", "list_events", "list_release_inventory":
-	case "add_watch", "pause_watch", "resume_watch", "set_watch_interval":
+	case "add_watch", "pause_watch", "resume_watch", "set_watch_interval", "scan_watch":
 		write = true
 	default:
 		return Unsupported
@@ -171,6 +180,9 @@ func (c *Client) call(parent context.Context, name string, args, out any) error 
 		}
 		available[tool.Name] = true
 	}
+	if scan != nil {
+		*scan = available["scan_watch"] && available["get_watch"]
+	}
 	if !available[name] {
 		if write {
 			return WriteDisabled
@@ -178,6 +190,9 @@ func (c *Client) call(parent context.Context, name string, args, out any) error 
 		return Unsupported
 	}
 	// A mutation needs its read-back tools even when a previous session saw them.
+	if name == "scan_watch" && !available["get_watch"] {
+		return Unsupported
+	}
 	if name == "add_watch" && (!available["list_watches"] || !available["get_watch"]) {
 		return Unsupported
 	}
@@ -196,36 +211,6 @@ func decode(result *mcp.CallToolResult, out any) error {
 	if err != nil || len(data) > maxResponse {
 		return Malformed
 	}
-	if result.IsError {
-		var body struct {
-			Error struct {
-				Code string `json:"code"`
-			} `json:"error"`
-		}
-		if json.Unmarshal(data, &body) != nil {
-			return Malformed
-		}
-		switch body.Error.Code {
-		case "not_found":
-			return NotFound
-		case "invalid_cursor":
-			return CursorLost
-		case "stale_generation":
-			return Stale
-		case "mcp_rate_limited", "rate_limited":
-			return RateLimited
-		case "invalid_argument":
-			return Invalid
-		case "policy_denied", "source_policy_denied":
-			return Denied
-		case "write_disabled", "writes_disabled":
-			return WriteDisabled
-		case "timeout":
-			return TimedOut
-		default:
-			return Unavailable
-		}
-	}
 	// Release Watcher also emits the original JSON as text. The generic SDK
 	// decodes structured numbers through float64. Keep exact extension values
 	// only when the two encodings describe the same SDK projection.
@@ -241,6 +226,43 @@ func decode(result *mcp.CallToolResult, out any) error {
 				return Malformed
 			}
 			data = raw
+		}
+	}
+	if result.IsError {
+		// scan_watch includes retry timing and the last success even on a
+		// structured rejection. Decode into a private, validated wire type.
+		if wire, ok := out.(*scanWire); ok && json.Unmarshal(data, wire) != nil {
+			return Malformed
+		}
+		var body struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(data, &body) != nil {
+			return Malformed
+		}
+		switch body.Error.Code {
+		case "not_found":
+			return NotFound
+		case "invalid_cursor":
+			return CursorLost
+		case "stale_generation":
+			return Stale
+		case "mcp_rate_limited", "rate_limited", "scan_rate_limited":
+			return RateLimited
+		case "invalid_argument":
+			return Invalid
+		case "policy_denied", "source_policy_denied":
+			return Denied
+		case "write_disabled", "writes_disabled":
+			return WriteDisabled
+		case "watch_inactive":
+			return Inactive
+		case "timeout", "source_timeout", "scan_interrupted":
+			return TimedOut
+		default:
+			return Unavailable
 		}
 	}
 	if json.Unmarshal(data, out) != nil {

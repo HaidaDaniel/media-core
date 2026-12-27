@@ -233,3 +233,47 @@ it.each(["", "Second title"])("does not reuse discovered metadata when changing 
   await screen.findByText(/Source saved/);
   expect(JSON.parse(api.mock.calls[2][1].body)).toMatchObject({ title, url: second.canonical_url });
 });
+
+const ready = { ...local, link: { edition_id: "e1", source_id: "n1234a", owned: true, desired: "active", revision: 8 },
+  remote: { enabled: true, can_scan: true, interval_seconds: 3600, next_check_at: "2099-12-01T10:03:00Z" } };
+
+it("does not retry a scan after a lost HTTP response and recovers through status", async () => {
+  const api = vi.fn().mockResolvedValueOnce(response(sources)).mockResolvedValueOnce(response(ready))
+    .mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(response({
+      ...ready, link: { ...ready.link, revision: 9 }, remote: { ...ready.remote, last_success_at: "2026-12-01T09:01:00Z" },
+    }));
+  vi.stubGlobal("fetch", api);
+  openSources();
+  fireEvent.click(await screen.findByText("Check now"));
+  await screen.findByText(/Scan outcome unknown/);
+  const check = screen.getByText("Check now") as HTMLButtonElement;
+  expect(check.disabled).toBe(true);
+  fireEvent.click(check);
+  expect(api).toHaveBeenCalledTimes(3);
+  expect(JSON.parse(api.mock.calls[2][1].body)).toEqual({ action: "scan", revision: 8 });
+  fireEvent.click(screen.getByText("Refresh status"));
+  await waitFor(() => expect(check.disabled).toBe(false));
+  expect(api.mock.calls[3][1].method).toBe("GET");
+  expect(screen.queryByText(/Scan outcome unknown/)).toBeNull();
+  expect(screen.getByText(/Last success/).textContent).not.toContain("Unknown");
+});
+
+it("uses the manual retry window independently of the schedule and reports no fake partial catalog on rejection", async () => {
+  const api = vi.fn().mockResolvedValueOnce(response(sources)).mockResolvedValueOnce(response(ready));
+  vi.stubGlobal("fetch", api);
+  openSources();
+  const check = await screen.findByText("Check now") as HTMLButtonElement;
+  expect(check.disabled).toBe(false);
+  vi.useFakeTimers();
+  try {
+    api.mockResolvedValueOnce(response({ ...ready, issue: "watcher_rate_limited",
+      scan: { outcome: "limited", partial: true, next_allowed_at: new Date(Date.now() + 60_000).toISOString() } }));
+    await act(async () => { fireEvent.click(check); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText(/Next manual check/)).toBeTruthy();
+    expect(screen.queryByText(/Partial catalog/)).toBeNull();
+    expect(check.disabled).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_001); });
+    expect(check.disabled).toBe(false);
+    expect(api).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
+});

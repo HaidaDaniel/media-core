@@ -8,6 +8,10 @@ import "./Watch.css";
 
 export function watchIssue(code: string) {
   switch (code) {
+    case "watcher_inactive": return "Monitoring is paused or the watch was removed.";
+    case "watcher_scan_unknown": return "Scan outcome unknown. Refresh status before another check.";
+    case "watcher_timeout": return "The check timed out. Refresh status before trying again.";
+    case "watcher_scan_failed": return "The latest check failed. Saved chapters are unchanged.";
     case "watcher_policy_denied": return "Source access is not approved. Monitoring is blocked.";
     case "watcher_disabled": return "Monitoring is not configured.";
     case "watcher_write_disabled": return "Release Watcher is read-only.";
