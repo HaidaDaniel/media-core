@@ -24,9 +24,11 @@ Pass namespace and handle omitted publication_id. Follow opaque cursors in both 
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
 - docs/unified-media-library/product/user-journeys.md
+- web/src/activity/ActivityPage.tsx
 
 ## Files allowed to edit
 
+- web/src/activity/ActivityPage.tsx
 - web/src/activity/imports/*.tsx
 - web/src/work/releases/*.tsx
 - web/src/api/releases.ts
@@ -91,6 +93,7 @@ Pass namespace and handle omitted publication_id. Follow opaque cursors in both 
 
 ## Notes
 
+- Execution clarification before claim. ActivityPage owns the mounted feed next to PendingImportsPanel. Allow the existing parent to refresh that projection after an explicit bind and retire a stale feed request. Keep all writes inside the existing release API.
 - Milestone: W1. Unified Media Library · media-core · P1 · complexity medium · lane C, React TypeScript and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to web/src/activity/imports/*.tsx and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
