@@ -187,3 +187,152 @@ func TestScheduleSkipsPageOfBlockedSources(t *testing.T) {
 		t.Fatal(out.Summary, err)
 	}
 }
+
+func TestScheduleExplicitIntentOnExistingRequest(t *testing.T) {
+	for _, trigger := range []string{"manual", "baseline"} {
+		t.Run(trigger, func(t *testing.T) {
+			ctx := t.Context()
+			d := &fakeDownloader{}
+			e, lib, _ := newEngineTest(t, d)
+			seedSource(t, lib, "nsync")
+			plan, err := e.PlanEvents(ctx, []importer.Event{watchEvent("first", "release.added", 1)})
+			if err != nil || plan.Queued != 1 {
+				t.Fatal(plan, err)
+			}
+			j, err := lib.CreateAcquisitionJob(ctx, library.DownloadJobInput{Provider: "narou", SourceID: "nsync", MissingChapters: []int{1}, RequestedBy: "owner", Trigger: trigger})
+			if err != nil || j.Trigger != trigger || j.RequestedBy != "owner" || j.ID != plan.Events[0].JobID {
+				t.Fatal(j, err)
+			}
+			for i := range 2 {
+				if r, err := e.RunScheduled(ctx, 1); err != nil || r.Summary.Attempted != 1-i || len(d.requested()) != 1 {
+					t.Fatal(r, d.requested(), err)
+				}
+			}
+		})
+	}
+}
+
+func TestScheduleEventCannotResetFailure(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDownloader{fail: "fixture failure"}
+	e, lib, _ := newEngineTest(t, d)
+	seedSource(t, lib, "nsync")
+	j, err := lib.CreateAcquisitionJob(ctx, library.DownloadJobInput{Provider: "narou", SourceID: "nsync", MissingChapters: []int{1}, RequestedBy: "owner", Trigger: "manual", MaxAttempts: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := e.RunScheduled(ctx, 1); err != nil || r.Summary.Failed != 1 {
+		t.Fatal(r, err)
+	}
+	d.fail = ""
+	if p, err := e.PlanEvents(ctx, []importer.Event{watchEvent("first", "release.added", 1)}); err != nil || p.Ignored != 1 {
+		t.Fatal(p, err)
+	}
+	if r, err := e.RunScheduled(ctx, 1); err != nil || r.Summary.Attempted != 0 || len(d.requested()) != 1 {
+		t.Fatal(r, err)
+	}
+	if got, err := lib.GetDownloadJob(ctx, j.ID); err != nil || got.Status != "failed" || got.Attempts != 1 {
+		t.Fatal(got, err)
+	}
+}
+
+func TestScheduleOverlappingRequests(t *testing.T) {
+	for _, kind := range []string{"batch", "removed", "overlap"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := t.Context()
+			d := &fakeDownloader{}
+			e, lib, _ := newEngineTest(t, d)
+			seedSource(t, lib, "nsync")
+			if _, err := lib.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+				t.Fatal(err)
+			}
+			second := watchEvent("second", "release.added", 2)
+			if kind == "removed" {
+				second = watchEvent("second", "release.removed", 1)
+			}
+			plan, err := e.PlanEvents(ctx, []importer.Event{watchEvent("first", "release.added", 1), second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind == "overlap" {
+				if _, err := lib.CreateDownloadJob(ctx, "narou", "nsync", []int{1, 7}, "owner"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 3 {
+				if r, err := e.RunScheduled(ctx, 1); err != nil || r.Summary.Failed != 0 {
+					t.Fatal(r, err)
+				}
+			}
+			old, err := lib.GetDownloadJob(ctx, plan.Events[0].JobID)
+			if err != nil || old.Attempts != 0 {
+				t.Fatal(old, err)
+			}
+			if kind == "removed" {
+				if len(d.requested()) != 0 || old.Status != "failed" || old.LastError != library.SupersededJob {
+					t.Fatal(old, d.requested())
+				}
+				if _, err := e.PlanEvents(ctx, []importer.Event{watchEvent("return", "release.added", 1)}); err != nil {
+					t.Fatal(err)
+				}
+				if r, err := e.RunScheduled(ctx, 1); err != nil || len(r.Runs) != 1 || len(d.requested()) != 1 {
+					t.Fatal(r, err)
+				}
+				return
+			}
+			if old.Status != "completed" || old.Result == nil || len(old.Result.Chapters) != 1 || old.Result.Chapters[0].Number != 1 {
+				t.Fatal(old)
+			}
+			got := d.requested()
+			if kind == "overlap" {
+				if len(got) != 2 || len(got[0]) != 2 || got[0][0] != 1 || got[0][1] != 7 || len(got[1]) != 1 || got[1][0] != 2 {
+					t.Fatal(got)
+				}
+			} else if len(got) != 1 || len(got[0]) != 2 || got[0][0] != 1 || got[0][1] != 2 {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestScheduleRecoveredRefreshPreservesLaterEdit(t *testing.T) {
+	for _, newer := range []bool{false, true} {
+		ctx := t.Context()
+		d := &fakeDownloader{}
+		e, lib, _ := newEngineTest(t, d)
+		seedSource(t, lib, "nsync")
+		if _, err := lib.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyAutomatic, true); err != nil {
+			t.Fatal(err)
+		}
+		base := publishChapters(t, lib, "nsync", map[int]string{1: "before"})
+		plan, err := e.PlanEvents(ctx, []importer.Event{watchEvent("update", "release.updated", 1)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		run, j, err := lib.ClaimAcquisitionRun(ctx, plan.Events[0].JobID, -time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := lib.PublishAcquisitionRevision(ctx, "narou", "nsync", []library.InputChapter{{Number: 1, Text: []byte("changed")}}, nil, base, library.Provenance{RequestSHA256: j.RequestSHA256, FetchedAt: run.StartedAt}); err != nil {
+			t.Fatal(err)
+		}
+		if newer {
+			if _, err := lib.UpsertRemoteChapters(ctx, "narou", "nsync", []library.RemoteChapterUpdate{{Number: 1, Dirty: true}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n, err := e.Recover(ctx); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		if _, err := e.PlanEvents(ctx, []importer.Event{watchEvent("next", "release.added", 2)}); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := e.RunScheduled(ctx, 1); err != nil || len(r.Runs) != 1 || len(d.requested()) != 1 {
+			t.Fatal(r, err)
+		}
+		got := d.requested()[0]
+		if newer && (len(got) != 2 || got[0] != 1 || got[1] != 2) || !newer && (len(got) != 1 || got[0] != 2) {
+			t.Fatal(newer, got)
+		}
+	}
+}

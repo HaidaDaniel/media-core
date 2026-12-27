@@ -126,13 +126,14 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if err != nil {
 		return DownloadJob{}, err
 	}
+	trigger := strings.TrimSpace(in.Trigger)
+	if trigger == "" {
+		trigger = "manual"
+	}
 	if existing, err := s.downloadJobByRequest(ctx, requestHash); err != nil {
 		return DownloadJob{}, err
 	} else if existing != nil {
-		if existing.Status == "failed" {
-			return s.ResetDownloadJob(ctx, existing.ID)
-		}
-		return *existing, nil
+		return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy)
 	}
 	id, err := domain.NewUUID()
 	if err != nil {
@@ -150,10 +151,6 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if err != nil {
 		return DownloadJob{}, err
 	}
-	trigger := strings.TrimSpace(in.Trigger)
-	if trigger == "" {
-		trigger = "manual"
-	}
 	maxAttempts := in.MaxAttempts
 	if maxAttempts <= 0 {
 		maxAttempts = 3
@@ -167,11 +164,32 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if err != nil {
 		// A concurrent identical create won the unique request hash.
 		if existing, lookupErr := s.downloadJobByRequest(ctx, requestHash); lookupErr == nil && existing != nil {
-			return *existing, nil
+			return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy)
 		}
 		return DownloadJob{}, fmt.Errorf("library: create download job: %w", err)
 	}
 	return s.GetDownloadJob(ctx, id)
+}
+
+// A canonical request is independent of its initiator. Explicit consent
+// promotes an already waiting projection. Replaying a notification cannot
+// demote that consent or reopen an exhausted request.
+func (s *Store) reuseAcquisition(ctx context.Context, existing DownloadJob, trigger, actor string) (DownloadJob, error) {
+	if trigger != "manual" && trigger != "baseline" || existing.Status == "completed" {
+		return existing, nil
+	}
+	if existing.Status == "failed" {
+		return s.resetDownloadJob(ctx, existing.ID, trigger, actor)
+	}
+	if existing.Trigger == "event" || existing.Trigger == "inventory" {
+		_, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET trigger=?,requested_by=NULLIF(?,''),updated_at=?
+ WHERE id=? AND status='queued' AND trigger IN ('event','inventory')`, trigger, actor, nowUTC(), existing.ID)
+		if err != nil {
+			return DownloadJob{}, err
+		}
+		return s.GetDownloadJob(ctx, existing.ID)
+	}
+	return existing, nil
 }
 
 // GetDownloadJob returns one job with its validated result when completed.
@@ -183,7 +201,7 @@ func (s *Store) GetDownloadJob(ctx context.Context, id string) (DownloadJob, err
 	var missing, refresh, remove, result, errText, completed, lease, lastError, published sql.NullString
 	var resultHash sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT id, provider, source_id, missing_chapters_json, status,
-		request_sha256, result_sha256, result_json, error, requested_by, created_at, updated_at, completed_at,
+		request_sha256, result_sha256, result_json, error, COALESCE(requested_by,''), created_at, updated_at, completed_at,
 		COALESCE(refresh_chapters_json, '[]'), COALESCE(remove_chapters_json, '[]'), attempts, max_attempts,
 		COALESCE(lease_until, ''), COALESCE(last_error, ''), COALESCE(trigger, 'manual'), COALESCE(published_revision, ''), COALESCE(refresh_token, '')
 		FROM download_jobs WHERE id = ?`, id).Scan(
@@ -481,14 +499,19 @@ func (s *Store) ListDownloadJobs(ctx context.Context, status string, limit int) 
 // clears the attempt/result/publication fields and any bounded upload staging
 // so the caller can re-stage current chapters.
 func (s *Store) ResetDownloadJob(ctx context.Context, id string) (DownloadJob, error) {
+	return s.resetDownloadJob(ctx, id, "", "")
+}
+
+func (s *Store) resetDownloadJob(ctx context.Context, id, trigger, actor string) (DownloadJob, error) {
 	if !validSourceID(id) {
 		return DownloadJob{}, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, id)
 	}
 	now := nowUTC()
 	res, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', attempts = 0,
 		lease_until = NULL, last_error = NULL, result_sha256 = NULL, result_json = NULL,
-		published_revision = NULL, completed_at = NULL, updated_at = ?
-		WHERE id = ? AND status = 'failed'`, now, id)
+		published_revision = NULL, completed_at = NULL, error = NULL, updated_at = ?,
+		trigger = COALESCE(NULLIF(?,''),trigger), requested_by = COALESCE(NULLIF(?,''),requested_by)
+		WHERE id = ? AND status = 'failed'`, now, trigger, actor, id)
 	if err != nil {
 		return DownloadJob{}, fmt.Errorf("library: reset download job: %w", err)
 	}

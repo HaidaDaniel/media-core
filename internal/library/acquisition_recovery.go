@@ -33,7 +33,7 @@ func (s *Store) recoverCommitted(ctx context.Context, tx *sql.Tx, run Acquisitio
 	}
 	// A matching receipt with missing or corrupt bytes needs operator review.
 	// Quarantine just this job and let unrelated books make progress.
-	view, ok := s.verifiedLegacyResult(ctx, tx, run, source, revision, missing, refresh, remove)
+	view, ok := s.verifiedAcquisitionResult(ctx, tx, run, source, revision, missing, refresh, remove)
 	if !ok {
 		const reason = "interrupted publication needs integrity review"
 		if _, err := tx.ExecContext(ctx, "UPDATE acquisition_runs SET status='interrupted',finished_at=?,error=? WHERE id=?", now, reason, run.ID); err != nil {
@@ -41,6 +41,14 @@ func (s *Store) recoverCommitted(ctx context.Context, tx *sql.Tx, run Acquisitio
 		}
 		_, err = tx.ExecContext(ctx, "UPDATE download_jobs SET status='failed',lease_until=NULL,updated_at=?,last_error=? WHERE id=?", now, reason, run.JobID)
 		return true, err
+	}
+	// Only acknowledge changes already visible when this attempt began.
+	// A second edit after the download still requires a fresh request.
+	for _, ch := range view.Chapters {
+		if _, err := tx.ExecContext(ctx, `UPDATE acquisition_remote_chapters SET dirty=0,updated_at=?
+ WHERE provider=? AND source_id=? AND number=? AND dirty=1 AND updated_at<=?`, now, run.Provider, run.SourceID, ch.Number, started); err != nil {
+			return false, err
+		}
 	}
 	raw, err := jsonMarshal(view)
 	if err != nil {
@@ -53,7 +61,7 @@ func (s *Store) recoverCommitted(ctx context.Context, tx *sql.Tx, run Acquisitio
 	return true, recordAcquisitionResult(ctx, tx, run.JobID, raw, SHA256([]byte(raw)), revision, now)
 }
 
-func (s *Store) verifiedLegacyResult(ctx context.Context, tx *sql.Tx, run AcquisitionRun, source, revision, missing, refresh, remove string) (DownloadJobResultView, bool) {
+func (s *Store) verifiedAcquisitionResult(ctx context.Context, tx *sql.Tx, run AcquisitionRun, source, revision, missing, refresh, remove string) (DownloadJobResultView, bool) {
 	result := DownloadJobResultView{Status: "completed", Chapters: []DownloadJobChapter{}}
 	dir, err := s.layout.sourceDir(run.Provider, run.SourceID)
 	if err != nil || !validSHA(revision) {

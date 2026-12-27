@@ -14,8 +14,9 @@ var ErrAcquisitionHeld = fmt.Errorf("%w: acquisition paused or not eligible for 
 // Dispatch applies to this one attempt. Authorize may only consult external
 // operator state, never re-enter the database holding the claim transaction.
 type Dispatch struct {
-	Scheduled bool
-	Authorize func() error
+	Scheduled        bool
+	ExpectedRevision *string
+	Authorize        func() error
 }
 
 type dispatchBinding struct {
@@ -87,11 +88,23 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	if job.Status != "queued" {
 		return AcquisitionRun{}, job, ErrDownloadJobConflict
 	}
-	now := time.Now().UTC()
-	stamp, until := FormatInstant(now), FormatInstant(now.Add(lease))
 	if job.Attempts >= job.MaxAttempts {
 		return AcquisitionRun{}, job, ErrJobExhausted
 	}
+	if d.Scheduled {
+		work, err := s.scheduledRemainder(ctx, tx, binding.source, &job, d.ExpectedRevision)
+		if err != nil {
+			return AcquisitionRun{}, job, err
+		}
+		if !work {
+			if err := tx.Commit(); err != nil {
+				return AcquisitionRun{}, job, err
+			}
+			return AcquisitionRun{}, job, ErrDownloadJobConflict
+		}
+	}
+	now := time.Now().UTC()
+	stamp, until := FormatInstant(now), FormatInstant(now.Add(lease))
 	res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET attempts=attempts+1,lease_until=?,updated_at=?
  WHERE id=? AND status='queued' AND attempts=? AND attempts<max_attempts AND request_sha256=? AND trigger=?`,
 		until, stamp, jobID, job.Attempts, job.RequestSHA256, job.Trigger)
@@ -142,7 +155,8 @@ func (s *Store) ScheduleBoundary(ctx context.Context) (ScheduleBoundary, error) 
 func (s *Store) ScheduledJobs(ctx context.Context, boundary ScheduleBoundary, after ScheduledJob) ([]ScheduledJob, error) {
 	rows, err := s.db.QueryContext(ctx, `WITH pending AS (
  SELECT j.id,j.rowid AS seq,j.provider,j.source_id,
- ROW_NUMBER() OVER(PARTITION BY j.provider,j.source_id ORDER BY j.attempts,j.rowid) AS pos
+ ROW_NUMBER() OVER(PARTITION BY j.provider,j.source_id ORDER BY j.trigger IN ('manual','baseline') DESC,j.attempts,
+ CASE WHEN j.trigger IN ('manual','baseline') THEN j.rowid ELSE -j.rowid END) AS pos
  FROM download_jobs j LEFT JOIN acquisition_policies p ON p.provider=j.provider AND p.source_id=j.source_id
  WHERE j.rowid<=? AND j.status='queued' AND j.attempts<j.max_attempts AND COALESCE(p.enabled,1)=1
  AND (j.trigger IN ('manual','baseline') OR (j.trigger IN ('event','inventory') AND p.mode='automatic'))

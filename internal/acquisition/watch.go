@@ -163,15 +163,27 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event, inline bool) 
 	if len(refresh) > 0 {
 		refreshToken = ev.EventID
 	}
-	job, err := e.lib.CreateAcquisitionJob(ctx, library.DownloadJobInput{
+	in := library.DownloadJobInput{
 		Provider: provider, SourceID: sourceID, MissingChapters: missing,
 		RefreshChapters: refresh, RemoveChapters: remove, RefreshToken: refreshToken,
 		RequestedBy: "release-watcher", Trigger: "event", MaxAttempts: 3,
-	})
+	}
+	job, err := e.lib.CreateAcquisitionJob(ctx, in)
+	// The same set can become missing again after removal or rollback.
+	// Retain the historical receipt and distinguish this new observation.
+	if err == nil && in.RefreshToken == "" && (job.Status == "completed" || job.Status == "failed" && job.LastError == library.SupersededJob) {
+		in.RefreshToken = ev.EventID
+		job, err = e.lib.CreateAcquisitionJob(ctx, in)
+	}
 	if err != nil {
 		return result, err
 	}
 	result.JobID = job.ID
+	if job.Status == "failed" {
+		result.Status = "ignored"
+		result.Detail = "matching request failed and requires explicit retry"
+		return result, e.lib.RecordAcquisitionEventState(ctx, ev.EventID, result.Status, job.ID, result.Detail)
+	}
 	if inline && policy.Mode == library.PolicyAutomatic && e.downloader != nil && job.Status == "queued" {
 		runResult, runErr := e.runJob(ctx, job.ID, true)
 		switch {

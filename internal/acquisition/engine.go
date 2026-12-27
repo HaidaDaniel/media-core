@@ -89,7 +89,7 @@ func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out 
 	expected := expectedNumbers(job)
 	var downloaded []DownloadedChapter
 	stage := ""
-	dispatch := library.Dispatch{Scheduled: scheduled}
+	dispatch := library.Dispatch{Scheduled: scheduled, ExpectedRevision: &base}
 	// Count the lease even if dispatch, validation or publication later
 	// fails. A pre-claim denial leaves the result uncharged.
 	var acquired library.AcquisitionRun
@@ -122,6 +122,14 @@ func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out 
 			return RunResult{}, err
 		}
 		defer os.RemoveAll(stage)
+	}
+	run, job, claimErr := e.lib.ClaimDispatch(ctx, job.ID, e.lease, dispatch)
+	if claimErr != nil {
+		return RunResult{}, claimErr
+	}
+	acquired = run
+	// The authoritative claim may have narrowed overlapping plans.
+	if expected = expectedNumbers(job); len(expected) > 0 {
 		outputDir := filepath.Join(stage, "out")
 		req := DownloadRequest{
 			Provider: job.Provider, SourceID: job.SourceID, SourceURL: narouURL(src),
@@ -129,13 +137,9 @@ func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out 
 		}
 		hash, err := req.RequestSHA256()
 		if err != nil {
+			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), "", "", "", nil, "")
 			return RunResult{}, err
 		}
-		run, _, claimErr := e.lib.ClaimDispatch(ctx, job.ID, e.lease, dispatch)
-		if claimErr != nil {
-			return RunResult{}, claimErr
-		}
-		acquired = run
 		manifest, err := e.downloader.Download(ctx, req, stage)
 		if err != nil {
 			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), "", "", "", nil, "")
@@ -153,11 +157,6 @@ func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out 
 		}
 		return e.publish(ctx, job, run, src, downloaded, base, manifestJSON, manifest.Diagnostics)
 	}
-	run, _, claimErr := e.lib.ClaimDispatch(ctx, job.ID, e.lease, dispatch)
-	if claimErr != nil {
-		return RunResult{}, claimErr
-	}
-	acquired = run
 	return e.publish(ctx, job, run, src, nil, base, nil, nil)
 }
 
