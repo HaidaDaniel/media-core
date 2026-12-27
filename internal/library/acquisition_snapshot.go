@@ -65,6 +65,7 @@ type previousChapter struct {
 	position                                   int64
 	external, title, removedAt, updated        string
 	dirty, wasRemoved, recorded, eventRestored bool
+	confirmRemoval                             bool
 }
 
 // Compare source metadata with the last complete observation. Events may
@@ -72,7 +73,11 @@ type previousChapter struct {
 func previousInventory(ctx context.Context, tx *sql.Tx, w WatchLink, at time.Time) (map[int]previousChapter, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT r.number,COALESCE(r.release_id,''),r.dirty,COALESCE(r.removed_at,''),r.observed_at,
  h.seq IS NOT NULL,COALESCE(h.position,0),COALESCE(h.title,r.title,''),COALESCE(h.source_updated_at,''),
- COALESCE(h.change='removed',r.removed_at IS NOT NULL),COALESCE(h.generation IS NULL AND h.change='restored',0)
+ COALESCE(h.change='removed',r.removed_at IS NOT NULL),COALESCE(h.generation IS NULL AND h.change='restored',0),
+ CASE WHEN h.generation IS NULL AND h.change='removed' THEN COALESCE((
+ SELECT x.change<>'removed' FROM watch_inventory_changes x
+ WHERE x.producer=h.producer AND x.watch_id=h.watch_id AND x.number=h.number AND x.generation IS NOT NULL
+ ORDER BY x.seq DESC LIMIT 1),0) ELSE 0 END
  FROM acquisition_remote_chapters r LEFT JOIN watch_inventory_changes h ON h.seq=(
  SELECT seq FROM watch_inventory_changes WHERE producer=? AND watch_id=? AND number=r.number ORDER BY seq DESC LIMIT 1)
  WHERE r.provider=? AND r.source_id=?`, w.Producer, w.WatchID, w.Provider, w.SourceID)
@@ -84,7 +89,7 @@ func previousInventory(ctx context.Context, tx *sql.Tx, w WatchLink, at time.Tim
 	for rows.Next() {
 		var ch previousChapter
 		var observed string
-		if err := rows.Scan(&ch.number, &ch.external, &ch.dirty, &ch.removedAt, &observed, &ch.recorded, &ch.position, &ch.title, &ch.updated, &ch.wasRemoved, &ch.eventRestored); err != nil {
+		if err := rows.Scan(&ch.number, &ch.external, &ch.dirty, &ch.removedAt, &observed, &ch.recorded, &ch.position, &ch.title, &ch.updated, &ch.wasRemoved, &ch.eventRestored, &ch.confirmRemoval); err != nil {
 			return nil, err
 		}
 		when, err := time.Parse(time.RFC3339Nano, observed)
@@ -166,6 +171,10 @@ func projectInventory(ctx context.Context, tx *sql.Tx, source string, w WatchLin
 			if !prev.recorded || !prev.wasRemoved {
 				change = "removed"
 				delta.Removed = append(delta.Removed, n)
+			} else if prev.confirmRemoval {
+				// The event already announced the transition. Retire the
+				// previous confirmed entry without emitting a second delta.
+				change = "removed"
 			}
 		} else {
 			switch {

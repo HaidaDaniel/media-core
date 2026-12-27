@@ -644,3 +644,46 @@ func TestDownloadPlanPreservesTerminalFailure(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestDownloadPlanEventCannotUndoConfirmedRemoval(t *testing.T) {
+	for _, eventFirst := range []bool{true, false} {
+		for _, scheduled := range []bool{true, false} {
+			f := newDownloadPlanTest(t, 1, 7)
+			ctx := t.Context()
+			old := f.submit(t, f.intent(t, "old", "missing")).Jobs[0]
+			update := func(g int, removed bool) {
+				n, err := f.UpsertRemoteChapters(ctx, "narou", "n1234a", []RemoteChapterUpdate{{Number: 7, ReleaseID: "N1234A/7", Removed: removed, ObservedAt: FormatInstant(observedBook(g).ObservedAt)}})
+				if n != 1 || err != nil {
+					t.Fatal(n, err)
+				}
+			}
+			if eventFirst {
+				update(2, true)
+			}
+			d, err := f.ApplyWatchInventory(ctx, f.link, "grant", observedBook(3, 1))
+			if err != nil || eventFirst && len(d.Removed) != 0 {
+				t.Fatal(d, err)
+			}
+			update(4, false)
+			p := f.plan(t)
+			if p.Active != 0 || p.Available != 1 || p.Removed != 1 || p.Missing != 1 {
+				t.Fatal(p)
+			}
+			if _, err := f.RequestDownloads(ctx, "e1", "n1234a", f.intent(t, "invalid", "selected", 7)); !errors.Is(err, ErrRevisionConflict) {
+				t.Fatal(err)
+			}
+			if r := f.submit(t, f.intent(t, "one", "selected", 1)); r.Queued != 1 {
+				t.Fatal(r)
+			}
+			if _, _, err := f.ClaimDispatch(ctx, old, time.Minute, Dispatch{Scheduled: scheduled}); !errors.Is(err, ErrDownloadJobConflict) {
+				t.Fatal(err)
+			}
+			if _, err := f.ApplyWatchInventory(ctx, d.Link, "grant", observedBook(5, 1, 7)); err != nil {
+				t.Fatal(err)
+			}
+			if r := f.submit(t, f.intent(t, "restored", "selected", 7)); r.Queued != 1 {
+				t.Fatal(r)
+			}
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 )
 
 // SupersededJob is a terminal disposition, not an exhausted download. A
@@ -16,15 +17,26 @@ const SupersededJob = "request superseded by current inventory"
 const explicitRefresh = `(j.trigger IN ('manual','baseline') AND
  COALESCE(j.refresh_token,'') NOT GLOB 'browser-v1/*/reconcile/*')`
 
+// An event alone cannot qualify a number or undo a removal in the
+// last complete inventory. Both the browser and its later dispatch
+// use this same set, even if the live remote row has since changed.
+const confirmedDownloadInventory = `WITH confirmed AS (
+ SELECT h.source_id,h.number,h.position,h.change FROM watch_inventory_changes h
+ WHERE h.producer='release-watcher' AND h.watch_id=? AND h.source_id=? AND h.generation IS NOT NULL
+ AND h.seq=(SELECT MAX(seq) FROM watch_inventory_changes WHERE producer=h.producer AND watch_id=h.watch_id AND number=h.number AND generation IS NOT NULL)
+ ), pending(id,explicit,browser,missing,refresh,removals) AS (`
+
 // Shared by the download preview and the scheduler. A pending job
 // covers only the work it would still do under the current revision.
 // One obsolete member retires its entire job at the next claim.
-const acquisitionRemainders = `, wanted(id,explicit,n,op) AS (
- SELECT p.id,p.explicit,value,'missing' FROM pending p,json_each(p.missing)
- UNION ALL SELECT p.id,p.explicit,value,'refresh' FROM pending p,json_each(p.refresh)
- UNION ALL SELECT p.id,p.explicit,value,'remove' FROM pending p,json_each(p.removals)
+const acquisitionRemainders = `, wanted(id,explicit,browser,n,op) AS (
+ SELECT p.id,p.explicit,p.browser,value,'missing' FROM pending p,json_each(p.missing)
+ UNION ALL SELECT p.id,p.explicit,p.browser,value,'refresh' FROM pending p,json_each(p.refresh)
+ UNION ALL SELECT p.id,p.explicit,p.browser,value,'remove' FROM pending p,json_each(p.removals)
  ), remainder AS (
  SELECT w.id,w.n,CASE
+  WHEN w.browser AND (r.number IS NULL OR NOT EXISTS(
+    SELECT 1 FROM confirmed h WHERE h.number=w.n AND h.change<>'removed')) THEN 'obsolete'
   WHEN w.op='remove' AND r.number IS NOT NULL AND r.removed_at IS NULL THEN 'obsolete'
   WHEN w.op='remove' THEN CASE WHEN c.number IS NOT NULL THEN 'remove' END
   WHEN r.removed_at IS NOT NULL THEN 'obsolete'
@@ -39,7 +51,8 @@ const acquisitionRemainders = `, wanted(id,explicit,n,op) AS (
 // intact, and send only the outstanding subset to the typed downloader.
 // Reading a snapshot before the lease would allow two overlapping jobs to
 // fetch the same chapters even though their attempts never ran concurrently.
-func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, source string, j *DownloadJob, expected *string) (bool, error) {
+func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, binding dispatchBinding, j *DownloadJob, expected *string) (bool, error) {
+	source := binding.source
 	var revision, missing, refresh, remove string
 	var explicit bool
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(s.current_revision,''),j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json,`+explicitRefresh+`
@@ -54,9 +67,8 @@ func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, source strin
 
 	// Re-read membership at the current pointer. An explicit refresh remains
 	// intentional even when the remote dirty flag has already been cleared.
-	rows, err := tx.QueryContext(ctx, `WITH pending(id,explicit,missing,refresh,removals) AS (
- VALUES (?,?,?,?,?))`+acquisitionRemainders+` SELECT n,action FROM remainder WHERE action IS NOT NULL ORDER BY n`,
-		j.ID, explicit, missing, refresh, remove, source, revision, j.Provider, j.SourceID)
+	rows, err := tx.QueryContext(ctx, confirmedDownloadInventory+` VALUES (?,?,?,?,?,?))`+acquisitionRemainders+` SELECT n,action FROM remainder WHERE action IS NOT NULL ORDER BY n`,
+		binding.watch, source, j.ID, explicit, strings.HasPrefix(j.RefreshToken, browserGrantPrefix), missing, refresh, remove, source, revision, j.Provider, j.SourceID)
 	if err != nil {
 		return false, err
 	}

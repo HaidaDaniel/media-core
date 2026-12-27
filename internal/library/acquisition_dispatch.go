@@ -159,7 +159,7 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	// Direct RunJob and RunQueued must honor the same browser intent
 	// as the scheduled path, even if the publication moved since submit.
 	if d.Scheduled || strings.HasPrefix(job.RefreshToken, browserGrantPrefix) {
-		work, err := s.scheduledRemainder(ctx, tx, binding.source, &job, d.ExpectedRevision)
+		work, err := s.scheduledRemainder(ctx, tx, binding, &job, d.ExpectedRevision)
 		if err != nil {
 			return AcquisitionRun{}, job, err
 		}

@@ -152,8 +152,8 @@ func loadDownloadSnapshot(ctx context.Context, tx *sql.Tx, edition, code string)
 	// degenerates into a scan of every queued number for every chapter.
 	// Ignore remote numbers that have only appeared in an event. A newer
 	// event may withhold an item but cannot make a removed item available.
-	rows, err := tx.QueryContext(ctx, `WITH pending(id,explicit,missing,refresh,removals) AS (
- SELECT j.id,`+explicitRefresh+`,j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json FROM download_jobs j
+	rows, err := tx.QueryContext(ctx, confirmedDownloadInventory+`
+ SELECT j.id,`+explicitRefresh+`,j.refresh_token GLOB 'browser-v1/*',j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json FROM download_jobs j
  WHERE provider='narou' AND source_id=? AND status='queued' AND ((lease_until IS NULL AND attempts<max_attempts) OR lease_until>?)
  AND (j.trigger IN ('manual','baseline') OR j.lease_until IS NOT NULL OR (?='automatic' AND j.trigger IN ('inventory','event')))
  AND (j.refresh_token IS NULL OR j.refresh_token NOT GLOB 'browser-v1/*' OR substr(j.refresh_token,1,length(?))=?)
@@ -161,12 +161,10 @@ func loadDownloadSnapshot(ctx context.Context, tx *sql.Tx, edition, code string)
  SELECT n FROM remainder WHERE action IN ('missing','refresh')
  AND id NOT IN (SELECT id FROM remainder WHERE action='obsolete'))
  SELECT h.number,c.number IS NOT NULL,h.change='removed' OR r.removed_at IS NOT NULL,r.dirty,h.number IN (SELECT n FROM busy)
- FROM watch_inventory_changes h JOIN acquisition_remote_chapters r ON r.provider='narou' AND r.source_id=? AND r.number=h.number
+ FROM confirmed h JOIN acquisition_remote_chapters r ON r.provider='narou' AND r.source_id=? AND r.number=h.number
  LEFT JOIN content_chapters c ON c.source_id=h.source_id AND c.revision_id=? AND c.number=h.number
- WHERE h.producer='release-watcher' AND h.watch_id=? AND h.source_id=? AND h.generation IS NOT NULL
- AND h.seq=(SELECT MAX(seq) FROM watch_inventory_changes WHERE producer=h.producer AND watch_id=h.watch_id AND number=h.number AND generation IS NOT NULL)
- ORDER BY h.change='removed',h.position,h.number`, code, nowUTC(), s.Policy.Mode, s.prefix(), s.prefix(),
-		s.source, s.Revision, "narou", code, code, s.Revision, s.watch, s.source)
+ ORDER BY h.change='removed',h.position,h.number`, s.watch, s.source, code, nowUTC(), s.Policy.Mode, s.prefix(), s.prefix(),
+		s.source, s.Revision, "narou", code, code, s.Revision)
 	if err != nil {
 		return s, err
 	}
