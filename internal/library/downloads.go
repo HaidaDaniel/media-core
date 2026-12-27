@@ -101,6 +101,19 @@ func (s *Store) CreateDownloadJob(ctx context.Context, provider, sourceID string
 // CreateAcquisitionJob creates an idempotent typed acquisition job for a
 // bound source. An identical canonical request returns the existing job.
 func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (DownloadJob, error) {
+	return s.createAcquisitionJob(ctx, in, true)
+}
+
+// PlanAcquisitionJob records a producer observation without requesting a
+// retry. Legacy clients can still explicitly recreate a staged event job.
+func (s *Store) PlanAcquisitionJob(ctx context.Context, in DownloadJobInput) (DownloadJob, error) {
+	if in.Trigger != "event" && in.Trigger != "inventory" {
+		return DownloadJob{}, ErrInvalidInput
+	}
+	return s.createAcquisitionJob(ctx, in, false)
+}
+
+func (s *Store) createAcquisitionJob(ctx context.Context, in DownloadJobInput, retry bool) (DownloadJob, error) {
 	if !validSourceID(in.Provider) || !validSourceID(in.SourceID) {
 		return DownloadJob{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, in.Provider, in.SourceID)
 	}
@@ -133,7 +146,7 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if existing, err := s.downloadJobByRequest(ctx, requestHash); err != nil {
 		return DownloadJob{}, err
 	} else if existing != nil {
-		return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy)
+		return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy, retry)
 	}
 	id, err := domain.NewUUID()
 	if err != nil {
@@ -164,7 +177,7 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 	if err != nil {
 		// A concurrent identical create won the unique request hash.
 		if existing, lookupErr := s.downloadJobByRequest(ctx, requestHash); lookupErr == nil && existing != nil {
-			return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy)
+			return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy, retry)
 		}
 		return DownloadJob{}, fmt.Errorf("library: create download job: %w", err)
 	}
@@ -174,14 +187,15 @@ func (s *Store) CreateAcquisitionJob(ctx context.Context, in DownloadJobInput) (
 // A canonical request is independent of its initiator. Explicit consent
 // promotes an already waiting projection. Replaying a notification cannot
 // demote that consent or reopen an exhausted request.
-func (s *Store) reuseAcquisition(ctx context.Context, existing DownloadJob, trigger, actor string) (DownloadJob, error) {
-	if trigger != "manual" && trigger != "baseline" || existing.Status == "completed" {
+func (s *Store) reuseAcquisition(ctx context.Context, existing DownloadJob, trigger, actor string, retry bool) (DownloadJob, error) {
+	explicit := trigger == "manual" || trigger == "baseline"
+	if !retry || existing.Status == "completed" || !explicit && trigger != existing.Trigger {
 		return existing, nil
 	}
 	if existing.Status == "failed" {
 		return s.resetDownloadJob(ctx, existing.ID, trigger, actor)
 	}
-	if existing.Trigger == "event" || existing.Trigger == "inventory" {
+	if explicit && (existing.Trigger == "event" || existing.Trigger == "inventory") {
 		_, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET trigger=?,requested_by=NULLIF(?,''),updated_at=?
  WHERE id=? AND status='queued' AND trigger IN ('event','inventory')`, trigger, actor, nowUTC(), existing.ID)
 		if err != nil {

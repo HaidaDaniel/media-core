@@ -168,12 +168,12 @@ func (e *Engine) syncEvent(ctx context.Context, ev importer.Event, inline bool) 
 		RefreshChapters: refresh, RemoveChapters: remove, RefreshToken: refreshToken,
 		RequestedBy: "release-watcher", Trigger: "event", MaxAttempts: 3,
 	}
-	job, err := e.lib.CreateAcquisitionJob(ctx, in)
+	job, err := e.lib.PlanAcquisitionJob(ctx, in)
 	// The same set can become missing again after removal or rollback.
 	// Retain the historical receipt and distinguish this new observation.
 	if err == nil && in.RefreshToken == "" && (job.Status == "completed" || job.Status == "failed" && job.LastError == library.SupersededJob) {
 		in.RefreshToken = ev.EventID
-		job, err = e.lib.CreateAcquisitionJob(ctx, in)
+		job, err = e.lib.PlanAcquisitionJob(ctx, in)
 	}
 	if err != nil {
 		return result, err
