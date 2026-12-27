@@ -23,9 +23,18 @@ Expose a bounded authenticated inbox picker with safe display names and opaque h
 - web/src/content/ContentPage.tsx
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
+- web/src/add/addApi.ts
+- web/src/library/libraryApi.ts
+- web/src/reader/OriginalLinks.tsx
+- internal/library/inbox_confirmation.go
+- docs/engineering/content-library.md
 
 ## Files allowed to edit
 
+- web/src/reader/OriginalLinks.tsx
+- web/src/work/WorkPage.test.tsx
+- web/e2e/watchFixture.ts
+- docs/engineering/content-library.md
 - internal/library/inbox*.go
 - internal/app/library_import*.go
 - internal/httpapi/browser_library*.go
@@ -90,6 +99,7 @@ Expose a bounded authenticated inbox picker with safe display names and opaque h
 
 ## Notes
 
+- Execution clarification before claim. Reuse the existing per-edition source fetch in OriginalLinks from Work and Edition. Add the stable Content link beside each source and test its route. Allow the shared temporary E2E fixture to simulate staged replacements. Document the session picker, safe limits and retries. No reader, catalog or watch contract changes.
 - Milestone: W1. Unified Media Library · media-core · P1 · complexity medium · lane C, React TypeScript and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/library/inbox*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
