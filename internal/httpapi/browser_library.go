@@ -24,6 +24,7 @@ func (s *Server) registerBrowserLibraryRoutes(mux *http.ServeMux) {
 	write := func(next http.HandlerFunc) http.Handler {
 		return s.securityMiddleware(s.requireMutation(next))
 	}
+	s.registerWatchRoutes(mux, read, write)
 	mux.Handle("GET /api/v1/library-browser/status", read(s.handleBrowserLibraryStatus))
 	mux.Handle("GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}", read(s.handleReaderOriginal))
 	mux.Handle("GET /api/v1/library-browser/works/{id}", read(s.handleBrowserLibraryWork))

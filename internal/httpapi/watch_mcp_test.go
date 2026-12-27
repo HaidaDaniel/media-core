@@ -1,0 +1,272 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/app"
+	"github.com/HaidaDaniel/media-core/internal/config"
+	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// This fixture only speaks MCP on loopback. No source fetches.
+type browserWatchFixture struct {
+	sync.Mutex
+	exists, lost, truncated, denied, paused bool
+	adds, changes, seconds                  int
+}
+
+func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
+	t.Helper()
+	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	for _, tool := range []string{"list_watches", "get_watch", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"} {
+		s.AddTool(&mcp.Tool{Name: tool, InputSchema: map[string]string{"type": "object"}}, func(ctx context.Context, r *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			var args map[string]any
+			if json.Unmarshal(r.Params.Arguments, &args) != nil {
+				return nil, fmt.Errorf("bad arguments")
+			}
+			f.Lock()
+			defer f.Unlock()
+			if f.seconds == 0 {
+				f.seconds = 3600
+			}
+			watch := func() map[string]any {
+				return map[string]any{"source_type": "naro", "original_title": "Watcher title", "watch_id": "w1", "publication_id": "p1", "enabled": !f.paused, "interval_seconds": f.seconds, "original_url": watchURL}
+			}
+			var body any
+			var problem string
+			switch tool {
+			case "list_watches":
+				rows := []any{}
+				if f.exists {
+					rows = append(rows, watch())
+				}
+				if f.truncated {
+					rows = nil
+					for i := 0; i < 200; i++ {
+						row := watch()
+						row["watch_id"] = fmt.Sprintf("other%d", i)
+						row["original_url"] = fmt.Sprintf("https://ncode.syosetu.com/n%04db/", i)
+						rows = append(rows, row)
+					}
+					body = map[string]any{"watches": rows, "truncated": true, "total": 201}
+				} else {
+					body = map[string]any{"watches": rows, "total": len(rows), "truncated": false}
+				}
+				if f.denied {
+					problem = "policy_denied"
+				}
+			case "get_watch":
+				if !f.exists || args["watch_id"] != "w1" {
+					problem = "not_found"
+					break
+				}
+				body = map[string]any{"watch": watch(), "publication": map[string]any{"id": "p1", "source_id": "s1", "original_url": watchURL}, "source": map[string]any{"id": "s1", "kind": "naro", "external_id": "N1234A"}}
+			case "add_watch":
+				f.adds++
+				if f.exists || args["url"] != watchURL {
+					t.Error("duplicate or incorrect add")
+				}
+				f.exists = true
+				row := watch()
+				row["created"], row["external_work_reference"] = true, "ncode:N1234A"
+				body = row
+				if f.lost {
+					problem = "timeout"
+					f.truncated = true
+				}
+			default:
+				if args["watch_id"] != "w1" {
+					t.Error("incorrect target")
+				}
+				f.changes++
+				if tool == "set_watch_interval" {
+					if args["interval"] != "2h0m0s" {
+						t.Error("unexpected interval")
+					}
+					f.seconds = 7200
+				} else {
+					f.paused = tool == "pause_watch"
+				}
+				body = watch()
+			}
+			if problem != "" {
+				body = map[string]any{"error": map[string]string{"code": problem, "message": "never-print-provider-error"}}
+			}
+			raw, e := json.Marshal(body)
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}}, StructuredContent: body, IsError: problem != ""}, e
+		})
+	}
+	server := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	t.Cleanup(server.Close)
+	file := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(file, []byte("temporary-test-credential-for-browser-only"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	srv.cfg.Watcher = config.WatcherMCP{Endpoint: server.URL + "/mcp", TokenFile: file}
+}
+
+func TestBrowserWatchLostReply(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{lost: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	submit := func(req map[string]any) map[string]any {
+		t.Helper()
+		resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+		if strings.Contains(string(raw), "never-print") || strings.Contains(string(raw), srv.cfg.Watcher.TokenFile) {
+			t.Fatal("private diagnostic escaped")
+		}
+		return expectSuccess(t, resp, raw)
+	}
+	req := map[string]any{"url": watchURL, "title": "Original", "monitor": true, "request_id": "lost"}
+	for i := 0; i < 2; i++ {
+		result := submit(req)
+		if result["issue"] != "watcher_reconciliation_required" || result["bound"] != true || result["link"] != nil {
+			t.Fatal(result)
+		}
+	}
+	req["watch_id"] = "w1"
+	req["title"] = "Do not overwrite"
+	saved := submit(req)
+	link := saved["link"].(map[string]any)
+	if link["owned"] != false || saved["title"] != "Original" || link["observed"] != "active" {
+		t.Fatal(saved)
+	}
+	if submit(req)["link"].(map[string]any)["revision"] != link["revision"] {
+		t.Fatal("replay mutated link")
+	}
+	path := "/api/v1/library-browser/editions/" + saved["edition_id"].(string) + "/watch/n1234a"
+	for _, action := range []string{"pause", "interval", "resume"} {
+		command := map[string]any{"revision": link["revision"], "action": action}
+		resp, raw := doJSON(t, srv, "POST", path, h, command)
+		if resp.StatusCode != 403 {
+			t.Fatalf("adopted %s %s", action, raw)
+		}
+	}
+	resp, raw := doJSON(t, srv, "POST", path, h, map[string]any{"revision": link["revision"], "action": "disconnect"})
+	if expectSuccess(t, resp, raw)["link"].(map[string]any)["desired"] != "detached" {
+		t.Fatal("disconnect")
+	}
+	if submit(req)["link"].(map[string]any)["desired"] != "detached" {
+		t.Fatal("replay undid disconnect")
+	}
+	var n int
+	if err := db.DB().QueryRow("SELECT count(*) FROM watch_links WHERE owned=0 AND desired='detached'").Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	f.Lock()
+	defer f.Unlock()
+	if f.adds != 1 || f.changes != 0 {
+		t.Fatal(f.adds, f.changes)
+	}
+}
+
+func TestBrowserWatchOwned(t *testing.T) {
+	srv, _, _ := startLibraryServer(t)
+	f := &browserWatchFixture{}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "monitor": true, "request_id": "own", "title": "My work"})
+	data := expectSuccess(t, resp, raw)
+	link := data["link"].(map[string]any)
+	if link["owned"] != true {
+		t.Fatal(data)
+	}
+	path := "/api/v1/library-browser/editions/" + data["edition_id"].(string) + "/watch/n1234a"
+	for _, step := range []struct{ action, state string }{{"pause", "paused"}, {"resume", "active"}, {"interval", "active"}, {"disconnect", "detached"}, {"reconnect", "active"}} {
+		cmd := map[string]any{"revision": link["revision"], "action": step.action}
+		if step.action == "interval" {
+			cmd["interval_seconds"] = 7200
+		}
+		resp, raw = doJSON(t, srv, "POST", path, h, cmd)
+		link = expectSuccess(t, resp, raw)["link"].(map[string]any)
+		if link["desired"] != step.state || step.state != "detached" && link["observed"] != step.state {
+			t.Fatal(link)
+		}
+		resp, raw = doJSON(t, srv, "POST", path, h, cmd)
+		if resp.StatusCode != 409 {
+			t.Fatalf("stale replay %d %s", resp.StatusCode, raw)
+		}
+	}
+	resp, raw = doJSON(t, srv, "GET", path, h, nil)
+	if expectSuccess(t, resp, raw)["remote"].(map[string]any)["interval_seconds"] != float64(7200) {
+		t.Fatal("interval lost")
+	}
+	resp, raw = doJSON(t, srv, "GET", strings.Replace(path, data["edition_id"].(string), "wrong", 1), h, nil)
+	if resp.StatusCode != 409 {
+		t.Fatalf("wrong edition %d %s", resp.StatusCode, raw)
+	}
+	f.Lock()
+	defer f.Unlock()
+	if f.adds != 1 || f.changes != 3 {
+		t.Fatal(f.adds, f.changes)
+	}
+}
+
+func TestBrowserWatchPreviewDenial(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{exists: true, denied: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	for _, deny := range []bool{true, false} {
+		f.Lock()
+		f.denied = deny
+		f.Unlock()
+		resp, raw := doJSON(t, srv, "POST", watchPath+"preview", h, map[string]string{"url": watchURL})
+		result := expectSuccess(t, resp, raw)
+		if deny && (result["issue"] != "watcher_policy_denied" || strings.Contains(string(raw), "never-print")) {
+			t.Fatal(result)
+		}
+		if !deny && result["title"] != "Watcher title" {
+			t.Fatal(result)
+		}
+	}
+	var n int
+	if err := db.DB().QueryRow("SELECT count(*) FROM works").Scan(&n); err != nil || n != 0 {
+		t.Fatal(err, n)
+	}
+}
+
+func TestBrowserWatchExistingBinding(t *testing.T) {
+	srv, svc, db := startLibraryServer(t)
+	f := &browserWatchFixture{exists: true, paused: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	_, right := seedWork(t, svc, "right", []store.TitleInput{titleInput("Japanese", domain.TitleOriginal)}, appKind(domain.KindWebNovel))
+	_, wrong := seedWork(t, svc, "wrong", []store.TitleInput{titleInput("Different", domain.TitleOriginal)}, appKind(domain.KindWebNovel))
+	if _, err := db.BindReleaseBinding(t.Context(), "release-watcher", "p1", *right, "local", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	resp, raw := doJSON(t, srv, "POST", watchPath+"preview", h, map[string]string{"url": watchURL})
+	if expectSuccess(t, resp, raw)["edition_id"] != *right {
+		t.Fatal("missing publication match")
+	}
+	req := map[string]any{"url": watchURL, "title": "Remote", "watch_id": "w1", "monitor": true, "edition_id": *wrong, "request_id": "bind"}
+	resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+	var n int
+	if err := db.DB().QueryRow("SELECT count(*) FROM content_sources").Scan(&n); resp.StatusCode != 409 || err != nil || n != 0 {
+		t.Fatal(string(raw), err, n)
+	}
+	if _, err := svc.BindLibrarySource(t.Context(), app.BindSourceRequest{Provider: "narou", SourceID: "n1234a", EditionID: *right, Title: "Keep title", Language: "ja-JP"}); err != nil {
+		t.Fatal(err)
+	}
+	req["edition_id"] = *right
+	resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+	view := expectSuccess(t, resp, raw)
+	src, err := svc.LibrarySource(t.Context(), "narou", "n1234a")
+	if err != nil || src.Source.Language != "ja-JP" || src.Source.Title != "Keep title" || view["link"].(map[string]any)["desired"] != "paused" {
+		t.Fatal(view, err)
+	}
+}
