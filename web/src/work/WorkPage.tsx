@@ -409,7 +409,7 @@ export function WorkPage(): JSX.Element {
                   ))}
                 </ul>
               )}
-              {isBook(summary.kind) && <OriginalLinks edition={summary.id} />}
+              {isBook(summary.kind) && <OriginalLinks key={summary.id} edition={summary.id} work={work.id} />}
               {isBook(summary.kind) && <WatchSources key={summary.id} edition={summary.id} title={preferred?.text ?? ""} />}
               <ReleasesPanel editionId={summary.id} />
               {rel && rel.edges.length > 0 && (

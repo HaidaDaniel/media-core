@@ -23,6 +23,9 @@ const {
   mockListReleases: vi.fn(),
 }));
 
+const libraryEdition = vi.hoisted(() => vi.fn());
+vi.mock("../content/contentApi", () => ({ libraryEdition }));
+
 vi.mock("./workApi", () => ({
   getWork: (...args: unknown[]) => mockGetWork(...args),
   getEdition: (...args: unknown[]) => mockGetEdition(...args),
@@ -122,6 +125,22 @@ afterEach(() => {
 });
 
 describe("work screen with the release-history panel", () => {
+  it("links a book edition and its exact external source to Content", async () => {
+    const w = work();
+    w.editions[0]!.kind = "book";
+    mockGetWork.mockResolvedValueOnce(w);
+    mockGetEdition.mockResolvedValueOnce({ ...edition(), kind: "book" });
+    libraryEdition.mockResolvedValue({
+      edition: { id: "e-1", work_id: "w-1", kind: "book" },
+      sources: [{ source: { title: "First", edition_id: "e-1", source_id: "private-row",
+        source: { provider: "local", id: "chosen" } } }],
+    });
+    renderPage();
+    const link = await screen.findByRole("link", { name: /Open content · First/ });
+    expect(link.getAttribute("href")).toBe("/content?work=w-1&edition=e-1&provider=local&source=chosen");
+    expect(screen.getByRole("link", { name: /Attach a staged/ }).getAttribute("href")).toBe("/content?inbox=1&work=w-1&edition=e-1");
+  });
+
   it("reaches the labeled release history from the work screen", async () => {
     renderPage();
     // The work screen and the per-edition panel are both present.

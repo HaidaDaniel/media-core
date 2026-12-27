@@ -266,6 +266,7 @@ export interface EditionContentWire {
     id: string;
     work_id: string;
     kind: string;
+    language?: string | null;
     titles: Array<{ id: string; text: string; language?: string | null; kind: string; preferred: boolean }>;
     progress: {
       chapter?: ProgressRecordWire | null;
@@ -282,4 +283,23 @@ export interface EditionContentWire {
 
 export function libraryEdition(editionID: string): Promise<EditionContentWire> {
   return get<EditionContentWire>(`/library-browser/editions/${encodeURIComponent(editionID)}`);
+}
+
+export interface InboxChoice {
+  handle: string;
+  label: string;
+  format: string;
+}
+
+export function listInbox() {
+  return get<{ entries: InboxChoice[]; truncated: boolean }>("/library-browser/inbox");
+}
+
+export function previewPickedEntry(handle: string, target?: { provider: string; source_id: string }) {
+  return post<InboxPreviewWire>("/library-browser/import-preview", { entry_handle: handle, ...target });
+}
+
+export function importPickedEntry(handle: string, input: ImportInput) {
+  const { name: _name, ...confirmed } = input;
+  return post<ImportResultWire>("/library-browser/import", { entry_handle: handle, ...confirmed });
 }

@@ -1,0 +1,43 @@
+.inbox-picker .ui-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-4);
+}
+
+.inbox-picker :is(h2, p, ul) { margin: 0; }
+.inbox-picker :is(.ui-button, .reader-link, input:not([type="checkbox"]), select) {
+  min-height: 2.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.inbox-picker :is(.ui-button, .reader-link) { justify-self: start; }
+.inbox-picker .ui-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.inbox-picker ul {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.inbox-picker li { min-width: 0; }
+.inbox-picker details { color: var(--muted-strong); font-size: .875rem; }
+.inbox-picker summary {
+  color: var(--accent);
+  padding-block: var(--space-3);
+  cursor: pointer;
+}
+.inbox-picker code { white-space: normal; }
+.inbox-picker label { display: grid; gap: var(--space-1); min-width: 0; }
+.inbox-picker .inbox-duplicate { display: flex; align-items: center; min-height: 2.75rem; }
+.inbox-picker .inbox-fields { display: grid; align-items: end; gap: var(--space-3); }
+.inbox-picker .inbox-complete { border-color: var(--accent); }
+.inbox-picker .inbox-complete .reader-link { font-weight: 600; }
+@media (min-width: 44rem) {
+  .inbox-picker .inbox-fields { grid-template-columns: 2fr 1fr 1fr; }
+}

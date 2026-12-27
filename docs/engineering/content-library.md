@@ -313,3 +313,41 @@ If a response was lost, the same request against a still-current, verified
 revision returns `already_present`. A newer revision is never replaced by a
 historical retry. Use the existing recovery procedure for damaged revisions
 or uncommitted staging after interruption.
+
+### Choosing a staged book from a phone (0182)
+
+Open **Content → Choose a staged book**. From a book's Work or Edition,
+**Attach a staged book** carries the work and edition. **Open content**
+carries the exact external provider and source as well. A link is only a
+hint. The session reloads the edition and verifies those relationships.
+
+1. Finish copying an approved TXT, EPUB, PDF or chapter directory into
+   the configured inbox. Choose its label. The first inspection is read-only.
+2. Search book titles and select the exact edition, or check a new title
+   against the catalog and explicitly create a book. Possible matches
+   require a decision. After losing a create response use **Retry book
+   creation** to resend that decision with the same key.
+3. Select an existing local copy or explicitly create a separate local
+   source. This never remaps a monitored provider. The binding and catalog
+   entry are durable even if a later import is interrupted. Recover through
+   the Work or Edition before creating another entry.
+4. Preview for this edition, review duplicates and confirm. A changed
+   selection invalidates approval. On missing or changed input refresh
+   the inbox and repeat the preview. A successful import links to the
+   verified current original and to the corresponding Content view.
+
+Session-only `GET /api/v1/library-browser/inbox` accepts no parameters.
+It examines at most 64 immediate entries (plus one truncation check),
+sorts eligible results by name and sets `truncated` when the directory
+exceeds this bound. Stage small batches. No directory descent or extraction
+runs while listing. Hidden, non-printable, path-like and outer-whitespace
+names, symlinks, unsupported files and oversized single files are omitted.
+Directories still need validation. A listing returns only a safe basename
+label, format and opaque handle per item. It carries no credentials.
+
+Use `entry_handle` in place of `name` for both session preview and import.
+The server resolves it within the current bounded listing on each request.
+Size, modification time, format and name identify the choice. The separate
+0132 confirmation binds actual bytes and edition even if those attributes
+do not change. Only this final action publishes text. Existing explicit
+name clients, CLI and bearer routes are unchanged. No schema change.

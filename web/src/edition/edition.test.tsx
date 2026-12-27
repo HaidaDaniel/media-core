@@ -99,6 +99,9 @@ vi.mock("../work/workApi", () => ({
   getWork: (...args: unknown[]) => mockGetWork(...args),
 }));
 
+const libraryEdition = vi.hoisted(() => vi.fn());
+vi.mock("../content/contentApi", () => ({ libraryEdition }));
+
 function record(
   id: string,
   unit: string,
@@ -603,4 +606,17 @@ describe("edition failure contract", () => {
     expect(await screen.findByText("chapter: 48")).not.toBeNull();
     expect((await screen.findAllByRole("alert")).some((el) => el.textContent?.includes("the storage is locked"))).toBe(true);
   });
+});
+
+it("keeps the exact work and edition in the source link, including unpublished copies", async () => {
+  mockGetAnnotatedEdition.mockResolvedValueOnce(edition({ kind: "web_novel" }));
+  libraryEdition.mockResolvedValueOnce({
+    edition: { id: "e-1", work_id: "w-1", kind: "web_novel" },
+    sources: [{ source: { title: "Book", edition_id: "e-1", source_id: "internal",
+      source: { provider: "narou", id: "n1234a" } } }],
+  });
+  renderPage();
+  expect((await screen.findByRole("link", { name: /Open content · Book/ })).getAttribute("href"))
+    .toBe("/content?work=w-1&edition=e-1&provider=narou&source=n1234a");
+  expect(screen.queryByRole("link", { name: /Read original/ })).toBeNull();
 });

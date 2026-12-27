@@ -75,3 +75,40 @@ type BrowserTranslationInput struct {
 	Number int    `json:"number"`
 	Text   string `json:"text"`
 }
+
+// BrowserInbox lists only entries eligible for explicit session inspection.
+func (s *Service) BrowserInbox(ctx context.Context) (library.InboxListing, error) {
+	st, err := s.libraryStore()
+	if err != nil {
+		return library.InboxListing{}, err
+	}
+	list, err := st.ListInbox(ctx)
+	if err != nil {
+		return library.InboxListing{}, mapLibraryError(err)
+	}
+	return list, nil
+}
+
+// BrowserInboxName preserves explicit name-based clients. The picker uses
+// only an opaque handle, with a new lookup for each preview or import.
+func (s *Service) BrowserInboxName(ctx context.Context, name string, handle *string) (string, error) {
+	if handle == nil {
+		return name, nil
+	}
+	if name != "" {
+		return "", NewAppError(ErrInvalidArgument, "choose a name or a staged entry, not both")
+	}
+	st, err := s.libraryStore()
+	if err != nil {
+		return "", err
+	}
+	selected, err := st.PickInboxEntry(ctx, *handle)
+	if err != nil {
+		mapped := mapLibraryError(err)
+		if mapped.Code == ErrRevisionConflict {
+			return "", NewAppError(ErrRevisionConflict, "This staged item changed or is no longer listed. Refresh the inbox.")
+		}
+		return "", mapped
+	}
+	return selected, nil
+}

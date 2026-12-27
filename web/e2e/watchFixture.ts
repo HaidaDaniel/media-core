@@ -165,6 +165,10 @@ export class WatchFixture {
     writeFileSync(path.join(this.dir, "library", "inbox", "book", "0001.txt"), text);
   }
 
+  stageLocalText(text: string) {
+    writeFileSync(path.join(this.dir, "library", "inbox", "追加.txt"), text);
+  }
+
   async login(page: Page) {
     await page.goto(this.origin + "/login");
     await page.getByLabel("Owner secret").fill(this.secret);

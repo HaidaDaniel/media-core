@@ -8,10 +8,13 @@
 // results surface the real revision or validation error. The published,
 // downloaded, translated and read chapter counts are rendered from four
 // distinct fields, never from one shared counter.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, JSX } from "react";
 import { isBook, ReadOriginal } from "../reader/OriginalLinks";
 import { Downloads, LocalRefresh } from "./Downloads";
+import { useInRouterContext, useLocation } from "react-router-dom";
+import { InboxPicker } from "./InboxPicker";
+import { contentRoute, inboxLink, matchesEdition, matchesSource, ReturnLinks, type ContentRoute } from "./contentLinks";
 import { ContentInbox } from "./contentInbox";
 import { ApiError } from "../api/client";
 import { Button, Card, EmptyState, Input, Skeleton } from "../ui";
@@ -42,9 +45,21 @@ function publishedChapters(view: SourceViewWire): RevisionWire | undefined {
 }
 
 export function ContentPage(): JSX.Element {
+  return useInRouterContext() ? <ContentFromLink /> : <ContentView route={{ inbox: false }} />;
+}
+
+function ContentFromLink() {
+  const { search } = useLocation();
+  const route = useMemo(() => contentRoute(search), [search]);
+  return route ? <ContentView key={search} route={route} /> :
+    <p role="alert">Invalid content link. <a href="/content">Open Content</a></p>;
+}
+
+function ContentView({ route }: { route: ContentRoute }): JSX.Element {
+  const linked = route.inbox ? undefined : route.target;
   const [status, setStatus] = useState<LibraryStatusWire | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [provider, setProvider] = useState("narou");
+  const [provider, setProvider] = useState(linked ? "" : "narou");
   const [sourceID, setSourceID] = useState("");
   const [view, setView] = useState<SourceViewWire | null>(null);
   const [viewError, setViewError] = useState<string | null>(null);
@@ -71,6 +86,28 @@ export function ContentPage(): JSX.Element {
       .catch((err: unknown) => { if (active) setLoadError(errorMessage(err)); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!linked || !status?.library_root_configured || !status.configured) return;
+    let active = true;
+    const read = ++sourceRead.current;
+    const edition = ++editionRead.current;
+    libraryEdition(linked.edition).then(result => {
+      if (!active || sourceRead.current !== read || editionRead.current !== edition) return;
+      const match = result.sources.find(src => matchesSource(src, linked));
+      if (!match || !matchesEdition(result, linked) || !isBook(result.edition.kind)) throw new Error();
+      displayedEdition.current = linked.edition;
+      setProvider(linked.provider);
+      setSourceID(linked.source);
+      setView(match);
+      setEditionLookup(linked.edition);
+      setEditionContent(result);
+    }).catch(() => {
+      if (active && sourceRead.current === read && editionRead.current === edition)
+        setViewError("This source no longer matches the linked edition or is unavailable. Return to the work to choose again.");
+    });
+    return () => { active = false; };
+  }, [linked, status]);
 
   async function loadEdition(editionID: string): Promise<void> {
     const read = ++editionRead.current;
@@ -164,6 +201,8 @@ export function ContentPage(): JSX.Element {
     );
   }
 
+  if (route.inbox) return <InboxPicker initial={route.target} />;
+
   const imported = view !== null;
   const currentRevision = imported ? publishedChapters(view) : undefined;
   const currentTarget = imported ? view.source.source_id + "/" + view.source.current_revision : "";
@@ -173,12 +212,15 @@ export function ContentPage(): JSX.Element {
   return (
     <section className="content-page">
       <h1>Content library</h1>
+      {linked && <ReturnLinks target={linked} />}
+      <a className="reader-link" href={inboxLink(linked && view && matchesSource(view, linked)
+        ? { work: linked.work, edition: linked.edition } : undefined)}>Choose a staged book</a>
       <p className="content-hint">Sources, immutable revisions and translation progress from the local library root.</p>
 
       <Card>
         <form onSubmit={(event) => void lookup(event)} className="content-form">
-          <Input disabled={importing} aria-label="Provider" placeholder="Provider" value={provider} onChange={(event) => setProvider(event.target.value)} />
-          <Input disabled={importing} aria-label="Source id" placeholder="Source id" value={sourceID} onChange={(event) => setSourceID(event.target.value)} />
+          <Input disabled={importing} aria-label="Provider" placeholder="Provider" value={provider} onChange={(event) => { if (linked && !view) sourceRead.current++; setProvider(event.target.value); }} />
+          <Input disabled={importing} aria-label="Source id" placeholder="Source id" value={sourceID} onChange={(event) => { if (linked && !view) sourceRead.current++; setSourceID(event.target.value); }} />
           <Button size="sm" type="submit" disabled={importing}>Find source</Button>
         </form>
       </Card>

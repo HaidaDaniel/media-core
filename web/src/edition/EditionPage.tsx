@@ -14,6 +14,7 @@ import { CoverImage } from "../artwork/CoverImage";
 import { CoverPicker } from "../artwork/CoverPicker";
 import type { ArtworkView } from "../artwork/artworkApi";
 import { Button } from "../ui";
+import { isBook, OriginalLinks } from "../reader/OriginalLinks";
 import { getWork } from "../work/workApi";
 import { getAnnotatedEdition, type AnnotatedEditionView } from "../annotations/annotationsApi";
 import { IntentionPanel } from "../annotations/IntentionPanel";
@@ -439,6 +440,7 @@ export function EditionPage(): JSX.Element {
         </div>
       )}
 
+      {isBook(edition.kind) && <OriginalLinks key={edition.id} work={edition.work_id} edition={edition.id} />}
       <h3>Progress</h3>
       {progressRecords.length > 0 ? (
         <ul className="library-list">

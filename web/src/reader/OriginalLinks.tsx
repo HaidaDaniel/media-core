@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { contentLink, inboxLink } from "../content/contentLinks";
 import { libraryEdition, type SourceViewWire } from "../content/contentApi";
 
 export function isBook(kind: string) {
@@ -16,18 +17,35 @@ export function ReadOriginal({ view }: { view: SourceViewWire }) {
   return <a className="reader-link" href={"/read/" + path}>Read original · {source.title} ({source.language})</a>;
 }
 
-export function OriginalLinks({ edition }: { edition: string }) {
+export function OriginalLinks({ edition, work }: { edition: string; work: string }) {
   const [sources, setSources] = useState<SourceViewWire[]>([]);
+  const [available, setAvailable] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
     libraryEdition(edition).then(result => {
-      if (live && result.edition.id === edition) setSources(result.sources);
+      if (live) {
+        if (result.edition.id !== edition || result.edition.work_id !== work || !isBook(result.edition.kind)) {
+          setFailed(true);
+          return;
+        }
+        setSources(result.sources.filter(row => row.source.edition_id === edition));
+        setAvailable(true);
+      }
     }).catch(error => {
       if (live && error?.code !== "config_error") setFailed(true);
     });
     return () => { live = false; };
-  }, [edition]);
+  }, [edition, work]);
   if (failed) return <p className="form-error">Originals unavailable. Reload to retry.</p>;
-  return sources.map(view => <ReadOriginal key={view.source.source_id} view={view} />);
+  if (!available) return null;
+  return <div>
+    <a className="reader-link" href={inboxLink({ work, edition })}>Attach a staged book</a>
+    {sources.map(view => <div key={view.source.source_id} className="content-form">
+      <ReadOriginal view={view} />
+      <a className="reader-link" href={contentLink({
+        work, edition, provider: view.source.source.provider, source: view.source.source.id,
+      })}>Open content · {view.source.title} ({view.source.source.provider}/{view.source.source.id})</a>
+    </div>)}
+  </div>;
 }
