@@ -82,11 +82,7 @@ func (a *acquireArgs) engine(cfg *config.Config) (*acquisition.Engine, *library.
 		db.Close()
 		return nil, nil, func() {}, err
 	}
-	var downloader acquisition.Downloader
-	if cfg.NarouDownloaderScript != "" {
-		downloader = acquisition.NewNarouDownloader(cfg.NarouNodeBin, cfg.NarouDownloaderScript, 0)
-	}
-	return acquisition.New(lib, acquisition.Config{Downloader: downloader}), lib, func() { db.Close() }, nil
+	return runtime.AcquisitionEngine(cfg, lib), lib, func() { db.Close() }, nil
 }
 
 func runAcquire(args []string, out io.Writer) error {

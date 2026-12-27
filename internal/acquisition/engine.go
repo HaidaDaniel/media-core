@@ -87,11 +87,17 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 	stage := ""
 	if len(expected) > 0 {
 		if e.downloader == nil {
-			return RunResult{}, fmt.Errorf("%w: narou downloader is not configured", library.ErrNotReady)
+			return RunResult{}, ErrDownloaderUnavailable
 		}
 		if job.Provider != "narou" {
 			return RunResult{}, fmt.Errorf("%w: provider %q has no typed local adapter", library.ErrNotReady, job.Provider)
 		}
+		// Policy and job creation are not permissions. Check before claiming a
+		// lease so a disabled worker cannot consume the retry budget.
+		if !e.downloader.AllowsText(job.Provider, job.SourceID) {
+			return RunResult{}, ErrTextPermission
+		}
+		src.SourceURL = narouEpisodeURL(job.SourceID)
 		stage, err = e.lib.NewAcquisitionStagingDir("acq-" + job.ID)
 		if err != nil {
 			return RunResult{}, err
@@ -120,6 +126,10 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 		if err != nil {
 			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), string(manifestJSON), strings.Join(manifest.Diagnostics, "\n"), "", nil, "")
 			return RunResult{}, err
+		}
+		if !e.downloader.AllowsText(job.Provider, job.SourceID) {
+			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", ErrTextPermission.Error(), "", "", "", nil, "")
+			return RunResult{}, ErrTextPermission
 		}
 		return e.publish(ctx, job, run, src, downloaded, base, manifestJSON, manifest.Diagnostics)
 	}

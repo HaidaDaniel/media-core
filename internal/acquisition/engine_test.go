@@ -26,6 +26,11 @@ type fakeDownloader struct {
 	requests [][]int
 }
 
+// Only compiled in tests. Real callers cannot opt into this fake.
+func (f *fakeDownloader) AllowsText(provider, sourceID string) bool {
+	return provider == "narou" && sourceID != ""
+}
+
 func (f *fakeDownloader) Download(ctx context.Context, req DownloadRequest, stage string) (CompletionManifest, error) {
 	f.mu.Lock()
 	f.requests = append(f.requests, append([]int(nil), req.ExpectedChapters...))

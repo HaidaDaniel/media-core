@@ -580,6 +580,10 @@ func (s *Service) CompleteLibraryDownloadJob(ctx context.Context, jobID string, 
 func mapAcquisitionError(err error) error {
 	var completion *acquisition.CompletionError
 	switch {
+	case errors.Is(err, acquisition.ErrDownloaderUnavailable):
+		return NewAppError(ErrNotReady, "Narou downloader is not configured")
+	case errors.Is(err, acquisition.ErrTextPermission):
+		return NewAppError(ErrNotReady, "Narou text permission is unavailable for this source")
 	case errors.As(err, &completion):
 		return NewAppError(ErrInvalidArgument, completion.Error())
 	case errors.Is(err, library.ErrJobBusy):

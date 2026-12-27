@@ -532,6 +532,15 @@ func TestLibraryAPIAcquisitionPolicyAndBoundedUpload(t *testing.T) {
 	job := expectSuccess(t, resp, raw)
 	jobID := job["id"].(string)
 	requestHash := job["request_sha256"].(string)
+	// A disabled adapter may not take an attempt or lock out the local path.
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/download-jobs/"+jobID+"/run", bearer(writeKey), nil)
+	expectFailure(t, resp, raw, http.StatusConflict, string(app.ErrNotReady))
+	if !strings.Contains(string(raw), "downloader is not configured") {
+		t.Fatal(string(raw))
+	}
+	if j, err := svc.LibraryDownloadJob(t.Context(), jobID); err != nil || j.Attempts != 0 || j.Status != "queued" {
+		t.Fatal(j, err)
+	}
 	text := "two\n"
 	hash := library.SHA256([]byte(text))
 

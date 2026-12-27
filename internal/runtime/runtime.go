@@ -118,6 +118,18 @@ func Dispatch(args []string, out io.Writer) error {
 	}
 }
 
+// AcquisitionEngine wires the same operator-owned admission in serve and
+// the CLI. A missing downloader still allows manual local uploads.
+func AcquisitionEngine(cfg *config.Config, lib *library.Store) *acquisition.Engine {
+	var downloader acquisition.Downloader
+	if cfg.NarouDownloaderScript != "" {
+		d := acquisition.NewNarouDownloader(cfg.NarouNodeBin, cfg.NarouDownloaderScript, 0)
+		d.TextGrants = cfg.NarouTextGrants
+		downloader = d
+	}
+	return acquisition.New(lib, acquisition.Config{Downloader: downloader})
+}
+
 // runServe runs the resident HTTP lifecycle. Configuration is resolved
 // first: a non-loopback bind requires either explicit Trusted LAN mode on a
 // single private interface with an optional local DNS host, or the complete
@@ -155,11 +167,7 @@ func runServe(args []string, out io.Writer) error {
 		if err != nil {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}
-		var downloader acquisition.Downloader
-		if cfg.NarouDownloaderScript != "" {
-			downloader = acquisition.NewNarouDownloader(cfg.NarouNodeBin, cfg.NarouDownloaderScript, 0)
-		}
-		engine := acquisition.New(libStore, acquisition.Config{Downloader: downloader})
+		engine := AcquisitionEngine(cfg, libStore)
 		if _, err := engine.Recover(context.Background()); err != nil {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}

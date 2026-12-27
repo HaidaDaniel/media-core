@@ -19,6 +19,10 @@
 # solely so the watcher may dial that loopback fake.
 set -euo pipefail
 
+# Do not inherit any real downloader, text admission or watcher approval.
+unset MEDIA_CORE_NAROU_DOWNLOADER MEDIA_CORE_NODE MEDIA_CORE_NAROU_TEXT_GRANTS
+unset RELEASE_WATCHER_NARO_API_APPROVED RELEASE_WATCHER_NARO_CATALOG_APPROVED
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRATCH="$ROOT/tmp/apk/multi-process-qualification"
 WATCHER_REPO="${QUALIFY_WATCHER_REPO:-$ROOT/../release-watcher}"
@@ -34,6 +38,7 @@ STAGES="$SCRATCH/evidence/stages.log"
 FAKE_PID=""
 SERVE_PID=""
 cleanup() {
+  rm -f "$SCRATCH/mc/fixture-grant" "$SCRATCH/mc/denied-key.json"
   for pid in "$SERVE_PID" "$FAKE_PID"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
@@ -193,6 +198,9 @@ API_URL="http://127.0.0.1:$API_PORT"
 # Library API (owner session) and, per the task 0103 route-table fix, the
 # machine /api/v1/library/* bearer namespace on the same listener; the
 # mandatory production-machine-api stage below verifies both boundaries.
+# A marker-only program catches accidental dispatch by the HTTP runtime.
+printf '%s\n' 'require("fs").appendFileSync("called", "unexpected\\n")' > "$SCRATCH/mc/denied.cjs"
+MEDIA_CORE_NAROU_DOWNLOADER="$SCRATCH/mc/denied.cjs" \
 MEDIA_CORE_LIBRARY_ROOT="$MC_LIBRARY" \
 "$MC" serve --state-dir "$MC_STATE" --listen "127.0.0.1:$API_PORT" \
   > "$SCRATCH/logs/mc-serve.log" 2>&1 &
@@ -222,6 +230,29 @@ node_assert '
 record "mediacore-sync" "pass" "event ingested, source bound, one job queued"
 
 # --- Stage 5: protocol-compatible candidate downloads, revision publishes --
+# First prove that a scoped caller cannot turn a configured executable
+# into permission. The job must still succeed on its very first attempt.
+(umask 077; "$MC" api-key create --name denied --scope downloader:write --state-dir "$MC_STATE" \
+  > "$SCRATCH/mc/denied-key.json" 2> "$SCRATCH/logs/denied-key.err") || fail_stage "permission" "test key unavailable"
+node_assert '
+  const fs = require("fs");
+  const read = p => JSON.parse(fs.readFileSync(p, "utf8")).data;
+  const key = read(process.argv[1]).key;
+  const id = read(process.argv[2]).events.find(e => e.job_id)?.job_id;
+  if (!id || !key) process.exit(1);
+  fetch(process.argv[3] + "/api/v1/library/download-jobs/" + id + "/run", {
+    method: "POST", headers: {Authorization: "Bearer " + key}, signal: AbortSignal.timeout(5000)
+  }).then(async res => {
+    const body = await res.json();
+    if (res.status !== 409 || body.error?.code !== "not_ready" ||
+      !body.error?.message.includes("text permission") || fs.existsSync(process.argv[4])) process.exit(1);
+  }).catch(() => process.exit(1));
+' "HTTP runtime did not deny an unapproved download" "$SCRATCH/mc/denied-key.json" "$SCRATCH/logs/mc-sync.json" "$API_URL" "$SCRATCH/mc/called"
+record "permission" "pass" "configured HTTP adapter without a grant returned not_ready and did not execute"
+
+[[ "$FAKE_URL" =~ ^http://127\.0\.0\.1:[0-9]+$ ]] || fail_stage "permission" "fixture must be on loopback"
+(umask 077; printf 'narou text %s\n' "$NCODE" > "$SCRATCH/mc/fixture-grant")
+MEDIA_CORE_NAROU_TEXT_GRANTS="$SCRATCH/mc/fixture-grant" \
 QUALIFY_FAKE_BASE="$FAKE_URL" \
 "$MC" acquire run --state-dir "$MC_STATE" --library-root "$MC_LIBRARY" \
   --downloader "$ROOT/tests/integration/qualification/protocol-candidate.mjs" --node node \
@@ -233,6 +264,7 @@ node_assert '
   const runs = d.data.runs || [];
   if (runs.length !== 1) { console.error("expected 1 run, got " + runs.length); process.exit(1); }
   const run = runs[0];
+  if (run.job.attempts !== 1) { console.error("permission denial spent a job attempt"); process.exit(1); }
   if (run.job.status !== "completed") { console.error("job status: " + run.job.status + " detail: " + JSON.stringify(run.job.last_error || "")); process.exit(1); }
   if (!run.published_revision) { console.error("no published revision"); process.exit(1); }
   if ((run.chapters || []).length !== 3) { console.error("expected 3 downloaded chapters, got " + (run.chapters || []).length); process.exit(1); }
@@ -360,6 +392,7 @@ node -e '
     "mediacore-bind": "real HTTP browser Library API (session+CSRF)",
     "mediacore-policy": "production media-core CLI subprocess",
     "mediacore-sync": "production media-core CLI subprocess (event ingest)",
+    "permission": "production HTTP runtime, private synthetic marker adapter",
     "mediacore-run": "acquisition engine + downloader protocol-candidate subprocess (fixture downloader, real protocol files)",
     "mediacore-revision": "real HTTP browser Library API read",
     "mediacore-export": "production media-core CLI subprocess",

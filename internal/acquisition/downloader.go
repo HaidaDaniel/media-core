@@ -44,6 +44,7 @@ func (r DownloadRequest) RequestSHA256() (string, error) {
 
 // Downloader is the typed adapter seam. Tests inject a deterministic fake.
 type Downloader interface {
+	AllowsText(provider, sourceID string) bool
 	Download(ctx context.Context, req DownloadRequest, stage string) (CompletionManifest, error)
 }
 
@@ -51,9 +52,10 @@ type Downloader interface {
 // executable, one script and one fixed subcommand. No request value reaches
 // the executable, argv or environment paths except the two protocol files.
 type NarouDownloader struct {
-	NodeBin string
-	Script  string
-	Timeout time.Duration
+	TextGrants string
+	NodeBin    string
+	Script     string
+	Timeout    time.Duration
 }
 
 // NewNarouDownloader builds the fixed local adapter.
@@ -70,6 +72,9 @@ func NewNarouDownloader(nodeBin, script string, timeout time.Duration) *NarouDow
 // Download writes the request, runs the protocol command and reads the
 // completion manifest. Manifest chapter bytes are validated by the engine.
 func (d *NarouDownloader) Download(ctx context.Context, req DownloadRequest, stage string) (CompletionManifest, error) {
+	if !d.AllowsText(req.Provider, req.SourceID) || req.SourceURL != narouEpisodeURL(req.SourceID) {
+		return CompletionManifest{}, ErrTextPermission
+	}
 	if strings.TrimSpace(d.Script) == "" {
 		return CompletionManifest{}, fmt.Errorf("acquisition: narou downloader is not configured")
 	}
@@ -107,6 +112,10 @@ func (d *NarouDownloader) Download(ctx context.Context, req DownloadRequest, sta
 	var stderr limitedBuffer
 	cmd.Stdout = &stderr
 	cmd.Stderr = &stderr
+	// The file may have been replaced while the request was staged.
+	if !d.AllowsText(req.Provider, req.SourceID) {
+		return CompletionManifest{}, ErrTextPermission
+	}
 	runErr := cmd.Run()
 	if runErr != nil && runCtx.Err() != nil {
 		return CompletionManifest{}, fmt.Errorf("acquisition: downloader timed out: %w", runCtx.Err())

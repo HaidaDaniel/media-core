@@ -1,7 +1,7 @@
 # Task 0118 - Enforce source permission at the acquisition boundary
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: bugfix
 Type: bugfix
@@ -23,7 +23,6 @@ Require an operator-controlled admission for this provider and purpose before do
 - internal/acquisition/engine.go
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
-
 - docs/engineering/downloader-packaging.md
 - internal/app/library_api.go
 

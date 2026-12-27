@@ -64,6 +64,7 @@ func (o Options) lookup(key string) string {
 
 // Config is the resolved, validated configuration.
 type Config struct {
+	NarouTextGrants       string
 	Watcher               WatcherMCP
 	StateDir              string
 	ListenAddr            string
@@ -119,6 +120,9 @@ func Resolve(opts Options) (*Config, error) {
 	if err := cfg.resolveLibraryRoot(opts.LibraryRoot, opts.lookup); err != nil {
 		return nil, err
 	}
+	// No request, CLI flag or saved book policy can supply this admission.
+	// Missing or revoked files disable downloads without disabling reading.
+	cfg.NarouTextGrants = opts.lookup("MEDIA_CORE_NAROU_TEXT_GRANTS")
 	if err := cfg.resolveNarouDownloader(opts.NarouDownloaderScript, opts.NarouNodeBin, opts.lookup); err != nil {
 		return nil, err
 	}
