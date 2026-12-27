@@ -24,8 +24,24 @@ Add bounded MCP mode to existing tick. Spool deduped events for both consumers, 
 - docs/unified-media-library/architecture/target-architecture.md
 - docs/unified-media-library/architecture/integration-contracts.md
 
+- internal/config/config.go
+- internal/library/watch_links.go
+- internal/watcher/pages.go
+- internal/acquisition/snapshot.go
+- docs/unified-media-library/product/automation-policies.md
+
 ## Files allowed to edit
 
+- internal/config/config.go
+- internal/config/config_test.go
+- docs/engineering/configuration.md
+- internal/store/migrations/0024_watch_replay.sql
+- internal/store/migrations_test.go
+- internal/app/export.go
+- internal/app/export_test.go
+- tests/migrations/migrations_test.go
+- internal/library/acquisition_dispatch.go
+- internal/library/downloads.go
 - internal/cli/acquisition*.go
 - internal/acquisition/watch*.go
 - internal/acquisition/replay*.go
@@ -79,7 +95,7 @@ Add bounded MCP mode to existing tick. Spool deduped events for both consumers, 
 
 ## Verification
 
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/cli ./internal/acquisition ./internal/app ./internal/library ./tests/acceptance","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/cli ./internal/acquisition ./internal/app ./internal/library ./tests/acceptance ./internal/config ./internal/store ./tests/migrations","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Add bounded MCP mode to existing tick. Spool deduped events for both consumers, checkpoint only after durable disposition. Use periodic full reconciliation and unknown-cursor recovery. Keep existing file and CLI modes. Verify crash between projections resumes without duplicate, replay same ID with changed payload quarantined, restored watcher with valid older cursor converges, unbound replay waits for bind. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -89,6 +105,7 @@ Add bounded MCP mode to existing tick. Spool deduped events for both consumers, 
 
 ## Notes
 
+- Execution clarification before claim. Current configuration requires a file or executable even for MCP. Add an explicit opt-in, separate live and replay cursors, durable conflict evidence and bounded fair turns. Pin the additive migration, upgrade and export. Queue inventory work under the confirmed grant and hold automatic dispatch until both projections have a durable disposition.
 - Milestone: W1. Unified Media Library · media-core · P0 · complexity complex · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/cli/acquisition*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
