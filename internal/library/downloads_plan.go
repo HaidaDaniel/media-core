@@ -155,7 +155,7 @@ func loadDownloadSnapshot(ctx context.Context, tx *sql.Tx, edition, code string)
 	rows, err := tx.QueryContext(ctx, `WITH pending(id,explicit,missing,refresh,removals) AS (
  SELECT j.id,j.trigger IN ('manual','baseline'),j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json FROM download_jobs j
  WHERE provider='narou' AND source_id=? AND status='queued' AND (attempts<max_attempts OR lease_until IS NOT NULL)
- AND (j.trigger IN ('manual','baseline') OR (?='automatic' AND j.trigger IN ('inventory','event')))
+ AND (j.trigger IN ('manual','baseline') OR j.lease_until IS NOT NULL OR (?='automatic' AND j.trigger IN ('inventory','event')))
  AND (j.refresh_token IS NULL OR j.refresh_token NOT GLOB 'browser-v1/*' OR substr(j.refresh_token,1,length(?))=?)
  )`+acquisitionRemainders+`, busy AS (
  SELECT n FROM remainder WHERE action IN ('missing','refresh')

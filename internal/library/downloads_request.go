@@ -167,6 +167,31 @@ func (s *Store) selectDownloads(ctx context.Context, tx *sql.Tx, snap downloadSn
 			return nil, ErrRevisionConflict
 		}
 	}
+	// A running direct legacy worker can fetch a wider set than a tick
+	// (including a clean refresh). The lease does not describe its narrowed
+	// subset. If the remainder cannot prove coverage, refuse a colliding
+	// request until the lease settles rather than silently deduplicating it.
+	if len(targets) > 0 {
+		numbers := make([]int, len(targets))
+		for i, target := range targets {
+			numbers[i] = target.number
+		}
+		raw, err := jsonMarshal(numbers)
+		if err != nil {
+			return nil, err
+		}
+		var leased bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM acquisition_runs a JOIN download_jobs j ON j.id=a.job_id
+ WHERE a.provider='narou' AND a.source_id=? AND a.status='running' AND (
+ EXISTS(SELECT 1 FROM json_each(j.missing_chapters_json) WHERE value IN (SELECT value FROM json_each(?)))
+ OR EXISTS(SELECT 1 FROM json_each(j.refresh_chapters_json) WHERE value IN (SELECT value FROM json_each(?)))))`, snap.SourceID, raw, raw).Scan(&leased); err != nil {
+			return nil, err
+		}
+		if leased {
+			return nil, ErrJobBusy
+		}
+	}
 	return targets, nil
 }
 

@@ -428,3 +428,71 @@ func TestDownloadPlanDoesNotDeduplicateAgainstSkippedWork(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadPlanDirectClaimAfterRetry(t *testing.T) {
+	f := newDownloadPlanTest(t, 1, 7)
+	first := f.submit(t, f.intent(t, "first", "missing"))
+	failure := f.fail(t, first.Jobs[0])
+	retry := f.intent(t, "retry", "retry")
+	retry.JobID, retry.FailureID = failure.ID, failure.FailureID
+	receipt := f.submit(t, retry)
+	if receipt.Queued != 2 {
+		t.Fatal(receipt)
+	}
+	f.publish(t, chapter(1, "retained"))
+	p := f.plan(t)
+	if p.Active != 1 || p.Local != 1 {
+		t.Fatal(p)
+	}
+	run, job, err := f.ClaimDispatch(t.Context(), receipt.Jobs[0], time.Minute, Dispatch{ExpectedRevision: &p.Revision})
+	if err != nil || !slices.Equal(job.MissingChapters, []int{7}) {
+		t.Fatal(job, err)
+	}
+	// A full staged reply must not replace the byte skipped at claim.
+	ch := chapter(7, "fresh")
+	wider := []InputChapter{chapter(1, "unexpected"), ch}
+	if _, err := f.CommitAcquisition(t.Context(), attemptReceipt(run, ch), wider, nil, p.Revision, Provenance{RequestSHA256: job.RequestSHA256}); !errors.Is(err, ErrRevisionConflict) || f.plan(t).Revision != p.Revision {
+		t.Fatal("wider result changed the publication", err)
+	}
+	if _, err := f.CommitAcquisition(t.Context(), attemptReceipt(run, ch), []InputChapter{ch}, nil, p.Revision, Provenance{RequestSHA256: job.RequestSHA256}); err != nil {
+		t.Fatal(err)
+	}
+	j, err := f.GetDownloadJob(t.Context(), job.ID)
+	if err != nil || j.Result == nil || len(j.Result.Chapters) != 2 || j.Result.Chapters[0].SourceSHA256 != SHA256([]byte("retained")) {
+		t.Fatal(j, err)
+	}
+}
+
+func TestDownloadPlanDirectLeaseUnderManualPolicy(t *testing.T) {
+	for _, dirty := range []bool{true, false} {
+		f := newDownloadPlanTest(t, 3)
+		ctx := t.Context()
+		f.publish(t, chapter(3, "local"))
+		if dirty {
+			snap := observedBook(2, 3)
+			snap.Chapters[0].Title = "changed"
+			if _, err := f.ApplyWatchInventory(ctx, f.link, "grant", snap); err != nil {
+				t.Fatal(err)
+			}
+		}
+		j, err := f.PlanAcquisitionJob(ctx, DownloadJobInput{Provider: "narou", SourceID: "n1234a", Trigger: "inventory", RequestedBy: "watch", RefreshChapters: []int{3}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := f.plan(t)
+		if p.Active != 0 || p.Policy.Mode != "manual" {
+			t.Fatal(p)
+		}
+		if _, _, err := f.ClaimDispatch(ctx, j.ID, time.Minute, Dispatch{ExpectedRevision: &p.Revision}); err != nil {
+			t.Fatal(err)
+		}
+		a := f.intent(t, "overlap", "refresh", 3)
+		r, err := f.RequestDownloads(ctx, "e1", "n1234a", a)
+		if !dirty && errors.Is(err, ErrJobBusy) {
+			continue
+		}
+		if err != nil || r.Queued != 0 || r.Active != 1 || f.plan(t).Jobs[0].Status != "running" {
+			t.Fatal(r, err)
+		}
+	}
+}

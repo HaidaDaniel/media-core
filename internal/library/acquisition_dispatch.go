@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -26,8 +27,9 @@ type dispatchBinding struct {
 }
 
 type dispatchGuard struct {
-	dispatch Dispatch
-	binding  dispatchBinding
+	dispatch       Dispatch
+	binding        dispatchBinding
+	browserNumbers []int
 }
 
 func checkDispatch(ctx context.Context, tx *sql.Tx, job DownloadJob, d Dispatch) (dispatchBinding, error) {
@@ -154,7 +156,9 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	if job.Attempts >= job.MaxAttempts {
 		return AcquisitionRun{}, job, ErrJobExhausted
 	}
-	if d.Scheduled {
+	// Direct RunJob and RunQueued must honor the same browser intent
+	// as the scheduled path, even if the publication moved since submit.
+	if d.Scheduled || strings.HasPrefix(job.RefreshToken, browserGrantPrefix) {
 		work, err := s.scheduledRemainder(ctx, tx, binding.source, &job, d.ExpectedRevision)
 		if err != nil {
 			return AcquisitionRun{}, job, err
@@ -204,6 +208,10 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	}
 	run := AcquisitionRun{ID: id, JobID: jobID, Provider: job.Provider, SourceID: job.SourceID, Status: "running", Attempt: job.Attempts, LeaseUntil: until, StartedAt: stamp,
 		guard: &dispatchGuard{dispatch: d, binding: binding}}
+	if strings.HasPrefix(job.RefreshToken, browserGrantPrefix) {
+		run.guard.browserNumbers = slices.Concat(job.MissingChapters, job.RefreshChapters)
+		slices.Sort(run.guard.browserNumbers)
+	}
 	job.UpdatedAt, job.LeaseUntil, job.ActiveRun = stamp, until, &run
 	return run, job, nil
 }
@@ -266,6 +274,19 @@ func (s *Store) CommitAcquisition(ctx context.Context, receipt AcquisitionReceip
 	run := receipt.Run
 	if run.guard == nil || receipt.Result.Status != "completed" {
 		return PublishResult{}, ErrRunStale
+	}
+	// A staged manifest is validated against the original job before
+	// claim. Once narrowed, even that path must not overwrite a chapter
+	// that appeared locally between confirmation and dispatch.
+	if want := run.guard.browserNumbers; want != nil {
+		got := make([]int, len(downloaded))
+		for i, c := range downloaded {
+			got[i] = c.Number
+		}
+		slices.Sort(got)
+		if len(remove) > 0 || !slices.Equal(want, got) {
+			return PublishResult{}, ErrRevisionConflict
+		}
 	}
 	complete := func(tx *sql.Tx) error {
 		job := DownloadJob{ID: run.JobID, Provider: run.Provider, SourceID: run.SourceID}
