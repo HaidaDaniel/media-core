@@ -69,7 +69,7 @@ func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, source strin
 	if err := rows.Err(); err != nil {
 		return false, err
 	}
-	if len(j.MissingChapters)+len(j.RefreshChapters)+len(j.RemoveChapters) > 0 {
+	if !obsolete && len(j.MissingChapters)+len(j.RefreshChapters)+len(j.RemoveChapters) > 0 {
 		return true, nil
 	}
 

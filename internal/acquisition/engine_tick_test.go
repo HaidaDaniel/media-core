@@ -438,3 +438,88 @@ func TestScheduleDoesNotAdoptRejectedProvenance(t *testing.T) {
 		t.Fatal("publication adopted rejected attempt's provenance")
 	}
 }
+
+func TestScheduleNeverTurnsFetchIntoRemoval(t *testing.T) {
+	for _, restore := range []bool{false, true} {
+		ctx := t.Context()
+		d := &fakeDownloader{texts: map[int]string{1: "obsolete"}}
+		e, lib, _ := newEngineTest(t, d)
+		seedSource(t, lib, "nsync")
+		base := publishChapters(t, lib, "nsync", map[int]string{1: "keep", 2: "kept too"})
+		j, err := lib.CreateAcquisitionJob(ctx, library.DownloadJobInput{Provider: "narou", SourceID: "nsync", RefreshChapters: []int{1}, Trigger: "manual", RequestedBy: "reader"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var removal string
+		d.before = func() {
+			events := []importer.Event{watchEvent("removed", "release.removed", 1)}
+			if restore {
+				events = append(events, watchEvent("restored", "release.added", 1))
+			}
+			plan, err := e.PlanEvents(ctx, events)
+			if err != nil || plan.Queued != 1 {
+				t.Fatal(plan, err)
+			}
+			removal = plan.Events[0].JobID
+		}
+		if r, err := e.RunScheduled(ctx, 1); err != nil || r.Summary.Failed != 1 {
+			t.Fatal(r, err)
+		}
+		if after, ns, err := lib.CurrentRevisionNumbers(ctx, "narou", "nsync"); err != nil || len(ns) != 2 || after != base {
+			t.Fatal(after, ns, err)
+		}
+		if got, err := lib.GetDownloadJob(ctx, removal); err != nil || got.Status != "queued" || got.Attempts != 0 {
+			t.Fatal(got, err)
+		}
+		if got, err := lib.GetDownloadJob(ctx, j.ID); err != nil || got.Result != nil {
+			t.Fatal(got, err)
+		}
+		d.before = nil
+		d.texts[1] = "fresh"
+		r, err := e.RunScheduled(ctx, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !restore {
+			if len(d.requested()) != 1 || r.Summary.Attempted != 0 {
+				t.Fatal(r, d.requested())
+			}
+		} else {
+			if len(r.Runs) != 1 || r.Runs[0].Job.ID != j.ID {
+				t.Fatal(r)
+			}
+			data, _, err := lib.ReadChapter(ctx, "narou", "nsync", r.Runs[0].Revision, 1)
+			if err != nil || string(data) != "fresh" {
+				t.Fatal(string(data), err)
+			}
+		}
+	}
+}
+
+func TestSchedulePartialOverlapAllowsExactReplay(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDownloader{}
+	e, lib, _ := newEngineTest(t, d)
+	seedSource(t, lib, "nsync")
+	publishChapters(t, lib, "nsync", map[int]string{1: "old"})
+	j, err := lib.CreateDownloadJob(ctx, "narou", "nsync", []int{1, 2}, "reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.RunScheduled(ctx, 1)
+	if err != nil || len(r.Runs) != 1 || len(d.requested()) != 1 || len(d.requested()[0]) != 1 || d.requested()[0][0] != 2 {
+		t.Fatal(r, err)
+	}
+	got := r.Runs[0].Job
+	if got.ID != j.ID || got.Result == nil || len(got.Result.Chapters) != 2 {
+		t.Fatal(got)
+	}
+	replay := library.DownloadJobResultInput{Status: "completed", Chapters: []library.DownloadChapterInput{{Number: 1, Text: []byte("old")}, {Number: 2, Text: []byte("chapter 2\n")}}}
+	if _, err := lib.SubmitDownloadJobResult(ctx, j.ID, replay); err != nil {
+		t.Fatal(err)
+	}
+	replay.Chapters = replay.Chapters[1:]
+	if _, err := lib.SubmitDownloadJobResult(ctx, j.ID, replay); !errors.Is(err, library.ErrDownloadJobConflict) {
+		t.Fatal(err)
+	}
+}

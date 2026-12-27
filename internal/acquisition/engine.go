@@ -184,8 +184,10 @@ func (e *Engine) publish(ctx context.Context, job library.DownloadJob, run libra
 	manifestChapters := make([]ManifestChapter, 0, len(downloaded))
 	for _, c := range downloaded {
 		if state, ok := remoteState[c.Number]; ok && state.RemovedAt != "" {
-			removeSet[c.Number] = true
-			continue
+			// A download is never authorization to apply another job's
+			// removal. Leave the pointer and the tombstone independent.
+			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", library.ErrRevisionConflict.Error(), string(manifestJSON), strings.Join(diagnostics, "\n"), "", nil, "")
+			return RunResult{}, library.ErrRevisionConflict
 		}
 		inputs = append(inputs, library.InputChapter{Number: c.Number, Text: c.Text})
 		manifestChapters = append(manifestChapters, ManifestChapter{Number: c.Number, Filename: c.Filename, SHA256: c.SHA256})

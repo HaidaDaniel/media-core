@@ -130,12 +130,15 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	stamp, until := FormatInstant(now), FormatInstant(now.Add(lease))
 	// A retry may begin within the same clock tick as the edit above.
 	// A logical start must include all changes already visible at claim.
-	var dirty string
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at),'') FROM acquisition_remote_chapters WHERE provider=? AND source_id=? AND dirty=1`, job.Provider, job.SourceID).Scan(&dirty); err != nil {
+	var observed string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at),'') FROM acquisition_remote_chapters WHERE provider=? AND source_id=?`, job.Provider, job.SourceID).Scan(&observed); err != nil {
 		return AcquisitionRun{}, job, err
 	}
-	if dirty > stamp {
-		stamp = dirty
+	if observed > stamp {
+		if _, err := time.Parse(InstantLayout, observed); err != nil {
+			return AcquisitionRun{}, job, ErrAcquisitionHeld
+		}
+		stamp = observed
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET attempts=attempts+1,lease_until=?,updated_at=?
  WHERE id=? AND status='queued' AND attempts=? AND attempts<max_attempts AND request_sha256=? AND trigger=?`,
@@ -224,18 +227,14 @@ func (s *Store) CommitAcquisition(ctx context.Context, receipt AcquisitionReceip
 	if run.guard == nil || receipt.Result.Status != "completed" {
 		return PublishResult{}, ErrRunStale
 	}
-	raw, err := jsonMarshal(&receipt.Result)
-	if err != nil {
-		return PublishResult{}, err
-	}
 	complete := func(tx *sql.Tx) error {
 		job := DownloadJob{ID: run.JobID, Provider: run.Provider, SourceID: run.SourceID}
-		var revision string
-		err := tx.QueryRowContext(ctx, `SELECT j.trigger,s.current_revision FROM download_jobs j
+		var revision, missing, refresh, removals, started string
+		err := tx.QueryRowContext(ctx, `SELECT j.trigger,s.current_revision,j.missing_chapters_json,j.refresh_chapters_json,j.remove_chapters_json,r.started_at FROM download_jobs j
  JOIN content_sources s ON s.provider=j.provider AND s.external_id=j.source_id
  JOIN acquisition_runs r ON r.job_id=j.id AND r.attempt=j.attempts AND r.lease_until=j.lease_until
  WHERE r.id=? AND r.status='running' AND j.id=? AND j.status='queued' AND j.request_sha256=?
- AND s.id=? AND j.attempts=? AND r.lease_until>?`, run.ID, run.JobID, prov.RequestSHA256, run.guard.binding.source, run.Attempt, nowUTC()).Scan(&job.Trigger, &revision)
+ AND s.id=? AND j.attempts=? AND r.lease_until>?`, run.ID, run.JobID, prov.RequestSHA256, run.guard.binding.source, run.Attempt, nowUTC()).Scan(&job.Trigger, &revision, &missing, &refresh, &removals, &started)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrRunStale
 		}
@@ -249,22 +248,41 @@ func (s *Store) CommitAcquisition(ctx context.Context, receipt AcquisitionReceip
 		if binding != run.guard.binding {
 			return ErrAcquisitionHeld
 		}
+		// Include retained members in the fence. A remove followed by a
+		// restoration is a different observation even without a dirty bit.
+		var changed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM acquisition_remote_chapters WHERE provider=? AND source_id=?
+ AND number IN (SELECT value FROM json_each(?) UNION SELECT value FROM json_each(?))
+ AND (removed_at IS NOT NULL OR updated_at>?))`, job.Provider, job.SourceID, missing, refresh, started).Scan(&changed); err != nil {
+			return err
+		}
+		if changed {
+			return ErrRevisionConflict
+		}
+
+		// The adapter answers for the actual fetch. The durable receipt
+		// answers for the entire canonical request, including retained
+		// chapters. Old clients must be able to replay that exact result.
+		if !run.guard.dispatch.Scheduled {
+			// An explicit legacy removal can have been superseded by
+			// a restoration, in which case the existing CLI preserves it.
+			removals = "[]"
+		}
+		view, ok := s.verifiedAcquisitionResult(ctx, tx, run, binding.source, revision, missing, refresh, removals)
+		if !ok {
+			return ErrRevisionConflict
+		}
+		raw, err := jsonMarshal(&view)
+		if err != nil {
+			return err
+		}
 		for _, ch := range downloaded {
-			// A later removal or update must not be acknowledged by this
-			// attempt. Just observing the same inventory keeps updated_at.
-			var changed bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM acquisition_remote_chapters WHERE provider=? AND source_id=? AND number=?
- AND (removed_at IS NOT NULL OR (dirty=1 AND updated_at>?)))`, job.Provider, job.SourceID, ch.Number, run.StartedAt).Scan(&changed); err != nil {
-				return err
-			}
-			if changed {
-				return ErrRevisionConflict
-			}
 			if _, err := tx.ExecContext(ctx, `UPDATE acquisition_remote_chapters SET dirty=0,updated_at=? WHERE provider=? AND source_id=? AND number=? AND dirty=1`, nowUTC(), job.Provider, job.SourceID, ch.Number); err != nil {
 				return err
 			}
 		}
-		return finishAcquisition(ctx, tx, run, "completed", "", receipt.Manifest, receipt.Diagnostics, revision, &receipt.Result, SHA256([]byte(raw)))
+		return finishAcquisition(ctx, tx, run, "completed", "", receipt.Manifest, receipt.Diagnostics, revision, &view, SHA256([]byte(raw)))
 	}
 	return s.publishAcquisition(ctx, run.Provider, run.SourceID, downloaded, remove, expected, prov, complete)
 }
