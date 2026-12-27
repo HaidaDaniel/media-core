@@ -10,6 +10,25 @@ import (
 // later observation may legitimately need the same numbers again.
 const SupersededJob = "request superseded by current inventory"
 
+// Shared by the download preview and the scheduler. A pending job
+// covers only the work it would still do under the current revision.
+// One obsolete member retires its entire job at the next claim.
+const acquisitionRemainders = `, wanted(id,explicit,n,op) AS (
+ SELECT p.id,p.explicit,value,'missing' FROM pending p,json_each(p.missing)
+ UNION ALL SELECT p.id,p.explicit,value,'refresh' FROM pending p,json_each(p.refresh)
+ UNION ALL SELECT p.id,p.explicit,value,'remove' FROM pending p,json_each(p.removals)
+ ), remainder AS (
+ SELECT w.id,w.n,CASE
+  WHEN w.op='remove' AND r.number IS NOT NULL AND r.removed_at IS NULL THEN 'obsolete'
+  WHEN w.op='remove' THEN CASE WHEN c.number IS NOT NULL THEN 'remove' END
+  WHEN r.removed_at IS NOT NULL THEN 'obsolete'
+  WHEN c.number IS NULL THEN w.op
+  WHEN w.op='refresh' AND (w.explicit OR r.number IS NULL OR r.dirty) THEN 'refresh'
+ END AS action
+ FROM wanted w LEFT JOIN content_chapters c ON c.source_id=? AND c.revision_id=? AND c.number=w.n
+ LEFT JOIN acquisition_remote_chapters r ON r.provider=? AND r.source_id=? AND r.number=w.n
+ )`
+
 // Recheck under the claim lock. Keep the original request and its hash
 // intact, and send only the outstanding subset to the typed downloader.
 // Reading a snapshot before the lease would allow two overlapping jobs to
@@ -28,41 +47,29 @@ func (s *Store) scheduledRemainder(ctx context.Context, tx *sql.Tx, source strin
 
 	// Re-read membership at the current pointer. An explicit refresh remains
 	// intentional even when the remote dirty flag has already been cleared.
-	rows, err := tx.QueryContext(ctx, `WITH wanted(n,op) AS (
- SELECT value,'missing' FROM json_each(?) UNION ALL SELECT value,'refresh' FROM json_each(?)
- UNION ALL SELECT value,'remove' FROM json_each(?))
- SELECT w.n,w.op,c.number IS NOT NULL,r.number IS NOT NULL,r.removed_at IS NOT NULL,COALESCE(r.dirty,0)
- FROM wanted w LEFT JOIN content_chapters c ON c.source_id=? AND c.revision_id=? AND c.number=w.n
- LEFT JOIN acquisition_remote_chapters r ON r.provider=? AND r.source_id=? AND r.number=w.n ORDER BY w.n`,
-		missing, refresh, remove, source, revision, j.Provider, j.SourceID)
+	rows, err := tx.QueryContext(ctx, `WITH pending(id,explicit,missing,refresh,removals) AS (
+ VALUES (?,?,?,?,?))`+acquisitionRemainders+` SELECT n,action FROM remainder WHERE action IS NOT NULL ORDER BY n`,
+		j.ID, j.Trigger == "baseline" || j.Trigger == "manual", missing, refresh, remove, source, revision, j.Provider, j.SourceID)
 	if err != nil {
 		return false, err
 	}
 	defer rows.Close()
 	j.MissingChapters, j.RefreshChapters, j.RemoveChapters = nil, nil, nil
-	explicit := j.Trigger == "baseline" || j.Trigger == "manual"
 	obsolete := false
 	for rows.Next() {
 		var n int
 		var op string
-		var present, known, removed, dirty bool
-		if err := rows.Scan(&n, &op, &present, &known, &removed, &dirty); err != nil {
+		if err := rows.Scan(&n, &op); err != nil {
 			return false, err
 		}
-		switch {
-		case op == "remove":
-			if known && !removed {
-				obsolete = true
-			} else if present {
-				j.RemoveChapters = append(j.RemoveChapters, n)
-			}
-		case removed:
+		switch op {
+		case "obsolete":
 			obsolete = true
-		case op == "refresh":
-			if explicit || !present || !known || dirty {
-				j.RefreshChapters = append(j.RefreshChapters, n)
-			}
-		case !present:
+		case "remove":
+			j.RemoveChapters = append(j.RemoveChapters, n)
+		case "refresh":
+			j.RefreshChapters = append(j.RefreshChapters, n)
+		case "missing":
 			j.MissingChapters = append(j.MissingChapters, n)
 		}
 	}

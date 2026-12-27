@@ -369,3 +369,62 @@ func TestDownloadPlanSeparatesChangedFromMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDownloadPlanDoesNotDeduplicateAgainstSkippedWork(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct{ name, action string }{
+		{"removed member", "selected"},
+		{"restored removal", "selected"},
+		{"manual publication", "refresh"},
+		{"clean automatic refresh", "refresh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newDownloadPlanTest(t, 1, 3)
+			var old string
+			switch tc.name {
+			case "removed member":
+				old = f.submit(t, f.intent(t, "old", "missing")).Jobs[0]
+				snap := observedBook(2, 1, 3)
+				snap.Chapters[1].Removed = true
+				if _, err := f.ApplyWatchInventory(ctx, f.link, "grant", snap); err != nil {
+					t.Fatal(err)
+				}
+			case "manual publication":
+				old = f.submit(t, f.intent(t, "old", "selected", 1)).Jobs[0]
+				f.publish(t, chapter(1, "local"))
+			default:
+				if _, err := f.SetAcquisitionPolicy(ctx, "narou", "n1234a", PolicyAutomatic, true); err != nil {
+					t.Fatal(err)
+				}
+				in := DownloadJobInput{Provider: "narou", SourceID: "n1234a", RequestedBy: "watch", Trigger: "inventory"}
+				if tc.name == "restored removal" {
+					in.MissingChapters = []int{1}
+					in.RemoveChapters = []int{3}
+				} else {
+					f.publish(t, chapter(1, "local"))
+					in.RefreshChapters = []int{1}
+				}
+				j, err := f.PlanAcquisitionJob(ctx, in)
+				if err != nil {
+					t.Fatal(err)
+				}
+				old = j.ID
+			}
+			fresh := f.intent(t, "new", tc.action, 1)
+			r := f.submit(t, fresh)
+			if r.Active != 0 || r.Queued != 1 || len(r.Jobs) != 1 || r.Jobs[0] == old {
+				t.Fatal(r)
+			}
+			if _, _, err := f.ClaimDispatch(ctx, old, time.Minute, Dispatch{Scheduled: true}); !errors.Is(err, ErrDownloadJobConflict) {
+				t.Fatal(err)
+			}
+			if replay := f.submit(t, fresh); !slices.Equal(replay.Jobs, r.Jobs) || f.plan(t).Active != 1 {
+				t.Fatal(replay)
+			}
+			_, job, err := f.ClaimDispatch(ctx, r.Jobs[0], time.Minute, Dispatch{Scheduled: true})
+			if err != nil || tc.action == "selected" && !slices.Equal(job.MissingChapters, []int{1}) || tc.action == "refresh" && !slices.Equal(job.RefreshChapters, []int{1}) {
+				t.Fatal(job, err)
+			}
+		})
+	}
+}
