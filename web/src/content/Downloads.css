@@ -1,0 +1,85 @@
+.content-page {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.content-page .content-form > :is(input, button) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.content-page :is(.ui-input, textarea, select) { max-width: 100%; }
+.content-page .ui-button { white-space: normal; }
+.content-page :is(summary, button, input, select) { scroll-margin-block-start: 7rem; }
+
+.downloads, .download-confirm, .download-history, .download-batch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.downloads {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  margin-top: var(--space-3);
+}
+.downloads :is(h3, h4, p), .download-confirm p { margin: 0; }
+.downloads h3 { font-size: 1.05rem; margin-right: auto; }
+.downloads h4 { font-size: 1rem; }
+.downloads small, .download-confirm small { color: var(--muted-strong); font-size: .875rem; }
+.downloads .ui-button, .download-confirm .ui-button { min-height: 2.75rem; white-space: normal; }
+.downloads summary, .local-inventory summary {
+  padding-block: var(--space-3);
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.download-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.download-line:empty { display: none; }
+.download-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  padding: var(--space-3);
+  gap: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  font-size: .875rem;
+  color: var(--muted-strong);
+}
+.download-stats strong {
+  display: block;
+  color: var(--fg-strong);
+  font-size: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.download-chapters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  border-block: 1px solid var(--border);
+  margin-block: var(--space-3);
+  max-height: 23rem;
+  overflow-y: auto;
+  padding: var(--space-1);
+}
+.download-chapters label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: var(--space-1);
+}
+.download-chapters label:has(:checked) { background: var(--bg-raised); }
+.download-chapters input { width: 1.125rem; height: 1.125rem; accent-color: var(--accent); }
+.download-chapters span { font-variant-numeric: tabular-nums; min-width: 2rem; }
+.download-batch {
+  padding: var(--space-3);
+  gap: var(--space-2);
+  background: var(--bg-sunken);
+  border-radius: var(--radius-md);
+}
+.download-batch p { color: var(--warning); }
+.download-confirm p { margin-top: var(--space-2); }
+@media (max-width: 32rem) {
+  .downloads .ui-button { flex: 1 1 auto; }
+  .download-line > strong { flex-basis: 100%; }
+}

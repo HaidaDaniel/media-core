@@ -217,8 +217,8 @@ export interface PolicyInput {
   enabled: boolean;
 }
 
-export function setPolicy(input: PolicyInput): Promise<{ provider: string; source_id: string; mode: string; enabled: boolean }> {
-  return post("/library-browser/acquisition/policies", input);
+export function setPolicy(input: PolicyInput, signal?: AbortSignal): Promise<{ provider: string; source_id: string; mode: string; enabled: boolean }> {
+  return post("/library-browser/acquisition/policies", input, signal);
 }
 
 export interface CreateTranslationInput {

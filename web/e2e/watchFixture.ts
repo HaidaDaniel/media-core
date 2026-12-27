@@ -1,9 +1,10 @@
 // The real built SPA, Go session service and SQLite use temporary state.
 // Only the external MCP tools are synthetic. No source ever leaves loopback.
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +37,20 @@ export class WatchFixture {
   seconds = 3600;
   scans = 0;
   scanGate?: Promise<void>;
+  sparse = false;
+  private endpoint = "";
+
+  // Seed a sparse plan through the production tick. No downloader,
+  // text permission, real provider or service installation is involved.
+  async seedInventory() {
+    if (!this.sparse || !this.endpoint) throw new Error("Start the sparse fixture first");
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("MEDIA_CORE_")));
+    await promisify(execFile)(path.join(this.dir, "media-core"), ["acquire", "tick",
+      "--state-dir", path.join(this.dir, "state"), "--library-root", path.join(this.dir, "library"), "--limit", "1"],
+    { cwd: this.dir, timeout: 30_000, env: { ...clean, MEDIA_CORE_ACQUIRE_TICK_INTERVAL: "15m",
+      MEDIA_CORE_ACQUIRE_SYNC_MCP: "1", MEDIA_CORE_WATCHER_ENDPOINT: this.endpoint,
+      MEDIA_CORE_WATCHER_TOKEN_FILE: path.join(this.dir, "token") } });
+  }
 
   private row() {
     return { watch_id: "watch_one", publication_id: "pub_one", source_type: "naro", original_url: url,
@@ -52,6 +67,15 @@ export class WatchFixture {
       return { ...this.row(), created: true, external_work_reference: "ncode:N1234A" };
     }
     if (args.watch_id !== "watch_one" || !this.adds) return { error: { code: "not_found" } };
+    if (this.sparse && name === "list_events") return { events: [], next_cursor: "" };
+    if (this.sparse && name === "list_release_inventory") return {
+      schema_version: "1.0", watch_id: "watch_one", publication_id: "pub_one", source_id: "src_one",
+      external_work_reference: "ncode:N1234A", canonical_source: "narou/n1234a",
+      observed_at: "2026-12-04T09:00:00Z", generation: "fixture", complete: true, next_cursor: "", total_count: 4,
+      items: [1, 3, 9, 42].map((number, i) => ({
+        external_id: "N1234A/" + number, number, kind: "chapter", order: i + 1, removed: number === 9,
+      })),
+    };
     if (name === "scan_watch" && this.enabled && Object.keys(args).length === 1) {
       this.scans++;
       return { watch_id: "watch_one", publication_id: "pub_one", outcome: "unchanged",
@@ -79,6 +103,7 @@ export class WatchFixture {
       const { id, method, params } = JSON.parse(raw);
       if (id === undefined) { res.writeHead(202).end(); return; }
       const tools = ["list_watches", "get_watch", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"];
+      if (this.sparse) tools.push("list_events", "list_release_inventory");
       if (this.state !== "no-scan") tools.push("scan_watch");
       let result;
       if (method === "initialize") result = {
@@ -98,6 +123,7 @@ export class WatchFixture {
       }));
     });
     const endpoint = "http://" + await listen(this.mcp) + "/mcp";
+    this.endpoint = endpoint;
     const key = path.join(this.dir, "token");
     writeFileSync(key, token, { mode: 0o600 });
     const bin = path.join(this.dir, "media-core");

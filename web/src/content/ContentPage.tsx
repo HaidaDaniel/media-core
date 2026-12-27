@@ -8,14 +8,14 @@
 // results surface the real revision or quarantine reason; and the published,
 // downloaded, translated and read chapter counts are rendered from four
 // distinct fields, never from one shared counter.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, JSX } from "react";
 import { isBook, ReadOriginal } from "../reader/OriginalLinks";
+import { Downloads, LocalRefresh } from "./Downloads";
 import { ApiError } from "../api/client";
 import { Button, Card, EmptyState, Input, Skeleton } from "../ui";
 import {
   bindLibrarySource,
-  createDownloadJob,
   createTranslation,
   importExternalTranslation,
   importInbox,
@@ -24,7 +24,6 @@ import {
   libraryStatus,
   previewInboxImport,
   setPolicy,
-  type DownloadJobWire,
   type EditionContentWire,
   type ImportResultWire,
   type InboxPreviewWire,
@@ -59,9 +58,14 @@ export function ContentPage(): JSX.Element {
   const [overrideDuplicates, setOverrideDuplicates] = useState(false);
   const [translationLanguage, setTranslationLanguage] = useState("ru");
   const [translationText, setTranslationText] = useState("");
+  const [textTarget, setTextTarget] = useState("");
   const [bindEditionID, setBindEditionID] = useState("");
   const [editionLookup, setEditionLookup] = useState("");
   const [editionContent, setEditionContent] = useState<EditionContentWire | null>(null);
+  const sourceRead = useRef(0);
+  const editionRead = useRef(0);
+  const displayedEdition = useRef("");
+  const [revisionPending, setRevisionPending] = useState(false);
   const [editionError, setEditionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,14 +77,19 @@ export function ContentPage(): JSX.Element {
   }, []);
 
   async function loadEdition(editionID: string): Promise<void> {
+    const read = ++editionRead.current;
+    displayedEdition.current = editionID.trim();
     setEditionError(null);
     if (editionID.trim() === "") {
       setEditionContent(null);
       return;
     }
     try {
-      setEditionContent(await libraryEdition(editionID.trim()));
+      const next = await libraryEdition(editionID.trim());
+      if (next.edition.id !== editionID.trim()) throw new Error();
+      if (editionRead.current === read) setEditionContent(next);
     } catch (err) {
+      if (editionRead.current !== read) return;
       setEditionContent(null);
       setEditionError(errorMessage(err));
     }
@@ -91,16 +100,45 @@ export function ContentPage(): JSX.Element {
     setViewError(null);
     setActionError(null);
     if (sourceID.trim() === "") return;
+    const read = ++sourceRead.current;
+    setNotice(null);
+    setRevisionPending(false);
+    setView(null);
+    void loadEdition("");
     try {
       const next = await librarySource(provider.trim(), sourceID.trim());
+      if (sourceRead.current !== read) return;
+      if (next.source.source.provider !== provider.trim() || next.source.source.id !== sourceID.trim()) throw new Error();
       setView(next);
       setEditionLookup(next.source.edition_id);
       void loadEdition(next.source.edition_id);
     } catch (err) {
+      if (sourceRead.current !== read) return;
       // A failed lookup clears the previous source: the screen only ever
       // shows actions bound to the last successful lookup.
       setView(null);
       setViewError(errorMessage(err));
+    }
+  }
+
+  // Download status can advance without another source lookup. Refresh
+  // the actual publication before allowing reads or new translation drafts.
+  async function refreshPublication(revision?: string) {
+    if (!view || (view.source.current_revision === revision && !revisionPending)) return;
+    const read = ++sourceRead.current;
+    setRevisionPending(true);
+    const { source, edition_id: edition, source_id: row } = view.source;
+    try {
+      const next = await librarySource(source.provider, source.id);
+      if (read !== sourceRead.current) return;
+      if (next.source.source_id !== row || next.source.edition_id !== edition ||
+        next.source.current_revision !== revision) throw new Error();
+      setViewError(null);
+      setView(next);
+      setRevisionPending(false);
+      if (displayedEdition.current === edition) void loadEdition(edition);
+    } catch {
+      if (read === sourceRead.current) setViewError("The local revision changed. Refresh status to reload the current copy.");
     }
   }
 
@@ -132,7 +170,9 @@ export function ContentPage(): JSX.Element {
 
   const imported = view !== null;
   const currentRevision = imported ? publishedChapters(view) : undefined;
-  const hasRevision = imported && view.source.current_revision !== undefined && view.source.current_revision !== "";
+  const currentTarget = imported ? view.source.source_id + "/" + view.source.current_revision : "";
+  const targetChanged = translationText.trim() !== "" && currentTarget !== textTarget;
+  const hasRevision = imported && !revisionPending && view.source.current_revision !== undefined && view.source.current_revision !== "";
 
   return (
     <section className="content-page">
@@ -154,55 +194,26 @@ export function ContentPage(): JSX.Element {
       {view !== null && (
         <Card>
           <h2>{view.source.title}</h2>
-          {editionContent?.edition.id === view.source.edition_id && isBook(editionContent.edition.kind) && (
+          {!revisionPending && editionContent?.edition.id === view.source.edition_id && isBook(editionContent.edition.kind) && (
             <ReadOriginal view={view} />
           )}
           <p>{view.source.source.provider}/{view.source.source.id} · {view.source.language}</p>
           <p className="content-hint">
-            Published: {currentRevision !== undefined ? `${currentRevision.chapter_count} chapter(s) (current revision)` : "unknown"} ·{" "}
+            Local library · Published: {currentRevision !== undefined ? `${currentRevision.chapter_count} chapter(s) (current revision)` : "unknown"} ·{" "}
             Downloaded: {view.current_inventory != null ? `${view.current_inventory.chapters.length} chapter(s) (current inventory)` : "unavailable"}
           </p>
           <p>Revision: {view.source.current_revision ?? "none"} · {view.revisions.length} historical revisions</p>
-          {view.current_inventory != null && (
-            <div>
-              <p className="content-hint">Downloaded chapters (current inventory)</p>
-              <ul>
-                {view.current_inventory.chapters.map((chapter) => (
-                  <li key={chapter.number}>{chapter.number} — {chapter.filename}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            void run(() => setPolicy({
-              provider: view.source.source.provider, source_id: view.source.source.id,
-              mode: "automatic", enabled: true,
-            }), "Automatic download policy enabled");
-          }} className="content-form">
-            <Button size="sm" type="submit">Enable automatic downloads</Button>
-          </form>
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            // A download job must name at least one chapter. The UI never
-            // invents chapter numbers: it refreshes exactly the chapters the
-            // current inventory actually holds, and the button stays disabled
-            // when there is nothing to refresh.
-            const refreshChapters = view.current_inventory != null
-              ? view.current_inventory.chapters.map((chapter) => chapter.number)
-              : [];
-            if (refreshChapters.length === 0) return;
-            void run(() => createDownloadJob({
-              provider: view.source.source.provider, source_id: view.source.source.id,
-              missing_chapters: [], refresh_chapters: refreshChapters, remove_chapters: [],
-              trigger: "manual", max_attempts: 3,
-            }), (job: DownloadJobWire) => `Download job ${job.id} created (${job.status})`);
-          }} className="content-form">
-            <Button size="sm" type="submit" disabled={view.current_inventory == null || view.current_inventory.chapters.length === 0}>Request download update</Button>
-          </form>
-          {view.current_inventory == null && (
-            <p className="content-hint">A download update needs at least one chapter; it becomes available once the current inventory is readable.</p>
-          )}
+          {revisionPending && <p role="status">Waiting for a current local copy…</p>}
+          {view.current_inventory && <LocalChapters key={view.source.source_id + "/" + view.source.current_revision}
+            inventory={view.current_inventory} />}
+          {view.source.source.provider === "narou" ?
+            <Downloads key={view.source.source_id} view={view} onRevision={revision => void refreshPublication(revision)} /> :
+            <>
+              <Button size="sm" onClick={() => void run(() => setPolicy({
+                provider: view.source.source.provider, source_id: view.source.source.id, mode: "automatic", enabled: true,
+              }), "Automatic download policy enabled")}>Enable automatic downloads</Button>
+              <LocalRefresh key={view.source.source_id} view={view} disabled={false} />
+            </>}
         </Card>
       )}
 
@@ -306,7 +317,7 @@ export function ContentPage(): JSX.Element {
         {imported && (
           <form onSubmit={(event) => {
             event.preventDefault();
-            if (!hasRevision) return;
+            if (!hasRevision || targetChanged) return;
             void run(() => importExternalTranslation({
               edition_id: view.source.edition_id,
               provider: view.source.source.provider, source_id: view.source.source.id,
@@ -315,8 +326,15 @@ export function ContentPage(): JSX.Element {
               chapters: translationText.trim() === "" ? [] : [{ number: 1, text: translationText }],
             }), "External translation imported");
           }} className="content-form">
-            <textarea aria-label="Translated text" value={translationText} onChange={(event) => setTranslationText(event.target.value)} />
-            <Button size="sm" type="submit">Import external translation</Button>
+            <textarea aria-label="Translated text" value={translationText} onChange={event => {
+              if (!translationText.trim()) setTextTarget(currentTarget);
+              setTranslationText(event.target.value);
+            }} />
+            {targetChanged && <>
+              <p role="alert">The original changed. Review the text before attaching it to this revision.</p>
+              <Button size="sm" onClick={() => setTextTarget(currentTarget)}>Use text for this revision</Button>
+            </>}
+            <Button size="sm" type="submit" disabled={targetChanged}>Import external translation</Button>
           </form>
         )}
       </Card>
@@ -391,4 +409,16 @@ export function ContentPage(): JSX.Element {
       </Card>
     </section>
   );
+}
+
+function LocalChapters({ inventory }: { inventory: NonNullable<SourceViewWire["current_inventory"]> }) {
+  const [offset, setOffset] = useState(0);
+  return <details className="local-inventory">
+    <summary>Downloaded chapters (current inventory)</summary>
+    <ul>
+      {inventory.chapters.slice(offset, offset + 50).map(c => <li key={c.number}>{c.number} — {c.filename}</li>)}
+    </ul>
+    {offset > 0 && <Button size="sm" onClick={() => setOffset(offset - 50)}>Previous local chapters</Button>}
+    {offset + 50 < inventory.chapters.length && <Button size="sm" onClick={() => setOffset(offset + 50)}>Next local chapters</Button>}
+  </details>;
 }

@@ -7,7 +7,7 @@
 // each fix carries a test that fails against the pre-fix screen — most
 // importantly the published/downloaded counts, which the fixture keeps at
 // deliberately different values so any conflated counter shows up.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { ContentPage } from "./ContentPage";
@@ -15,6 +15,8 @@ import type { EditionContentWire, LibraryStatusWire, SourceViewWire } from "./co
 
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
+  download: vi.fn(),
+  submit: vi.fn(),
   source: vi.fn(),
   bind: vi.fn(),
   importInbox: vi.fn(),
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   edition: vi.fn(),
 }));
 
+vi.mock("./downloadApi", () => ({ downloadPlan: mocks.download, requestDownloads: mocks.submit }));
 vi.mock("./contentApi", () => ({
   libraryStatus: () => mocks.status(),
   librarySource: (...args: unknown[]) => mocks.source(...args),
@@ -100,10 +103,24 @@ function editionContent(): EditionContentWire {
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
-async function renderWithSource(view: SourceViewWire): Promise<void> {
+function catalog(view: SourceViewWire, state = "ready") {
+  const source = view.source.source.id;
+  return {
+    edition_id: view.source.edition_id, source_id: source, state, revision: view.source.current_revision,
+    plan_id: state === "ready" ? "snapshot" : undefined, generation: "g1",
+    policy: { provider: "narou", source_id: source, mode: "manual", enabled: true },
+    available: 3, local: 0, missing: 3, active: 0, removed: 1, changed: 0, page: 1, pages: 1, runs: [], jobs: [],
+    chapters: [1, 3, 42, 9].map(number => ({ number, local: false, changed: false, removed: number === 9, active: false })),
+  };
+}
+
+async function renderWithSource(view: SourceViewWire, plan: unknown = catalog(view, "unlinked")): Promise<void> {
+  mocks.download.mockResolvedValue(plan);
   mocks.status.mockResolvedValue(configured);
   mocks.source.mockResolvedValue(view);
   mocks.edition.mockResolvedValue(editionContent());
@@ -245,12 +262,15 @@ describe("ContentPage", () => {
       missing_chapters: [], refresh_chapters: [], remove_chapters: [],
       attempts: 0, max_attempts: 3, created_at: "2026-12-04T00:00:00Z", updated_at: "2026-12-04T00:00:00Z",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Enable automatic downloads" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Enable automatic downloads" }));
     expect(await screen.findByText("Automatic download policy enabled")).toBeDefined();
     expect(mocks.setPolicy).toHaveBeenCalledWith({
       provider: "narou", source_id: "n2166fe", mode: "automatic", enabled: true,
-    });
+    }, expect.any(AbortSignal));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Request download update" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Request download update" }));
+    expect(mocks.createJob).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm update" }));
     expect(await screen.findByText(/Download job job1 created \(queued\)/)).toBeDefined();
     // The job names real chapters from the current inventory; the UI never
     // posts an empty chapter list the server would reject.
@@ -261,9 +281,26 @@ describe("ContentPage", () => {
     }));
   });
 
+  it("offers first downloads from a confirmed catalog even without local files", async () => {
+    const view = sourceViewNoRevision();
+    await renderWithSource(view, catalog(view));
+    fireEvent.click(await screen.findByRole("button", { name: "Download missing" }));
+    expect(screen.getByText("Chapters · 1, 3, 42")).toBeDefined();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    mocks.submit.mockResolvedValue({ queued: 3, active: 0, present: 0, unavailable: 1, jobs: ["job"] });
+    const button = screen.getByRole("button", { name: "Confirm download" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText(/Queued 3 chapter/)).toBeDefined();
+    expect(mocks.submit).toHaveBeenCalledTimes(1);
+    expect(mocks.submit).toHaveBeenCalledWith("e1", "n2166fe", {
+      action: "missing", confirm: true, intent_id: expect.any(String), plan_id: "snapshot",
+    }, expect.any(AbortSignal));
+  });
+
   it("keeps the download update disabled without a readable inventory", async () => {
     await renderWithSource(sourceViewNoRevision());
-    expect((screen.getByRole("button", { name: "Request download update" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByRole("button", { name: "Request download update" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Request download update" }));
     expect(mocks.createJob).not.toHaveBeenCalled();
   });
@@ -303,5 +340,155 @@ describe("ContentPage", () => {
     fireEvent.change(screen.getByLabelText("Edition id to bind"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Bind source to edition" }));
     expect(mocks.bind).not.toHaveBeenCalled();
+  });
+});
+
+describe("Confirmed download plans", () => {
+  const click = async (name: string) => {
+    const button = await screen.findByRole("button", { name });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+  };
+  const receipt = { queued: 1, active: 0, present: 0, unavailable: 0, jobs: ["job"] };
+
+  it("replays exactly the confirmed selection on a lost reply and refuses a removed number", async () => {
+    const view = sourceViewNoRevision();
+    await renderWithSource(view, catalog(view));
+    fireEvent.click(await screen.findByText(/Choose chapters/));
+    fireEvent.click(screen.getByLabelText("Chapter 3 · Missing"));
+    expect((screen.getByLabelText("Chapter 9 · Unavailable") as HTMLInputElement).disabled).toBe(true);
+    await click("Download selected");
+    mocks.submit.mockRejectedValueOnce(new ApiError("internal_error", 0, "/private/worker", true))
+      .mockResolvedValue(receipt);
+    await click("Confirm download");
+    expect(await screen.findByText(/No receipt received/)).toBeDefined();
+    expect(screen.queryByText(/private/)).toBeNull();
+    await click("Retry same request");
+    expect(await screen.findByText(/Queued 1 chapter/)).toBeDefined();
+    expect(mocks.submit.mock.calls[0][2]).toMatchObject({ chapters: [3], action: "selected" });
+    expect(mocks.submit.mock.calls[1][2]).toEqual(mocks.submit.mock.calls[0][2]);
+  });
+
+  it("withholds old offers when offline or paused and retires a stale confirmation", async () => {
+    const view = sourceView();
+    await renderWithSource(view, catalog(view));
+    await click("Download all updates");
+    mocks.download.mockRejectedValueOnce(new Error("/private/storage"));
+    mocks.submit.mockRejectedValue(new ApiError("revision_conflict", 409, "/private/storage", false));
+    await click("Confirm download");
+    expect(await screen.findByText(/catalog or queue changed/)).toBeDefined();
+    expect(await screen.findByText(/Download status unavailable/)).toBeDefined();
+    expect(screen.queryByText(/private/)).toBeNull();
+    expect(screen.queryByText("Download all updates")).toBeNull();
+    expect(screen.queryByText("Request download update")).toBeNull();
+    mocks.download.mockResolvedValue(catalog(view, "paused"));
+    await click("Refresh status");
+    expect(await screen.findByText(/Downloads on hold/)).toBeDefined();
+    expect(screen.queryByText("Download missing")).toBeNull();
+    expect(mocks.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the failed job identity and resets history cursors on success", async () => {
+    const view = sourceViewNoRevision();
+    const plan = { ...catalog(view), next_jobs: "job-10", next_runs: "run-10" };
+    await renderWithSource(view, plan);
+    mocks.download.mockResolvedValue({ ...plan, jobs: [{ id: "job-11", count: 2, status: "failed",
+      reason: "failed", attempts: 3, max_attempts: 3, failure_id: "failure", error: "/private/argv" }] });
+    await click("Older jobs");
+    expect(await screen.findByText(/Download failed/)).toBeDefined();
+    expect(screen.queryByText(/private/)).toBeNull();
+    expect(mocks.download.mock.calls.at(-1)?.[2]).toEqual({ page: 1, jobs_before: "job-10" });
+    await click("Retry job job-11");
+    mocks.submit.mockResolvedValue(receipt);
+    await click("Confirm download");
+    expect(await screen.findByText(/Queued 1 chapter/)).toBeDefined();
+    expect(mocks.submit.mock.calls[0][2]).toMatchObject({ action: "retry", job_id: "job-11", failure_id: "failure" });
+    expect(mocks.download.mock.calls.at(-1)?.[2]).toEqual({ page: 1 });
+  });
+
+  it("ignores a slow previous lookup and reloads a newly published revision", async () => {
+    const view = sourceViewNoRevision();
+    let finish!: (view: SourceViewWire) => void;
+    mocks.status.mockResolvedValue(configured);
+    mocks.source.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(view)
+      .mockResolvedValue(sourceView());
+    mocks.edition.mockResolvedValue(editionContent());
+    mocks.download.mockResolvedValue(catalog(sourceView()));
+    render(<ContentPage />);
+    const input = await screen.findByLabelText("Source id");
+    fireEvent.change(input, { target: { value: "n1111a" } });
+    await click("Find source");
+    fireEvent.change(input, { target: { value: "n2166fe" } });
+    await click("Find source");
+    expect(await screen.findByText(/Revision: rev1/)).toBeDefined();
+    await act(async () => finish({ ...view, source: { ...view.source, title: "Old source" } }));
+    expect(screen.queryByText("Old source")).toBeNull();
+    expect(mocks.source.mock.calls.at(-1)).toEqual(["narou", "n2166fe"]);
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+  });
+
+  it("polls a bounded number of times and cancels hidden or unmounted reads", async () => {
+    const view = sourceViewNoRevision();
+    const plan = { ...catalog(view), active: 1 };
+    await renderWithSource(view, plan);
+    expect(await screen.findByText("Checking for progress…")).toBeDefined();
+    const visible = vi.spyOn(document, "visibilityState", "get");
+    visible.mockReturnValue("hidden");
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(mocks.download.mock.calls[0][3].aborted).toBe(true);
+    vi.useFakeTimers();
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+    visible.mockReturnValue("visible");
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(300_000); });
+    expect(mocks.download).toHaveBeenCalledTimes(6);
+    cleanup();
+    expect(mocks.download.mock.calls.at(-1)?.[3].aborted).toBe(true);
+  });
+});
+
+describe("Reading across download changes", () => {
+  it("does not overwrite a pause saved by another device", async () => {
+    const view = sourceViewNoRevision();
+    const plan = catalog(view);
+    await renderWithSource(view, plan);
+    mocks.download.mockResolvedValue({ ...plan, state: "paused", policy: { ...plan.policy, enabled: false } });
+    fireEvent.click(await screen.findByRole("button", { name: "Enable automatic downloads" }));
+    expect(await screen.findByText(/policy or source changed/)).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Resume downloads" })).toBeDefined();
+    expect(mocks.setPolicy).not.toHaveBeenCalled();
+  });
+
+  it("keeps numbers across pages of one plan and drops the selection on a different plan", async () => {
+    const view = sourceViewNoRevision();
+    const first = { ...catalog(view), pages: 2 };
+    await renderWithSource(view, first);
+    fireEvent.click(await screen.findByText(/Choose chapters/));
+    fireEvent.click(screen.getByLabelText("Chapter 42 · Missing"));
+    const second = { ...first, page: 2, chapters: [{ ...first.chapters[0], number: 123 }] };
+    mocks.download.mockResolvedValue(second);
+    fireEvent.click(screen.getByRole("button", { name: "Next chapters" }));
+    fireEvent.click(await screen.findByLabelText("Chapter 123 · Missing"));
+    fireEvent.click(screen.getByRole("button", { name: "Download selected" }));
+    expect(screen.getByText("Chapters 42, 123")).toBeDefined();
+    mocks.download.mockResolvedValue({ ...second, plan_id: "different", chapters: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByLabelText("Chapter 123 · Missing")).toBeNull());
+    expect(screen.queryByText("Download selected")).toBeNull();
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+
+  it("does not silently bind entered text to an original changed by a download", async () => {
+    const view = sourceView();
+    await renderWithSource(view, catalog(view));
+    fireEvent.change(await screen.findByLabelText("Translated text"), { target: { value: "Retain this" } });
+    mocks.download.mockResolvedValue({ ...catalog(view), revision: "rev2" });
+    mocks.source.mockResolvedValue({ ...view, source: { ...view.source, current_revision: "rev2" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh status" }));
+    expect(await screen.findByText(/The original changed/)).toBeDefined();
+    expect(screen.getByDisplayValue("Retain this")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Import external translation" }));
+    expect(mocks.importTranslation).not.toHaveBeenCalled();
   });
 });
