@@ -19,6 +19,7 @@ type ReplayTurn struct {
 	WatchLink
 	Turn        int64
 	AuditCursor string
+	AuditRepair bool
 }
 
 // ReplayTargets includes unbound streams so metadata can remain pending.
@@ -61,13 +62,21 @@ func (s *Store) BeginReplay(ctx context.Context, expected WatchLink) (ReplayTurn
 	if w.Desired != "active" || w.Producer != importer.DefaultNamespace || w.Provider != "narou" {
 		return ReplayTurn{}, ErrSourceConflict
 	}
+	// The inventory transaction uses the link revision for its CAS.
+	// If this turn replaces an unfinished one, invalidate any still-in-flight
+	// snapshot before releasing the writer lock. A normal successful poll
+	// keeps its revision when nothing changes.
+	var replacing bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM watch_replay WHERE producer=? AND watch_id=? AND ready=0)", w.Producer, w.WatchID).Scan(&replacing); err != nil {
+		return ReplayTurn{}, err
+	}
 	t := ReplayTurn{WatchLink: w}
 	err = tx.QueryRowContext(ctx, `INSERT INTO watch_replay(producer,watch_id,turn,last_seq)
  VALUES(?,?,(SELECT COALESCE(MAX(turn),0)+1 FROM watch_replay),
  (SELECT COALESCE((SELECT MAX(seq) FROM watch_inventory_changes WHERE producer=h.producer AND watch_id=h.watch_id),0)
  FROM watch_inventory_heads h WHERE h.producer=? AND h.watch_id=?))
  ON CONFLICT(producer,watch_id) DO UPDATE SET turn=excluded.turn,ready=0
- RETURNING turn,audit_cursor`, w.Producer, w.WatchID, w.Producer, w.WatchID).Scan(&t.Turn, &t.AuditCursor)
+ RETURNING turn,audit_cursor,audit_repair`, w.Producer, w.WatchID, w.Producer, w.WatchID).Scan(&t.Turn, &t.AuditCursor, &t.AuditRepair)
 	if err != nil {
 		return ReplayTurn{}, err
 	}
@@ -76,7 +85,12 @@ func (s *Store) BeginReplay(ctx context.Context, expected WatchLink) (ReplayTurn
 	if err != nil {
 		return ReplayTurn{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if replacing && !held {
+		t.WatchLink, err = saveWatch(ctx, tx, w)
+	} else {
+		err = tx.Commit()
+	}
+	if err != nil {
 		return ReplayTurn{}, err
 	}
 	if held {
@@ -104,9 +118,10 @@ func (t ReplayTurn) check(ctx context.Context, tx *sql.Tx) error {
 // ReplayBatch holds the two bounded reads. Next is empty on an empty
 // live page. A short audit page finishes the prefix pass.
 type ReplayBatch struct {
-	State           string
-	Next, AuditNext string
-	Events          []json.RawMessage
+	State                     string
+	Next, AuditNext           string
+	AuditChecked, CursorReset bool
+	Events                    []json.RawMessage
 }
 
 func (t ReplayTurn) quarantine(ctx context.Context, tx *sql.Tx, id string, old, raw []byte) error {
@@ -186,7 +201,12 @@ func (s *Store) SpoolReplay(ctx context.Context, t ReplayTurn, b ReplayBatch) (R
 	if !seen[b.Next] || b.State == "active" && !seen[b.AuditNext] {
 		return t, ErrInvalidInput
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE watch_replay SET audit_cursor=? WHERE producer=? AND watch_id=?", b.AuditNext, t.Producer, t.WatchID); err != nil {
+	// A short live page alone does not prove that the restarted
+	// audit pass reached the end. Hold across ticks, pauses and restarts.
+	if b.AuditChecked {
+		t.AuditRepair = (t.AuditRepair || b.CursorReset) && b.AuditNext != ""
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE watch_replay SET audit_cursor=?,audit_repair=? WHERE producer=? AND watch_id=?", b.AuditNext, t.AuditRepair, t.Producer, t.WatchID); err != nil {
 		return t, err
 	}
 	t.AuditCursor = b.AuditNext
@@ -286,7 +306,7 @@ func (s *Store) FinishReplay(ctx context.Context, t ReplayTurn, grant string, ca
  WHERE b.producer=r.producer AND b.watch_id=r.watch_id AND (b.metadata_done=0 OR i.id IS NULL)),
  EXISTS(SELECT 1 FROM acquisition_policies WHERE provider=? AND source_id=? AND enabled=1 AND mode='automatic')
  FROM watch_replay r JOIN watch_inventory_heads h USING(producer,watch_id)
- WHERE r.producer=? AND r.watch_id=? AND h.generation=? AND r.last_seq IS NOT NULL`, t.PublicationID, t.Provider, t.SourceID, t.Producer, t.WatchID, t.Generation).Scan(&seq, &pending, &automatic)
+ WHERE r.producer=? AND r.watch_id=? AND h.generation=? AND r.last_seq IS NOT NULL AND (r.audit_repair=0 OR NOT ?)`, t.PublicationID, t.Provider, t.SourceID, t.Producer, t.WatchID, t.Generation, caughtUp).Scan(&seq, &pending, &automatic)
 	if errors.Is(err, sql.ErrNoRows) || pending {
 		return "", ErrSourceConflict
 	}

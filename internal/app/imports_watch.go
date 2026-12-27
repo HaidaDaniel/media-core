@@ -129,7 +129,7 @@ func (s *Service) replayOne(ctx context.Context, st *library.Store, c WatchReade
 		if err := s.projectMetadata(ctx, st, t, r); err != nil {
 			return err
 		}
-		caughtUp = done
+		caughtUp = done && !t.AuditRepair
 	} else if t.Observed != "active" {
 		t, err = st.SpoolReplay(ctx, t, library.ReplayBatch{State: "active", AuditNext: ""})
 		if err != nil {
@@ -190,6 +190,7 @@ func readEventPages(ctx context.Context, c WatchReader, b watcher.Binding, t lib
 		}
 		batch.Events = append(batch.Events, audit.Events...)
 	}
+	batch.AuditChecked, batch.CursorReset = true, r.Resets > 0
 	// Empty live pages keep the checkpoint. The independent pass restarts
 	// on a short page, so even a valid tail cursor cannot hide a late insert.
 	if len(audit.Events) == eventPageSize {

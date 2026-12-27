@@ -5,6 +5,7 @@ CREATE TABLE watch_replay (
     watch_id TEXT NOT NULL,
     turn INTEGER NOT NULL CHECK(turn > 0),
     audit_cursor TEXT NOT NULL DEFAULT '',
+    audit_repair INTEGER NOT NULL DEFAULT 0 CHECK(audit_repair IN (0,1)),
     ready INTEGER NOT NULL DEFAULT 0 CHECK(ready IN (0,1)),
     grant_id TEXT REFERENCES import_bindings(id),
     last_seq INTEGER CHECK(last_seq >= 0),

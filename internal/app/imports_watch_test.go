@@ -24,6 +24,7 @@ type replayFeed struct {
 	generation, chapters int
 	changed, malformed   int
 	offline, partial     bool
+	beforeReply          func()
 	onRead               func()
 }
 
@@ -71,6 +72,9 @@ func (f *replayFeed) Inventory(_ context.Context, b watcher.Binding, after, gene
 	for i := 1; i <= f.chapters; i++ {
 		n := int64(i * 2)
 		p.Items = append(p.Items, watcher.Item{Kind: "chapter", Number: &n, Order: n, ExternalID: fmt.Sprintf("N1234A/%d", n), Removed: new(false)})
+	}
+	if f.beforeReply != nil {
+		f.beforeReply()
 	}
 	return p, nil
 }
@@ -319,4 +323,53 @@ func TestReplayFenceAndBoundedInventory(t *testing.T) {
 		t.Fatal(r)
 	}
 	f.assertCount(t, "download_jobs", 2)
+}
+
+func TestReplayLostPrefixHoldsUntilAuditEnd(t *testing.T) {
+	for _, changed := range []int{0, 20} {
+		f := setupReplay(t, true)
+		for n := 1; n <= 23; n++ {
+			f.history = append(f.history, n)
+		}
+		f.tick(t, "catching_up")
+		f.tick(t, "catching_up")
+		f.tick(t, "ok")
+		f.tick(t, "ok")
+		f.assertCount(t, "watch_replay WHERE audit_cursor='evt_8'", 1)
+		f.history = slices.Delete(f.history, 7, 8)
+		f.changed = changed
+		f.generation, f.chapters = 2, 4
+		if r := f.tick(t, "catching_up"); r.JobID != "" || r.Resets != 1 {
+			t.Fatal(r)
+		}
+		f.offline = true
+		f.tick(t, watcher.Unavailable.Error())
+		f.offline = false
+		f.tick(t, "catching_up")
+		f.assertCount(t, "watch_replay WHERE ready=0 AND audit_repair=1", 1)
+		f.assertCount(t, "download_jobs", 0)
+		if changed == 0 {
+			f.tick(t, "ok")
+			f.assertCount(t, "download_jobs", 1)
+		} else {
+			f.tick(t, "quarantined")
+			f.assertCount(t, "download_jobs", 0)
+		}
+	}
+}
+
+func TestReplaySupersededSnapshotCannotPublish(t *testing.T) {
+	f := setupReplay(t, true)
+	f.tick(t, "ok")
+	delayed := *f.replayFeed
+	delayed.generation, delayed.chapters = 2, 4
+	delayed.beforeReply = func() { f.tick(t, "ok") }
+	rows, err := f.ReplayWatches(t.Context(), &delayed)
+	if err != nil || len(rows) != 1 || rows[0].Status != "binding_changed" {
+		t.Fatal(rows, err)
+	}
+	f.assertCount(t, "watch_inventory_heads WHERE generation='g1'", 1)
+	f.assertCount(t, "acquisition_remote_chapters", 3)
+	f.assertCount(t, "watch_replay WHERE ready=1", 1)
+	f.tick(t, "ok")
 }

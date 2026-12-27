@@ -1,6 +1,6 @@
 # Task 0127 - Resume both event projections after cursor loss or disconnect
 
-State: doing
+State: review
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: worker

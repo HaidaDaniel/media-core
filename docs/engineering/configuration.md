@@ -71,9 +71,10 @@ The independent acquisition policy, downloader and text grant still apply.
 
 Each invocation rotates through up to eight active Narou links, with 45 s
 per link. Each gets an eight-event live page and a rotating prefix check
-to catch late inserts, one retry from the start for a lost cursor, and a
+to catch late inserts, one retry from the start for each lost cursor, and a
 bounded full inventory read for a confirmed binding. Check `data.watches`
-even on exit 0. A single offline or incomplete feed can be held while
+even on exit 0. A cursor reset holds automatic dispatch until the restarted
+pass reaches the end, including across process restarts. A single offline or incomplete feed can be held while
 others progress. `catching_up` requires another tick. `unbound` retains
 metadata and up to 256 pending events until the matching publication is
 bound. Both cursors share a transaction with the inbox. An interruption
