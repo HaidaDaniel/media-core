@@ -1,6 +1,6 @@
 # Task 0182 - Choose a staged book and edition without entering internal IDs
 
-State: review
+State: done
 Owner: codex-uml-mc-w1
 Mode: mvp
 Lane: implementation
