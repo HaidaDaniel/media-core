@@ -64,6 +64,7 @@ func (o Options) lookup(key string) string {
 
 // Config is the resolved, validated configuration.
 type Config struct {
+	Watcher               WatcherMCP
 	StateDir              string
 	ListenAddr            string
 	PublicOrigin          string
@@ -119,6 +120,10 @@ func Resolve(opts Options) (*Config, error) {
 		return nil, err
 	}
 	if err := cfg.resolveNarouDownloader(opts.NarouDownloaderScript, opts.NarouNodeBin, opts.lookup); err != nil {
+		return nil, err
+	}
+	cfg.Watcher = WatcherMCP{Endpoint: opts.lookup("MEDIA_CORE_WATCHER_ENDPOINT"), TokenFile: opts.lookup("MEDIA_CORE_WATCHER_TOKEN_FILE")}
+	if err := cfg.Watcher.Validate(); err != nil {
 		return nil, err
 	}
 	if err := cfg.resolveAcquireTick(opts, cfg.StateDir, opts.lookup); err != nil {
