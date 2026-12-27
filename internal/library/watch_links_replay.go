@@ -138,6 +138,7 @@ type ReplayBatch struct {
 	State                     string
 	Next, AuditNext           string
 	AuditChecked, CursorReset bool
+	StageLiveOnly             bool
 	Events                    []json.RawMessage
 }
 
@@ -214,6 +215,12 @@ func (s *Store) SpoolReplay(ctx context.Context, t ReplayTurn, b ReplayBatch) (R
 			}
 			return t, err
 		}
+	}
+	if b.StageLiveOnly {
+		// The prefix read has not happened yet. Retain the first raw
+		// events even if the producer disconnects, truncates or changes
+		// its history. Neither confirmed cursor moves on this commit.
+		return t, tx.Commit()
 	}
 	if !seen[b.Next] || b.State == "active" && !seen[b.AuditNext] {
 		return t, ErrInvalidInput

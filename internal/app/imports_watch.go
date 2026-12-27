@@ -189,6 +189,14 @@ func readEventPages(ctx context.Context, st *library.Store, c WatchReader, b wat
 	audit := live
 	batch = library.ReplayBatch{State: "active", Next: *live.Next, Events: live.Events}
 	if t.Cursor != t.AuditCursor && r.Resets == 0 {
+		if len(live.Events) > 0 {
+			// Persist each successful network response before another RPC.
+			// The final transaction rechecks these IDs and commits both
+			// cursors. A disconnect here leaves replay safe from either end.
+			if _, err := st.SpoolReplay(ctx, t, library.ReplayBatch{State: "active", StageLiveOnly: true, Events: live.Events}); err != nil {
+				return batch, false, err
+			}
+		}
 		audit, err = read(t.AuditCursor)
 		if err != nil {
 			return batch, false, err

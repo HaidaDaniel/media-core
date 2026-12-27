@@ -77,7 +77,8 @@ even on exit 0. A cursor reset holds automatic dispatch until the restarted
 pass reaches the end, including across process restarts. A single offline or incomplete feed can be held while
 others progress. `catching_up` requires another tick. `unbound` retains
 metadata and up to 256 pending events until the matching publication is
-bound. Both cursors share a transaction with the inbox. An interruption
+bound. A live page is staged before the prefix read. Both cursors advance only
+with the validated inbox. An interruption
 resumes from that inbox before fetching new data.
 
 The first complete inventory is silent. With automatic acquisition enabled,

@@ -449,3 +449,73 @@ func TestReplayReplansSurvivorsWithoutReopeningFailure(t *testing.T) {
 	f.tick(t, "ok")
 	f.assertCount(t, "download_jobs", 3)
 }
+
+type prefixDisconnect struct {
+	*replayFeed
+	received bool
+}
+
+func (p *prefixDisconnect) Events(ctx context.Context, b watcher.Binding, after string, limit int) (watcher.EventPage, error) {
+	if p.received && after == "" {
+		return watcher.EventPage{}, watcher.Unavailable
+	}
+	page, err := p.replayFeed.Events(ctx, b, after, limit)
+	p.received = err == nil && len(page.Events) > 0
+	return page, err
+}
+
+func TestReplayLiveReceiptPrecedesPrefixRead(t *testing.T) {
+	for _, scenario := range []string{"truncated", "changed", "previously_imported"} {
+		t.Run(scenario, func(t *testing.T) {
+			bound := scenario != "truncated"
+			f := setupReplay(t, bound)
+			f.history = []int{1}
+			if scenario == "previously_imported" {
+				f.history = []int{1, 2}
+			}
+			if bound {
+				f.tick(t, "ok")
+			} else {
+				f.tick(t, "unbound")
+			}
+			f.history = []int{1, 2}
+			if scenario == "previously_imported" {
+				f.history = []int{2, 1}
+				f.changed = 1
+			}
+			p := &prefixDisconnect{replayFeed: f.replayFeed}
+			r, err := f.ReplayWatches(t.Context(), p)
+			if !p.received || err != nil || len(r) != 1 {
+				t.Fatal(r, err)
+			}
+			f.assertCount(t, "watch_replay WHERE ready=0", 1)
+			if scenario == "previously_imported" {
+				if r[0].Status != "quarantined" {
+					t.Fatal(r)
+				}
+				f.changed = 0
+			} else {
+				if r[0].Status != watcher.Unavailable.Error() {
+					t.Fatal(r)
+				}
+				f.assertCount(t, "watch_inbox WHERE event_id='evt_2'", 1)
+				f.assertCount(t, "watch_links WHERE event_cursor='evt_1'", 1)
+			}
+			if !bound {
+				f.history = []int{1}
+				f.bind(t)
+				f.tick(t, "ok")
+				f.assertCount(t, "import_events", 2)
+				f.assertCount(t, "acquisition_event_state", 2)
+			} else {
+				if scenario == "changed" {
+					f.changed = 2
+				}
+				f.generation, f.chapters = 2, 4
+				f.tick(t, "quarantined")
+				f.assertCount(t, "watch_event_conflicts", 1)
+			}
+			f.assertCount(t, "download_jobs", 0)
+		})
+	}
+}
