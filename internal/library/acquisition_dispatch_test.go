@@ -175,3 +175,47 @@ func TestAcquisitionLegacyReceiptRejectsMissingBlob(t *testing.T) {
 		t.Fatal(j, err)
 	}
 }
+
+func TestAcquisitionEditWhileClockIsBehindLease(t *testing.T) {
+	ctx := t.Context()
+	s, db, w := inventoryFixture(t)
+	j, err := s.CreateDownloadJob(ctx, w.Provider, w.SourceID, []int{1}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := s.ClaimDispatch(ctx, j.ID, time.Minute, Dispatch{Scheduled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Deterministic worst case: an observation arrives after the lease,
+	// but at a wall clock reading even earlier than its start.
+	run.StartedAt = FormatInstant(time.Now().Add(5 * time.Second))
+	if _, err := db.Exec("UPDATE acquisition_runs SET started_at=? WHERE id=?", run.StartedAt, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpsertRemoteChapters(ctx, w.Provider, w.SourceID, []RemoteChapterUpdate{{Number: 1, Dirty: true}}); err != nil {
+		t.Fatal(err)
+	}
+	c := chapter(1, "obsolete")
+	if _, err := s.CommitAcquisition(ctx, attemptReceipt(run, c), []InputChapter{c}, nil, "", Provenance{RequestSHA256: j.RequestSHA256}); !errors.Is(err, ErrRevisionConflict) {
+		t.Fatal(err)
+	}
+	if _, ns, err := s.CurrentRevisionNumbers(ctx, w.Provider, w.SourceID); err != nil || len(ns) != 0 {
+		t.Fatal(ns, err)
+	}
+	rows, err := s.ListRemoteChapters(ctx, w.Provider, w.SourceID, false)
+	if err != nil || len(rows) != 1 || !rows[0].Dirty || rows[0].UpdatedAt <= run.StartedAt {
+		t.Fatal(rows, err)
+	}
+	if err := s.FinishAcquisitionRun(ctx, run, "failed", "edited", "", "", "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	retry, _, err := s.ClaimDispatch(ctx, j.ID, time.Minute, Dispatch{Scheduled: true})
+	if err != nil || retry.StartedAt < rows[0].UpdatedAt {
+		t.Fatal(retry, err)
+	}
+	fresh := chapter(1, "fresh")
+	if _, err := s.CommitAcquisition(ctx, attemptReceipt(retry, fresh), []InputChapter{fresh}, nil, "", Provenance{RequestSHA256: j.RequestSHA256}); err != nil {
+		t.Fatal(err)
+	}
+}

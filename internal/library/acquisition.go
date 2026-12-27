@@ -134,12 +134,16 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 	if !validSourceID(provider) || !validSourceID(sourceID) {
 		return 0, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, sourceID)
 	}
-	now := nowUTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
+	changed, err := remoteChangeStamp(ctx, tx, provider, sourceID)
+	if err != nil {
+		return 0, err
+	}
+	now := nowUTC()
 	applied := 0
 	for _, u := range updates {
 		if u.Number < 1 {
@@ -169,12 +173,12 @@ func (s *Store) UpsertRemoteChapters(ctx context.Context, provider, sourceID str
 				release_id = COALESCE(NULLIF(excluded.release_id, ''), acquisition_remote_chapters.release_id),
 				title = COALESCE(NULLIF(excluded.title, ''), acquisition_remote_chapters.title),
 				url = COALESCE(NULLIF(excluded.url, ''), acquisition_remote_chapters.url),
-				dirty = CASE WHEN excluded.removed_at IS NULL THEN excluded.dirty ELSE 0 END,
+				dirty = CASE WHEN excluded.removed_at IS NULL THEN MAX(excluded.dirty,acquisition_remote_chapters.dirty) ELSE 0 END,
 				removed_at = excluded.removed_at,
 				observed_at = excluded.observed_at,
 				updated_at = excluded.updated_at
 			WHERE excluded.observed_at >= acquisition_remote_chapters.observed_at`,
-			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, observed, now)
+			provider, sourceID, u.Number, u.ReleaseID, u.Title, u.URL, dirty, removed, observed, changed)
 		if err != nil {
 			return 0, fmt.Errorf("library: upsert remote chapter: %w", err)
 		}

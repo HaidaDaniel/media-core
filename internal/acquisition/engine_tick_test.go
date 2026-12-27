@@ -1,7 +1,10 @@
 package acquisition
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -334,5 +337,104 @@ func TestScheduleRecoveredRefreshPreservesLaterEdit(t *testing.T) {
 		if newer && (len(got) != 2 || got[0] != 1 || got[1] != 2) || !newer && (len(got) != 1 || got[0] != 2) {
 			t.Fatal(newer, got)
 		}
+	}
+}
+
+func TestScheduleHistoricalIntegrity(t *testing.T) {
+	for _, kind := range []string{"missing", "corrupt", "intact"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx := t.Context()
+			d := &fakeDownloader{texts: map[int]string{1: "old"}}
+			e, l, root := newEngineTest(t, d)
+			seedSource(t, l, "nsync")
+			old := publishChapters(t, l, "nsync", map[int]string{1: "old"})
+			current := publishChapters(t, l, "nsync", map[int]string{1: "safe"})
+			h := library.SHA256([]byte("old"))
+			path := filepath.Join(root, "blobs", h[:2], h)
+			switch kind {
+			case "missing":
+				if err := os.Rename(path, path+".offline"); err != nil {
+					t.Fatal(err)
+				}
+			case "corrupt":
+				if err := os.WriteFile(path, []byte("unverified"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			j, err := l.CreateAcquisitionJob(ctx, library.DownloadJobInput{Provider: "narou", SourceID: "nsync", RefreshChapters: []int{1}, Trigger: "manual", RequestedBy: "owner"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := e.RunScheduled(ctx, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := l.GetDownloadJob(ctx, j.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src, err := l.Source(ctx, "narou", "nsync")
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _, readErr := l.ReadChapter(ctx, "narou", "nsync", src.CurrentRevision, 1)
+			if kind == "intact" {
+				if len(r.Runs) != 1 || src.CurrentRevision != old || got.Status != "completed" {
+					t.Fatal(r, src, got)
+				}
+			} else if r.Summary.Failed != 1 || src.CurrentRevision != current || got.Status == "completed" {
+				t.Fatal(r, src, got)
+			}
+			if readErr != nil || (got.Status == "completed" && string(data) != "old") || (got.Status != "completed" && src.CurrentRevision != current) {
+				t.Fatal("guarded publication selected an unreadable historical revision")
+			}
+		})
+	}
+}
+func TestScheduleDoesNotAdoptRejectedProvenance(t *testing.T) {
+	ctx := t.Context()
+	d := &fakeDownloader{texts: map[int]string{1: "same"}}
+	e, l, root := newEngineTest(t, d)
+	seedSource(t, l, "nsync")
+	_, err := l.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyAutomatic, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := e.PlanEvents(ctx, []importer.Event{watchEvent("first", "release.added", 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := l.GetDownloadJob(ctx, plan.Events[0].JobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.before = func() {
+		if _, err := l.SetAcquisitionPolicy(ctx, "narou", "nsync", library.PolicyManual, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := e.RunScheduled(ctx, 1)
+	if err != nil || r.Summary.Failed != 1 {
+		t.Fatal(r, err)
+	}
+	d.before = nil
+	second, err := l.CreateAcquisitionJob(ctx, library.DownloadJobInput{Provider: "narou", SourceID: "nsync", RefreshChapters: []int{1}, Trigger: "manual", RequestedBy: "owner"})
+	if err != nil || first.RequestSHA256 == second.RequestSHA256 {
+		t.Fatal(err)
+	}
+	r, err = e.RunScheduled(ctx, 1)
+	if err != nil || len(r.Runs) != 1 || r.Runs[0].Job.ID != second.ID {
+		t.Fatal(r, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "sources", "narou", "nsync", "revisions", r.Runs[0].Revision, "provenance.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p library.Provenance
+	if err = json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.RequestSHA256 != second.RequestSHA256 {
+		t.Fatal("publication adopted rejected attempt's provenance")
 	}
 }

@@ -127,7 +127,10 @@ func projectInventory(ctx context.Context, tx *sql.Tx, source string, w WatchLin
 		return err
 	}
 	defer history.Close()
-	now := nowUTC()
+	now, err := remoteChangeStamp(ctx, tx, w.Provider, w.SourceID)
+	if err != nil {
+		return err
+	}
 	observed := snap.ObservedAt.UTC().Format(time.RFC3339Nano)
 	apply := func(ch InventoryChapter, prev previousChapter, updated string) error {
 		n := ch.Number

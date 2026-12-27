@@ -204,6 +204,24 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	}
 	revisionsDir := filepath.Join(srcDir, "revisions")
 	revisionDir := filepath.Join(revisionsDir, digest)
+	requestedInventory := Inventory{Version: 1, Source: SourceIdentity{Provider: req.Provider, ID: req.SourceID}, Language: req.Language, Title: req.Title, Chapters: chapters, InventorySHA256: digest}
+	requestedProvenance := req.Provenance
+	if requestedProvenance.Version == 0 {
+		requestedProvenance.Version = 1
+	}
+	if requestedProvenance.PublishedAt == "" {
+		requestedProvenance.PublishedAt = nowUTC()
+	}
+	if requestedProvenance.Publisher == "" {
+		requestedProvenance.Publisher = "media-core"
+	}
+	if result.Status == "already_present" {
+		// A digest alone says nothing about the continued readability of
+		// the historical revision. Check it before switching the pointer.
+		if err := s.checkRevisionDir(ctx, src.SourceID, revisionDir, digest); err != nil {
+			return PublishResult{}, fmt.Errorf("library: stored revision needs reconcile: %w", err)
+		}
+	}
 	createdRevision := false
 	if _, statErr := os.Stat(revisionDir); statErr == nil {
 		if err := s.validateRevisionDir(revisionDir, digest, chapters); err != nil {
@@ -222,21 +240,10 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 				return PublishResult{}, err
 			}
 		}
-		inv := Inventory{Version: 1, Source: SourceIdentity{Provider: req.Provider, ID: req.SourceID}, Language: req.Language, Title: req.Title, Chapters: chapters, InventorySHA256: digest}
-		prov := req.Provenance
-		if prov.Version == 0 {
-			prov.Version = 1
-		}
-		if prov.PublishedAt == "" {
-			prov.PublishedAt = nowUTC()
-		}
-		if prov.Publisher == "" {
-			prov.Publisher = "media-core"
-		}
-		if err := writeJSON(filepath.Join(stage, "inventory.json"), inv); err != nil {
+		if err := writeJSON(filepath.Join(stage, "inventory.json"), requestedInventory); err != nil {
 			return PublishResult{}, err
 		}
-		if err := writeJSON(filepath.Join(stage, "provenance.json"), prov); err != nil {
+		if err := writeJSON(filepath.Join(stage, "provenance.json"), requestedProvenance); err != nil {
 			return PublishResult{}, err
 		}
 		if err := s.layout.secureMkdirAll(revisionsDir); err != nil {
@@ -260,6 +267,29 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	if err != nil {
 		return PublishResult{}, err
 	}
+	reusedStaging := ""
+	if req.PostCASGuard != nil {
+		if inv.Version != 1 || inv.Source != src.Identity {
+			return PublishResult{}, fmt.Errorf("library: revision identity mismatch")
+		}
+		if !createdRevision && result.Status != "already_present" {
+			// A prior failed transaction may have left the finalized
+			// directory without a database record. Check every referenced
+			// blob and defer adoption until the writer wins the CAS.
+			for _, c := range chapters {
+				path, err := s.layout.blobPath(c.SourceSHA256)
+				if err != nil {
+					return PublishResult{}, err
+				}
+				data, err := s.secureReadFile(path)
+				if err != nil || SHA256(data) != c.SourceSHA256 {
+					return PublishResult{}, fmt.Errorf("library: unverified staged blob for chapter %d", c.Number)
+				}
+			}
+			inv, prov = requestedInventory, requestedProvenance
+			reusedStaging = revisionDir
+		}
+	}
 	if err := s.writeSourceManifest(srcDir, src, req); err != nil {
 		return PublishResult{}, err
 	}
@@ -267,7 +297,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	// `current` pointer is replaced. A crash or DB failure between the two
 	// leaves the previous pointer untouched; reconcile then reports the
 	// mismatch instead of serving a revision the database never accepted.
-	alreadyPresent, err := s.recordRevision(ctx, src.SourceID, digest, expected, inv, prov, chapters, req.PostCASGuard)
+	alreadyPresent, err := s.recordRevision(ctx, src.SourceID, digest, expected, inv, prov, chapters, req.PostCASGuard, reusedStaging)
 	if err != nil {
 		if createdRevision && req.PostCASGuard == nil && errors.Is(err, ErrRevisionConflict) {
 			_ = os.RemoveAll(revisionDir)
@@ -356,7 +386,7 @@ func (s *Store) revisionExists(ctx context.Context, sourceID, revision string) (
 	return stored, true, nil
 }
 
-func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected string, inv Inventory, prov Provenance, chapters []Chapter, postCASGuard func(tx *sql.Tx) error) (bool, error) {
+func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected string, inv Inventory, prov Provenance, chapters []Chapter, postCASGuard func(tx *sql.Tx) error, reusedStaging string) (bool, error) {
 	invJSON, err := json.Marshal(inv)
 	if err != nil {
 		return false, err
@@ -371,10 +401,11 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 	}
 	defer tx.Rollback()
 	now := nowUTC()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO content_revisions
+	inserted, err := tx.ExecContext(ctx, `INSERT INTO content_revisions
 		(source_id, revision_id, inventory_sha256, chapter_count, inventory_json, provenance_json, published_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source_id, revision_id) DO NOTHING`,
-		sourceID, revision, inv.InventorySHA256, len(chapters), string(invJSON), string(provJSON), now); err != nil {
+		sourceID, revision, inv.InventorySHA256, len(chapters), string(invJSON), string(provJSON), now)
+	if err != nil {
 		return false, err
 	}
 	for _, c := range chapters {
@@ -412,6 +443,23 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 	if postCASGuard != nil {
 		if err := postCASGuard(tx); err != nil {
 			return false, err
+		}
+		if reusedStaging != "" {
+			// Only the first authorized writer may finish an uncommitted
+			// directory. A concurrent winner or a historical publication
+			// owns its original manifests forever.
+			n, err := inserted.RowsAffected()
+			if err != nil {
+				return false, err
+			}
+			if n == 1 {
+				if err := writeJSON(filepath.Join(reusedStaging, "inventory.json"), inv); err != nil {
+					return false, err
+				}
+				if err := writeJSON(filepath.Join(reusedStaging, "provenance.json"), prov); err != nil {
+					return false, err
+				}
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {

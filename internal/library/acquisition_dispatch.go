@@ -62,6 +62,29 @@ func checkDispatch(ctx context.Context, tx *sql.Tx, job DownloadJob, d Dispatch)
 	return b, err
 }
 
+// Persist a strict order between the lease and a subsequent change, even
+// when the clock stalls or steps backwards. Both writers hold a transaction
+// and use the existing fixed-width millisecond timestamps.
+func remoteChangeStamp(ctx context.Context, tx *sql.Tx, provider, source string) (string, error) {
+	var started string
+	err := tx.QueryRowContext(ctx, `SELECT started_at FROM acquisition_runs WHERE provider=? AND source_id=? AND status='running'`, provider, source).Scan(&started)
+	stamp := nowUTC()
+	if errors.Is(err, sql.ErrNoRows) {
+		return stamp, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if started >= stamp {
+		t, err := time.Parse(InstantLayout, started)
+		if err != nil {
+			return "", err
+		}
+		stamp = FormatInstant(t.Add(time.Millisecond))
+	}
+	return stamp, nil
+}
+
 // ClaimDispatch takes the lease, tests eligibility and increments exactly
 // one attempt under the same writer lock. The pre-read is just a snapshot.
 func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Duration, d Dispatch) (AcquisitionRun, DownloadJob, error) {
@@ -105,6 +128,15 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	}
 	now := time.Now().UTC()
 	stamp, until := FormatInstant(now), FormatInstant(now.Add(lease))
+	// A retry may begin within the same clock tick as the edit above.
+	// A logical start must include all changes already visible at claim.
+	var dirty string
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at),'') FROM acquisition_remote_chapters WHERE provider=? AND source_id=? AND dirty=1`, job.Provider, job.SourceID).Scan(&dirty); err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	if dirty > stamp {
+		stamp = dirty
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET attempts=attempts+1,lease_until=?,updated_at=?
  WHERE id=? AND status='queued' AND attempts=? AND attempts<max_attempts AND request_sha256=? AND trigger=?`,
 		until, stamp, jobID, job.Attempts, job.RequestSHA256, job.Trigger)
