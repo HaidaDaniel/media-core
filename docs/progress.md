@@ -730,3 +730,9 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0185 · In progress. Check exact device and new paths before writing. Keep live databases, units, secrets and service configuration untouched.
 
 0185 · In review. [Staging record](unified-media-library/evidence/nas-staging.md) lists the exact scope and limitations. New 0700 Safe library, private marker, versioned package, inactive operator settings and static unit verification completed. All 2,078 package paths compared as media-core. Live processes, timers and binary hashes unchanged. The operating system required a password for direct service-account execution of Node and findmnt. The tested client copy and the provisioned one have identical bytes. Chromium with a temporary Japanese font rendered the reader header in the repeat of the release test. No service cutover, provider access or live data test.
+
+0185 · Done. Candidate `a7c5b4275360300a811fdc94456eff8f08270b3b` passed report and planning checks, documented staging observations, independent review and gate. [The staging report](unified-media-library/evidence/nas-staging.md) records the boundaries. The delivered files are inactive. The running versions and services are unchanged. Production rollout and source admission remain open.
+
+```json
+{"runId":"verify-1798446135036-sifszb","status":"done","role":"implement","commitIds":["3b73cad","a7c5b42"],"diffId":"candidate:2bcfb6d7270ca682b5b522e0db7ddb69dbdcc255291647e3d5e951125371e059","provenance":{"owner":"codex-uml-resume","reviewer":"codex-stage-review-a","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798446136669-yanjjy","evidence-1798446138493-ezhtz8","evidence-1798446272215-ja1hi5"],"reviewFindings":["Staging scope passed. Direct service-account execution deferred."],"reason":"Private Safe directory, package contents, inactive settings and unchanged service state verified."}
+```
