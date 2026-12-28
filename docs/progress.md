@@ -810,3 +810,5 @@ Deployed `nas-hotfix-844edab` on vdndisk after the push. SHA-256 `a9ec026821296d
 ```json
 {"runId":"verify-1798452068053-89aqlj","status":"done","role":"implement","commitIds":["825c4b1","9fa18cd","844edab"],"diffId":"candidate:2ef20bdb7a65313ae41c40578e301b2fd4ba5f7746df248c200ac27650ffaf5a","provenance":{"owner":"codex-cover-ui","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798452077385-t4wk14","evidence-1798452077389-gjho59","evidence-1798452141997-rdgd4b"],"reviewFindings":[],"reason":"Planning, web verification, isolated release checks and APK gate passed. Installed asset and previews verified."}
 ```
+
+0190 · Planned. The height rule targets an unused grid class and only the heading opens the work. The catalog already stores work tags but the card, work detail and tag-only filter for works with no editions need coverage. Check connection settings separately from source checks and download jobs.
