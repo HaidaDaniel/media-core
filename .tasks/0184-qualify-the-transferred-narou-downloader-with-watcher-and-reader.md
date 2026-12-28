@@ -1,6 +1,6 @@
 # Task 0184 - Qualify the transferred Narou downloader with Watcher and Reader
 
-State: review
+State: done
 Owner: codex-uml-resume
 Mode: mvp
 Lane: testing
