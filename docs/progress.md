@@ -726,3 +726,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 ```
 
 0185 · Registered. The operator authorized creation of the private Safe folder, package staging and inactive settings on vdndisk, explicitly keeping current services untouched. This is a separate preparation step after 0184. No authorization for a maintenance window or migration.
+
+0185 · In progress. Check exact device and new paths before writing. Keep live databases, units, secrets and service configuration untouched.
+
+0185 · In review. [Staging record](unified-media-library/evidence/nas-staging.md) lists the exact scope and limitations. New 0700 Safe library, private marker, versioned package, inactive operator settings and static unit verification completed. All 2,078 package paths compared as media-core. Live processes, timers and binary hashes unchanged. The operating system required a password for direct service-account execution of Node and findmnt. The tested client copy and the provisioned one have identical bytes. Chromium with a temporary Japanese font rendered the reader header in the repeat of the release test. No service cutover, provider access or live data test.

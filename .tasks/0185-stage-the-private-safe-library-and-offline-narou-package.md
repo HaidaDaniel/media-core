@@ -1,7 +1,7 @@
 # Task 0185 - Stage the private Safe library and offline Narou package
 
-State: todo
-Owner: none
+State: review
+Owner: codex-uml-resume
 Mode: mvp
 Lane: deployment
 Type: deployment
