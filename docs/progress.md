@@ -736,3 +736,5 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 ```json
 {"runId":"verify-1798446135036-sifszb","status":"done","role":"implement","commitIds":["3b73cad","a7c5b42"],"diffId":"candidate:2bcfb6d7270ca682b5b522e0db7ddb69dbdcc255291647e3d5e951125371e059","provenance":{"owner":"codex-uml-resume","reviewer":"codex-stage-review-a","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798446136669-yanjjy","evidence-1798446138493-ezhtz8","evidence-1798446272215-ja1hi5"],"reviewFindings":["Staging scope passed. Direct service-account execution deferred."],"reason":"Private Safe directory, package contents, inactive settings and unchanged service state verified."}
 ```
+
+0186 · Registered after verifying publication of MC `cb38b0a` and RW `78b0505` on their integration branches. The operator requested deployment and backup preparation. Keep all existing services running. Rehearse migration and rollback with synthetic data only.
