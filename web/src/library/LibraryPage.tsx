@@ -7,7 +7,7 @@
 // keeps the prior list and count intact beside the error and a retry.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
-import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import type { ArtworkView } from "../artwork/artworkApi";
 import { FindMissingCovers } from "../artwork/FindMissingCovers";
@@ -17,7 +17,7 @@ import { WorkCardView } from "./WorkCardView";
 
 // Only remember the viewport and loaded range for recent history entries.
 // Fetch the cards again on return, including any edits made in the detail view.
-type ReturnPoint = { count: number; work: string; top: number };
+type ReturnPoint = { count: number; work: string; top: number; href: string; filtersOpen: boolean };
 const returnPoints = new Map<string, ReturnPoint>();
 const MAX_RETURN_POINTS = 20;
 
@@ -74,6 +74,10 @@ function applyCoverPicks(cards: WorkCardWire[], picks: ReadonlyMap<string, Artwo
 export function LibraryPage(): JSX.Element {
   const { key } = useLocation();
   const navigation = useNavigationType();
+  const navigate = useNavigate();
+  const searchBox = useRef<HTMLInputElement>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(() => returnPoints.get(key)?.filtersOpen ?? false);
   const [params, setParams] = useSearchParams();
   const query = params.get("query") ?? "";
   const kind = params.get("kind") ?? "";
@@ -141,6 +145,10 @@ export function LibraryPage(): JSX.Element {
     const index = items.findIndex(item => item.work_id === point.work);
     const card = list.current?.children[index];
     if (!card) return;
+    const links = Array.from(card.querySelectorAll<HTMLAnchorElement>("a"));
+    const target = links.find(link => link.getAttribute("href") === point.href)
+      ?? card.querySelector<HTMLAnchorElement>(".work-card-link");
+    target?.focus({ preventScroll: true });
     const delta = card.getBoundingClientRect().top - point.top;
     if (delta) window.scrollBy(0, delta);
   }, [items]);
@@ -189,6 +197,7 @@ export function LibraryPage(): JSX.Element {
           return;
         }
         restore.current = point ?? null;
+        if (point) setFiltersOpen(point.filtersOpen);
         returnPoints.delete(key);
         setItems(applyCoverPicks(payload.items, picks));
         setTotal(payload.total);
@@ -274,22 +283,26 @@ export function LibraryPage(): JSX.Element {
       });
   }
 
-  function rememberCard(work: string, card: HTMLLIElement) {
-    if (refreshing || error) return;
-    returnPoints.set(key, { count: items.length, work, top: card.getBoundingClientRect().top });
+  function rememberCard(work: string, card: HTMLLIElement, href: string) {
+    if (refreshing || (error && nextCursor === null)) return;
+    returnPoints.set(key, { count: items.length, work, href, filtersOpen, top: card.getBoundingClientRect().top });
     if (returnPoints.size > MAX_RETURN_POINTS) {
       const oldest = returnPoints.keys().next();
       if (!oldest.done) returnPoints.delete(oldest.value);
     }
   }
 
-  function setParam(name: string, value: string): void {
+  function withParam(name: string, value: string): URLSearchParams {
     const next = new URLSearchParams(params);
     // A select change can arrive while the debounce is still pending.
     setFilter(next, "query", text.trim());
     setFilter(next, "tag", tagText.trim());
     setFilter(next, name, value);
-    setParams(next);
+    return next;
+  }
+
+  function setParam(name: string, value: string): void {
+    setParams(withParam(name, value));
   }
 
   function resetFilters(): void {
@@ -297,6 +310,8 @@ export function LibraryPage(): JSX.Element {
     if (view === "list") {
       next.set("view", "list");
     }
+    searchBox.current?.focus();
+    setFiltersOpen(false);
     setText("");
     setTagText("");
     setParams(next);
@@ -311,6 +326,15 @@ export function LibraryPage(): JSX.Element {
     }
   }
 
+  const activeOptions = [
+    { name: "kind", value: kind.replaceAll("_", " ") },
+    { name: "consumption", value: consumption.replaceAll("_", " ") },
+    { name: "intention", value: intention === "none" ? "No intention" : intention.replaceAll("_", " ") },
+    { name: "tag", value: tag && "#" + tag },
+    { name: "min-rating", value: minRating ? minRating + "/10+" : "" },
+    { name: "sort", value: sort === "title" ? "" : "Sort by " + sort.replaceAll("_", " ") },
+    { name: "limit", value: limit === DEFAULT_LIMIT ? "" : limit + " per page" },
+  ].filter(option => option.value !== "");
   const countLabel = `${total} ${total === 1 ? "work" : "works"}`;
 
   return (
@@ -319,13 +343,30 @@ export function LibraryPage(): JSX.Element {
         <h2>Library</h2>
         <div className="library-actions">
           <Button
-            aria-pressed={view === "grid"}
             onClick={() => setParam("view", view === "grid" ? "list" : "")}
           >
             {view === "grid" ? "List view" : "Grid view"}
           </Button>
+          <Button variant="primary" onClick={() => navigate("/add")}>Add work</Button>
         </div>
       </div>
+
+      <form className="library-toolbar" role="search" onSubmit={(e) => e.preventDefault()}>
+        <label className="library-field library-field-search">
+          <span className="visually-hidden">Search</span>
+          <Input
+            type="search"
+            ref={searchBox}
+            value={text}
+            placeholder="Search by title or alias"
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        <Button ref={filterButton} aria-expanded={filtersOpen} aria-controls="catalog-filters"
+          onClick={() => setFiltersOpen(open => !open)}>
+          Filters{activeOptions.length > 0 ? " (" + activeOptions.length + ")" : ""}
+        </Button>
+      </form>
 
       <div className="library-tabs" role="group" aria-label="Media type">
         <Button
@@ -349,16 +390,7 @@ export function LibraryPage(): JSX.Element {
         ))}
       </div>
 
-      <form className="library-toolbar" role="search" onSubmit={(e) => e.preventDefault()}>
-        <label className="library-field library-field-search">
-          <span>Search</span>
-          <Input
-            type="search"
-            value={text}
-            placeholder="Title or alias"
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
+      <div id="catalog-filters" className="library-filter-panel" hidden={!filtersOpen}>
         <label className="library-field">
           <span>Medium</span>
           <Select value={kind} onChange={(e) => setParam("kind", e.target.value)}>
@@ -381,12 +413,6 @@ export function LibraryPage(): JSX.Element {
             ))}
           </Select>
         </label>
-        <div className="library-actions">
-          <Button onClick={resetFilters}>Reset</Button>
-        </div>
-      </form>
-
-      <div className="library-filter-panel">
         <label className="library-field">
           <span>Intention</span>
           <Select value={intention} onChange={(e) => setParam("intention", e.target.value)}>
@@ -449,6 +475,21 @@ export function LibraryPage(): JSX.Element {
         </label>
       </div>
 
+      {(activeOptions.length > 0 || query !== "") && (
+        <div className="library-chips" role="group" aria-label="Active filters">
+          {activeOptions.map(({ name, value }) => (
+            <Button key={name} size="sm" aria-label={"Remove " + value}
+              onClick={() => {
+                filterButton.current?.focus();
+                setParam(name, "");
+              }}>
+              <span>{value}</span> <span aria-hidden="true">×</span>
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" onClick={resetFilters}>Reset</Button>
+        </div>
+      )}
+
       {total !== null && (
         <p className="library-count" role="status">
           {countLabel}
@@ -474,9 +515,9 @@ export function LibraryPage(): JSX.Element {
       ) : error !== null && items.length === 0 ? null : items.length === 0 ? (
         <EmptyState
           className="library-empty"
-          title="No works match the current filters."
-          actionLabel="Reset filters"
-          onAction={resetFilters}
+          title={activeFilter ? "No works match the current filters." : "Your library is empty."}
+          actionLabel={activeFilter ? "Reset filters" : "Add your first work"}
+          onAction={activeFilter ? resetFilters : () => navigate("/add")}
         />
       ) : (
         <>
@@ -488,9 +529,11 @@ export function LibraryPage(): JSX.Element {
           <ul ref={list} className={view === "grid" ? "library-list library-cards" : "library-list"}>
             {items.map((card) => (
               <li key={card.work_id} onClickCapture={(event) => {
-                if (event.target instanceof Element && event.target.closest("a[href^='/']") &&
+                const href = event.target instanceof Element
+                  ? event.target.closest("a[href^='/']")?.getAttribute("href") : null;
+                if (href &&
                     !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-                  rememberCard(card.work_id, event.currentTarget);
+                  rememberCard(card.work_id, event.currentTarget, href);
                 }
               }}>
                 <WorkCardView
@@ -498,6 +541,7 @@ export function LibraryPage(): JSX.Element {
                   states={states}
                   view={view}
                   activeFilter={activeFilter}
+                  tagLink={name => "/?" + withParam("tag", name).toString()}
                 />
               </li>
             ))}

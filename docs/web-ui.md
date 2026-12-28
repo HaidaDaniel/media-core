@@ -19,6 +19,13 @@ Library filter state lives in URL parameters for refresh/back; debounce search w
 
 ### Search and return navigation
 
+The catalog has a single title search. **Filters** reveals the full set
+of fields. The chips remove one condition at a time. A work tag replaces
+the tag while retaining the title, medium, sort, page size and view.
+Reset collapses the filters and focuses Search. A filtered miss offers
+reset. An empty collection leads to Quick add. The phone grid fits two
+covers per row. Unavailable covers use a local title initial.
+
 Search and Tag apply together. Pausing between words keeps the space in
 the input while the URL carries trimmed values. Changing a filter or sort
 during **Load more** starts a fresh list and discards the old response.
@@ -26,7 +33,8 @@ during **Load more** starts a fresh list and discards the old response.
 Open a work or edition from the catalog and use browser Back to return to
 the card. The current tab remembers the loaded range and card position for
 up to 20 recent history entries. It requests fresh pages with the original
-filters and page size. A full reload starts on the first page.
+filters and page size. Focus returns to the original link or to the same
+work if its edition disappeared. A full reload starts on the first page.
 
 ### Cards, tags and release checks
 

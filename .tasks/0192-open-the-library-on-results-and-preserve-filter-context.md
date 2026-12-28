@@ -1,7 +1,7 @@
 # Task 0192 - Open the library on results and preserve filter context
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
 Type: feature

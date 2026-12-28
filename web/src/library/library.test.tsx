@@ -197,9 +197,16 @@ describe("library listing", () => {
 });
 
 describe("library states", () => {
-  it("shows the empty state with a reset action", async () => {
+  it("offers Quick add when the library itself is empty", async () => {
     mockListWorks.mockResolvedValueOnce(payload([]));
-    renderPage("/");
+    renderPage("/?sort=rating&view=list");
+    fireEvent.click(await screen.findByRole("button", { name: "Add your first work" }));
+    expect(screen.getByTestId("url").textContent).toBe("/add");
+  });
+
+  it("shows the filtered empty state with a reset action", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([]));
+    renderPage("/?query=absent");
     expect(await screen.findByText("No works match the current filters.")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Reset filters" })).not.toBeNull();
     expect(screen.getByText("0 works")).not.toBeNull();
@@ -280,6 +287,7 @@ describe("library states", () => {
   it("offers every valid kind and consumption value in the filters", async () => {
     renderPage("/");
     expect(await screen.findByText("Static Bloom")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     const kinds = within(screen.getByLabelText("Medium")).getAllByRole("option");
     expect(kinds.length).toBe(14); // "All" plus the 13 valid kinds
     expect(kinds.some((o) => (o as HTMLOptionElement).value === "unknown")).toBe(true);
@@ -400,6 +408,33 @@ describe("catalog search and return navigation", () => {
     expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "new", sort: "updated_at" }));
   });
 
+  it("restores page two even if page three failed", async () => {
+    function Detail() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(-1)}>Back</button>;
+    }
+    const second = card({ work_id: "two", titles: [title("Second")] });
+    mockListWorks.mockResolvedValueOnce(payload([card()], "two", 3))
+      .mockResolvedValueOnce(payload([second], "three", 3))
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(payload([card()], "new", 3))
+      .mockResolvedValueOnce(payload([second], "next", 3));
+    render(<MemoryRouter>
+      <Routes>
+        <Route path="/" element={<LibraryPage />} />
+        <Route path="/works/:id" element={<Detail />} />
+      </Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByText("Load more"));
+    await screen.findByText("Second");
+    fireEvent.click(screen.getByText("Load more"));
+    await screen.findByText("Retry");
+    fireEvent.click(screen.getByText("Second"));
+    fireEvent.click(await screen.findByText("Back"));
+    expect((await screen.findByText("Second")).closest("a")).toBe(document.activeElement);
+    expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "new" }));
+  });
+
   it("rebuilds the loaded range from fresh cursors on Back and accepts a shorter catalog", async () => {
     function Detail() {
       const navigate = useNavigate();
@@ -423,7 +458,7 @@ describe("catalog search and return navigation", () => {
     fireEvent.click(screen.getByText("Load more"));
     fireEvent.click(await screen.findByText("Third"));
     fireEvent.click(await screen.findByText("Back"));
-    expect(await screen.findByText("Renamed")).not.toBeNull();
+    expect((await screen.findByText("Renamed")).closest("a")).toBe(document.activeElement);
     expect(screen.queryByText("Second")).toBeNull();
     expect(screen.queryByText("Load more")).toBeNull();
     expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "fresh", limit: 10 }));

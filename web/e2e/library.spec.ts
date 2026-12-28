@@ -371,6 +371,7 @@ test("scenario A: a watched anime stays connected to its unread manga source", a
   await search.fill(ruTitle);
   await expect(page.getByRole("status")).toHaveText("1 work");
   await search.fill("");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Tag").fill(tag);
   await expect(page.getByRole("status")).toHaveText("1 work");
   await expect(card).toBeVisible();

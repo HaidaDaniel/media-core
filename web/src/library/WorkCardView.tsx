@@ -42,9 +42,10 @@ interface WorkCardViewProps {
   view: "grid" | "list";
   // Marks the server-matched editions when a search or filter is active.
   activeFilter: boolean;
+  tagLink: (tag: string) => string;
 }
 
-export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewProps): JSX.Element {
+export function WorkCardView({ card, states, view, activeFilter, tagLink }: WorkCardViewProps): JSX.Element {
   const preferred = card.titles.find((t) => t.preferred) ?? card.titles[0];
   const aliases = card.titles.filter((t) => t.id !== preferred?.id);
   const matched = new Set(card.matched_edition_ids);
@@ -58,7 +59,7 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
         view === "grid" ? "work-card work-card-cards" : "work-card work-card-list"
       }
     >
-      <div className="work-card-media">
+      <div className="work-card-media" data-initial={Array.from(preferred?.text.trim() ?? "")[0]}>
         <CoverImage src={artwork?.image_url ?? null} label={preferred?.text} />
         {artwork && !source && <span className="work-card-provider">{artwork.provider}</span>}
         {source !== null && (
@@ -94,7 +95,7 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
         {tags.length > 0 && (
           <div className="work-card-tags" aria-label="Work tags">
             {tags.slice(0, 2).map((tag) => (
-              <Link key={tag} to={`/?tag=${encodeURIComponent(tag)}`} title={tag}>#{tag}</Link>
+              <Link key={tag} to={tagLink(tag)} title={tag}>#{tag}</Link>
             ))}
             {tags.length > 2 && <span title={tags.slice(2).join(", ")}>+{tags.length - 2}</span>}
           </div>
