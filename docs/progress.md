@@ -904,3 +904,11 @@ the full library package. All other HTTP tests passed in a diagnostic run.
 Leave the full check intact for a capable host. Do not count this as a
 gate pass. The separate sibling-version and manual publication work
 remains open in 0138, 0139 and 0148.
+
+### 0195 · Edition status and intention on catalog cards
+
+Done. The original browser trace requested one list plus two edition details. The same fixture now uses one list and zero edition detail GETs. The manga has both Not started and Saved while its anime has Completed. The store uses the same effective values as filtering. The first Go run failed without retained diagnostic output. A resume on unchanged 6b51a2b passed the Go check. APK reused the passing plan, TypeScript, Vitest and seven Chromium checks from verify-1798475283571-h6vcyo. No schema or deployment change.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798475399006-myzcpy","status":"done","role":"implement","commitIds":["6b51a2bfda338f5f9d96f661fe3f7923dafce383"],"diffId":"candidate:04af71b8758426040854b7473ecdb2b8fd86389476696ce1402aac80ccf8f397","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798475360072-ppbi83","evidence-1798475437453-f1e3uo","evidence-1798475360083-4zehvz","evidence-1798475360089-bf3sgd"],"reviewFindings":[],"reason":"Required checks and APK gate passed on disposable data."}
+```
