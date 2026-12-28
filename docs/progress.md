@@ -698,3 +698,5 @@ Both review probes passed after the fix, including inode reuse with the updated 
 ```json
 {"runId":"verify-1798440208530-5xiwf2","status":"done","role":"implement","commitIds":["7221b0c","8095b46","788184b","5ad2138"],"diffId":"candidate:1e64e347f6b9052ae4b0c509b7adf8fc2b08868e507d0fc306adc4586513369d","provenance":{"owner":"codex-uml-resume","reviewer":"codex-mount-review-c","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798440244779-rsbz6h","evidence-1798440253180-9x1s36","evidence-1798440418792-qrxv16"],"reviewFindings":[],"reason":"Storage guard verified on isolated fixtures. Both change requests resolved and independent review and gate passed."}
 ```
+
+0183 · Registered a W1 follow-up to 0130 outside the frozen campaign inventory. The focused web run (content, reader and release screens, three workers) failed one of 60 tests at `content.test.tsx:436`. After the receipt appeared, the latest recorded request still had `jobs_before: "job-10"` instead of page 1 alone. Four unchanged repeats passed. In Downloads the receipt is visible before the download status effect necessarily starts the new GET. Only the component test needs a change.

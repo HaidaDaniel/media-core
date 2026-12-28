@@ -219,6 +219,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0180](../.tasks/0180-install-the-verified-reader-and-exchange-with-dispatch-disabled.md) | Install the verified reader and exchange with dispatch disabled | 0150, 0163, 0117 | critical | W2-E | todo |
 | [0181](../.tasks/0181-fail-closed-on-changed-storage-identity-in-every-content-writer.md) | Fail closed on changed storage identity in every content writer | 0113, 0114 | high | W1 | todo |
 | [0182](../.tasks/0182-choose-a-staged-book-and-edition-without-entering-internal-ids.md) | Choose a staged book and edition without entering internal IDs | 0132, 0128 | medium | W1 | todo |
+| [0183](../.tasks/0183-stabilize-download-history-refresh-after-a-retry.md) | Stabilize download history refresh after a retry | 0130 | low | W1 | todo |
 
 ## Execution path and observable increments
 
@@ -256,7 +257,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
