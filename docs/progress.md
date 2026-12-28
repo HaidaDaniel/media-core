@@ -764,3 +764,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0117 · Released after a successful rollback. The approved 020763f passed an isolated schema 13 → 24 migration and v2 restore with the original application rows intact, mobile browser login and API separation on disposable data. On vdndisk both guarded services rejected the library at startup. The operator script returned the previous binary, exact cold DB and its journals, original unit settings and both timers. HTTP returned 200 and TLS MCP required authentication. The failed state is held privately on Safe. Under systemd 255, a disposable user service reproduced openat2 returning ENOSYS with RestrictSUIDSGID=yes alone. The same fixture passed with the other hardening directives. Keep this policy and resolve compatibility before another attempt.
 
 0187 · Registered to address the observed Linux service incompatibility without relaxing the storage identity contract or any installed unit. This task is limited to code and isolated tests.
+
+0187 · In progress. Check each directory component and pin the marker before reading its bytes.
+
+0187 · In review. Each path component is opened under its pinned parent with O_NOFOLLOW and O_DIRECTORY. Only a pinned regular single-link marker on the same statx mount may be opened for reading. Existing mount checks and new ancestor, hard link, FIFO and wrong-mount cases passed. The operator approved a corrected build for 0117 after tests, an independent review and a service-equivalent isolated trial. Unit hardening stays intact.

@@ -72,7 +72,10 @@ a missing library.
 
 On Linux the process opens the directory without following symlinks, pins
 its descriptor and checks the mount ID, device and inode before publication.
-This requires `openat2`, `statx` mount IDs and procfs. A downloader child
+The process uses `openat` with a pinned parent and no symlink traversal for
+each path component. It checks the marker descriptor for a regular file
+with one link on the same mount before reading through procfs. Missing
+`statx` mount IDs or unavailable procfs stop guarded access. A downloader child
 must be able to use the parent's pinned `/proc/<pid>/fd/<fd>` path. Loss
 of that access fails the operation. A replacement at the old path cannot
 redirect in-flight file writes or cleanup there. A detected mount change

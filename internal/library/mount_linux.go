@@ -1,20 +1,40 @@
 package library
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
-// O_PATH pins the directory and mount. NO_SYMLINKS covers every ancestor.
-// A bind mount of the same directory has the same device and inode but a
-// different mount ID. Unsupported kernels must fail closed in guarded mode.
+// RestrictSUIDSGID on systemd 255 can reject openat2 with ENOSYS.
+// Resolve exactly one name per pinned parent. O_DIRECTORY also rejects
+// a symlink descriptor that O_PATH|O_NOFOLLOW alone would accept.
+func openMountDir(path string) (int, error) {
+	if !filepath.IsAbs(path) || path == "/" || filepath.Clean(path) != path {
+		return -1, ErrMountUnavailable
+	}
+	const flags = unix.O_PATH | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
+	dir, err := unix.Open("/", flags, 0)
+	if err != nil {
+		return -1, err
+	}
+	for name := range strings.SplitSeq(path[1:], "/") {
+		child, err := unix.Openat(dir, name, flags, 0)
+		unix.Close(dir)
+		if err != nil {
+			return -1, err
+		}
+		dir = child
+	}
+	return dir, nil
+}
+
 func openMount(path string) (*os.File, mountIdentity, error) {
-	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{
-		Flags:   unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
-		Resolve: unix.RESOLVE_NO_SYMLINKS,
-	})
+	fd, err := openMountDir(path)
 	if err != nil {
 		return nil, mountIdentity{}, err
 	}
@@ -25,7 +45,7 @@ func openMount(path string) (*os.File, mountIdentity, error) {
 		return nil, mountIdentity{}, ErrMountUnavailable
 	}
 	dir := os.NewFile(uintptr(fd), path)
-	marker, err := readMountMarker(fd)
+	marker, err := readMountMarker(fd, st.Mnt_id)
 	if err != nil {
 		dir.Close()
 		return nil, mountIdentity{}, err
@@ -35,30 +55,33 @@ func openMount(path string) (*os.File, mountIdentity, error) {
 
 func inspectMount(path string) (mountIdentity, error) {
 	dir, id, err := openMount(path)
-	if err == nil {
+	if dir != nil {
 		dir.Close()
 	}
 	return id, err
 }
 
-// Device and inode numbers can both be reused between invocations.
-// Require an independently provisioned, regular, bounded file under the
-// opened root. A link or nested mount cannot supply another root's ID.
-func readMountMarker(dir int) (string, error) {
-	const name = ".media-core-root"
-	fd, err := unix.Openat2(dir, name, &unix.OpenHow{
-		Flags:   unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NONBLOCK,
-		Resolve: unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_XDEV,
-	})
+// Pin metadata first. A bind mount can share device and inode numbers
+// with the expected file, so require its mount ID before opening for I/O.
+func readMountMarker(dir int, mountID uint64) (string, error) {
+	fd, err := unix.Openat(dir, ".media-core-root", unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return "", err
 	}
-	file := os.NewFile(uintptr(fd), name)
-	defer file.Close()
-	var st unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Size != 65 {
+	defer unix.Close(fd)
+	var st unix.Statx_t
+	const mask = unix.STATX_MNT_ID | unix.STATX_TYPE | unix.STATX_NLINK | unix.STATX_SIZE
+	if unix.Statx(fd, "", unix.AT_EMPTY_PATH, mask, &st) != nil || st.Mask&mask != mask ||
+		st.Mnt_id != mountID || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Size != 65 {
 		return "", ErrMountUnavailable
 	}
+	// Reopen the validated object through the same procfs required by Mount.
+	// Replacing the directory entry cannot redirect this read.
+	file, err := os.Open(fmt.Sprintf("/proc/self/fd/%d", fd))
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, 66))
 	if err != nil || len(data) != 65 || data[64] != '\n' || !validSHA(string(data[:64])) {
 		return "", ErrMountUnavailable

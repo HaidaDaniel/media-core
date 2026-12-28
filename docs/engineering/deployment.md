@@ -531,6 +531,13 @@ before changing paths. Do not guess the mount from the disk label.
   under an absent mount. These checks apply to startup. Task 0181 covers
   direct commands and changes while processes are running.
 
+Keep `RestrictSUIDSGID=yes`. On vdndisk with systemd 255 the policy made
+`openat2` return `ENOSYS` even for a read-only directory descriptor. Use
+the component-wise Linux guard from 0187. Test the release with disposable
+state, a temporary marker and the installed unit restrictions. Verify both
+successful startup and refusal with a different identity before switching.
+Static unit validation alone cannot establish syscall availability.
+
 Local evidence on Linux amd64 with Go 1.27.1 and systemd 255.
 `go test -count=1 -v -run TestSafeVolumeOverrides ./tests/packaging`
 first failed on the missing drop-in. Sandbox verification then exposed

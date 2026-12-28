@@ -1,7 +1,7 @@
 # Task 0187 - Open guarded library paths under systemd hardening
 
-State: todo
-Owner: none
+State: review
+Owner: codex-uml-resume
 Mode: mvp
 Lane: implementation
 Type: feature
