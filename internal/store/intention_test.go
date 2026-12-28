@@ -184,3 +184,23 @@ func TestIntentionInvalidAndStale(t *testing.T) {
 		t.Fatalf("intention rows = %d, want 0 after failures", got)
 	}
 }
+
+func TestIntentionRapidChanges(t *testing.T) {
+	db := openMigrated(t, t.TempDir())
+	defer db.Close()
+	now := libraryNow()
+	w := mustWork(t, db, now, "Saved title")
+	e, _ := mustEdition(t, db, now, w, domain.KindManga, "Manga")
+	for i, value := range []string{"saved", IntentionNone, "planned"} {
+		e = mustSetIntention(t, db, now, e, e.Revision, IntentionInput{Value: value})
+		o := e.Intention
+		if o == nil || o.Value != value || !o.ObservedAt.Equal(now) || !o.RecordedAt.Equal(now.Add(time.Duration(i)*time.Millisecond)) {
+			t.Fatalf("step %d, want %s in write order, got %+v", i, value, o)
+		}
+	}
+	e = mustSetIntention(t, db, now, e, e.Revision, IntentionInput{Value: "planned"})
+	_, total, err := db.SearchLibrary(ctx(t), LibraryQuery{Sort: SortTitle, Intentions: []domain.Intention{domain.IntentionPlanned}})
+	if err != nil || total != 1 || e.Revision != 3 || countIntentionRows(t, db, e.ID) != 3 {
+		t.Fatalf("planned search or repeated write: total=%d revision=%d err=%v", total, e.Revision, err)
+	}
+}

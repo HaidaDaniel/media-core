@@ -1,7 +1,7 @@
 # Task 0205 - Keep rapid personal status changes in write order
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
 Type: fix

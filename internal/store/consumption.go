@@ -158,6 +158,18 @@ func (d *Database) checkConsumptionSupersede(ctx context.Context, tx *sql.Tx, ed
 	return nil
 }
 
+// personalStatusRecordedAt orders implicit transitions while the edition
+// is locked. Fixed millisecond precision can otherwise leave a random UUID
+// to break a tie. Keep the observed instant intact and let the recording
+// clock catch up after a burst. Backdated observations retain their order.
+func personalStatusRecordedAt(now, observed, recorded time.Time) time.Time {
+	tick := now.Truncate(time.Millisecond)
+	if !tick.Before(observed) && !tick.After(recorded) {
+		return recorded.Add(time.Millisecond)
+	}
+	return now
+}
+
 // SetConsumption records one personal consumption observation for an
 // edition. The current state is the last non-superseded observation by
 // (observed_at, recorded_at, id). A request for the same current value is a
@@ -203,10 +215,14 @@ func (d *Database) SetConsumption(ctx context.Context, now time.Time, editionID 
 				return Edition{}, err
 			}
 		}
+		recordedAt := now
+		if in.ObservedAt.IsZero() && current != nil {
+			recordedAt = personalStatusRecordedAt(now, current.ObservedAt, current.RecordedAt)
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO consumption_observations (id, edition_id, value, observed_at, recorded_at, actor, reason, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, editionID, in.Value, instantUTC(observedAt), instantUTC(now), string(actorJSON), in.Reason, in.SupersedesID); err != nil {
+			id, editionID, in.Value, instantUTC(observedAt), instantUTC(recordedAt), string(actorJSON), in.Reason, in.SupersedesID); err != nil {
 			return Edition{}, fmt.Errorf("store: insert consumption observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {

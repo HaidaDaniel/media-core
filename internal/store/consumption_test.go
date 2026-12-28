@@ -311,3 +311,41 @@ func TestConsumptionFilter(t *testing.T) {
 	want(t, ids(LibraryQuery{Query: "alpha", Consumptions: []domain.Consumption{domain.ConsumptionCompleted}}), eA.ID)
 	want(t, ids(LibraryQuery{Query: "alpha", Consumptions: []domain.Consumption{domain.ConsumptionInProgress}}))
 }
+
+func TestConsumptionRapidChanges(t *testing.T) {
+	db := openMigrated(t, t.TempDir())
+	defer db.Close()
+	base := libraryNow()
+	w := mustWork(t, db, base, "Series")
+	e, _ := mustEdition(t, db, base, w, domain.KindAnime, "Anime")
+	// All four writes fall in one stored millisecond. UUID order must not
+	// decide which transition is current, including after a retraction.
+	for i, value := range []string{"in_progress", "dropped", ConsumptionUnknown, "paused"} {
+		now := base.Add(time.Duration(i+1) * 100 * time.Microsecond)
+		e = mustSetConsumption(t, db, now, e, e.Revision, ConsumptionInput{Value: value})
+		o := e.Consumption
+		if o == nil || o.Value != value || !o.ObservedAt.Equal(base) || !o.RecordedAt.Equal(base.Add(time.Duration(i)*time.Millisecond)) {
+			t.Fatalf("step %d, want %s in write order, got %+v", i, value, o)
+		}
+	}
+	// An explicit earlier observation still belongs to history.
+	e = mustSetConsumption(t, db, base.Add(time.Second), e, e.Revision, ConsumptionInput{Value: "completed", ObservedAt: base.Add(-time.Minute)})
+	cards, total, err := db.SearchLibrary(ctx(t), LibraryQuery{Sort: SortTitle, Consumptions: []domain.Consumption{domain.ConsumptionPaused}})
+	if err != nil || total != 1 || len(cards) != 1 || cards[0].Work.ID != w.ID || countConsumptionRows(t, db, e.ID) != 5 {
+		t.Fatalf("paused search or history after backfill: total=%d err=%v", total, err)
+	}
+}
+
+func TestPersonalStatusRecordingClock(t *testing.T) {
+	base := libraryNow()
+	// The next millisecond is still inside a burst of writes.
+	recorded := base.Add(3 * time.Millisecond)
+	if got := personalStatusRecordedAt(base.Add(time.Millisecond), base, recorded); !got.Equal(recorded.Add(time.Millisecond)) {
+		t.Fatalf("burst clock = %v", got)
+	}
+	for _, now := range []time.Time{base.Add(-time.Second), base.Add(time.Second)} {
+		if got := personalStatusRecordedAt(now, base, recorded); !got.Equal(now) {
+			t.Fatalf("unexpected recording clock shift from %v to %v", now, got)
+		}
+	}
+}
