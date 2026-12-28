@@ -1,7 +1,7 @@
 # Task 0191 - Fix library search and restore paged results after navigation
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-qa191
 Mode: mvp
 Lane: implementation
 Type: bugfix

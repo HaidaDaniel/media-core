@@ -68,6 +68,9 @@ def check_edit_scope(task_id, text, card):
 def main():
     tasks = {}
     for path in sorted((ROOT / '.tasks').rglob('*.md')):
+        # APK validates its own deferred cards separately from executable tasks.
+        if path.parent == ROOT / '.tasks' / 'backlog':
+            continue
         text = path.read_text()
         match = re.match(r'# Task (\d{4}) - (.+)\n', text)
         if not match:

@@ -17,6 +17,17 @@ Routes: `/`, `/add`, `/works/:id`, `/editions/:id`, `/activity`, `/login`. Relat
 
 Library filter state lives in URL parameters for refresh/back; debounce search without changing semantics, cancel obsolete requests. Counts reflect current filters before pagination. Show missing metadata as “Unknown”/“No rating”, not fabricated covers or source facts. Covers come only from an explicit, user-confirmed provider selection; a missing, cleared or unreadable cover uses a neutral placeholder (an image load failure swaps to it). Only candidates with a locally previewed, selectable image are returned. The “one confident match” label requires a score of at least 0.9; a weaker single result is shown as a possible match. Cancel aborts the in-flight discovery request. Search matches aliases and labels the match.
 
+### Search and return navigation
+
+Search and Tag apply together. Pausing between words keeps the space in
+the input while the URL carries trimmed values. Changing a filter or sort
+during **Load more** starts a fresh list and discards the old response.
+
+Open a work or edition from the catalog and use browser Back to return to
+the card. The current tab remembers the loaded range and card position for
+up to 20 recent history entries. It requests fresh pages with the original
+filters and page size. A full reload starts on the first page.
+
 ### Cards, tags and release checks
 
 The title link covers the work card in both grid and list views. Edition links,

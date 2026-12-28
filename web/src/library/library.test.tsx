@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { LibraryPage } from "./LibraryPage";
 import type {
@@ -78,7 +78,7 @@ function renderPage(path = "/"): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockListWorks.mockResolvedValue(payload([card()]));
+  mockListWorks.mockReset().mockResolvedValue(payload([card()]));
   mockEditionConsumption.mockResolvedValue("completed");
 });
 
@@ -335,5 +335,97 @@ describe("library advanced filters", () => {
       }),
     );
     expect(screen.getByTestId("url").textContent).toBe("/");
+  });
+});
+
+describe("catalog search and return navigation", () => {
+  it("preserves spaces in both input drafts and commits both filters together", async () => {
+    renderPage("/?kind=web_novel");
+    await screen.findByText("Static Bloom");
+    const query = screen.getByLabelText("Search") as HTMLInputElement;
+    const tag = screen.getByLabelText("Tag") as HTMLInputElement;
+    fireEvent.change(query, { target: { value: "Из " } });
+    fireEvent.change(tag, { target: { value: "мой " } });
+    await vi.waitFor(() => expect(mockListWorks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: "Из", tags: ["мой"], kind: ["web_novel"] }),
+    ));
+    expect(query.value).toBe("Из ");
+    expect(tag.value).toBe("мой ");
+    fireEvent.change(query, { target: { value: query.value + "мечтателя" } });
+    fireEvent.change(tag, { target: { value: tag.value + "тег" } });
+    await vi.waitFor(() => expect(mockListWorks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: "Из мечтателя", tags: ["мой тег"] }),
+    ));
+    expect(mockListWorks).toHaveBeenCalledTimes(3);
+  });
+
+  it("commits a pending search with a sort change and drops pending input on Back", async () => {
+    function Back() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(-1)}>Back</button>;
+    }
+    render(<MemoryRouter>
+      <LibraryPage />
+      <Back />
+      <LocationProbe />
+    </MemoryRouter>);
+    await screen.findByText("Static Bloom");
+    const query = screen.getByLabelText("Search") as HTMLInputElement;
+    fireEvent.change(query, { target: { value: "мечтателя" } });
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "rating" } });
+    expect(screen.getByTestId("url").textContent).toContain("query=");
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "updated_at" } });
+    fireEvent.change(query, { target: { value: "discard" } });
+    fireEvent.click(screen.getByText("Back"));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 350)); });
+    expect(query.value).toBe("мечтателя");
+    expect(screen.getByTestId("url").textContent).toContain("sort=rating");
+  });
+
+  it("releases the button when sort supersedes an outstanding page", async () => {
+    let release!: (page: LibraryListWire) => void;
+    mockListWorks.mockResolvedValueOnce(payload([card()], "old", 2))
+      .mockImplementationOnce(() => new Promise<LibraryListWire>(resolve => { release = resolve; }))
+      .mockResolvedValueOnce(payload([card()], "new", 2))
+      .mockResolvedValueOnce(payload([card({ work_id: "new", titles: [title("New page")] })], null, 2));
+    renderPage("/");
+    fireEvent.click(await screen.findByText("Load more"));
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "updated_at" } });
+    await act(async () => release(payload([card({ work_id: "old", titles: [title("Old page")] })])));
+    expect(screen.queryByText("Old page")).toBeNull();
+    const more = await screen.findByText("Load more") as HTMLButtonElement;
+    expect(more.disabled).toBe(false);
+    fireEvent.click(more);
+    expect(await screen.findByText("New page")).not.toBeNull();
+    expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "new", sort: "updated_at" }));
+  });
+
+  it("rebuilds the loaded range from fresh cursors on Back and accepts a shorter catalog", async () => {
+    function Detail() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(-1)}>Back</button>;
+    }
+    const second = card({ work_id: "two", titles: [title("Second")] });
+    const third = card({ work_id: "three", titles: [title("Third")] });
+    mockListWorks.mockResolvedValueOnce(payload([card()], "two", 3))
+      .mockResolvedValueOnce(payload([second], "three", 3))
+      .mockResolvedValueOnce(payload([third], null, 3))
+      .mockResolvedValueOnce(payload([card()], "fresh", 2))
+      .mockResolvedValueOnce(payload([{ ...third, titles: [title("Renamed")] }], null, 2));
+    render(<MemoryRouter initialEntries={["/?limit=10&view=list"]}>
+      <Routes>
+        <Route path="/" element={<LibraryPage />} />
+        <Route path="/works/:id" element={<Detail />} />
+      </Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByText("Load more"));
+    await screen.findByText("Second");
+    fireEvent.click(screen.getByText("Load more"));
+    fireEvent.click(await screen.findByText("Third"));
+    fireEvent.click(await screen.findByText("Back"));
+    expect(await screen.findByText("Renamed")).not.toBeNull();
+    expect(screen.queryByText("Second")).toBeNull();
+    expect(screen.queryByText("Load more")).toBeNull();
+    expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "fresh", limit: 10 }));
   });
 });

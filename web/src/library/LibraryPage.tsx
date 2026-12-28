@@ -5,15 +5,21 @@
 // The prior list and count stay visible until a response succeeds, so a
 // failed first load shows the error alone and a failed change or page load
 // keeps the prior list and count intact beside the error and a retry.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import type { ArtworkView } from "../artwork/artworkApi";
 import { FindMissingCovers } from "../artwork/FindMissingCovers";
 import { Button, EmptyState, Input, Select, Skeleton } from "../ui";
 import { editionConsumption, listWorks, type WorkCardWire } from "./libraryApi";
 import { WorkCardView } from "./WorkCardView";
+
+// Only remember the viewport and loaded range for recent history entries.
+// Fetch the cards again on return, including any edits made in the detail view.
+type ReturnPoint = { count: number; work: string; top: number };
+const returnPoints = new Map<string, ReturnPoint>();
+const MAX_RETURN_POINTS = 20;
 
 const SEARCH_DEBOUNCE_MS = 250;
 const LIMITS = [10, 30, 50, 100];
@@ -48,6 +54,11 @@ const SORTS = ["title", "created_at", "updated_at", "rating"];
 // below keeps every valid kind available.
 const QUICK_KINDS = ["manga", "anime", "book", "manhwa", "web_novel", "manhua", "movie", "tv"];
 
+function setFilter(params: URLSearchParams, name: string, value: string) {
+  if (value) params.set(name, value);
+  else params.delete(name);
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "the library could not be loaded";
 }
@@ -61,6 +72,8 @@ function applyCoverPicks(cards: WorkCardWire[], picks: ReadonlyMap<string, Artwo
 }
 
 export function LibraryPage(): JSX.Element {
+  const { key } = useLocation();
+  const navigation = useNavigationType();
   const [params, setParams] = useSearchParams();
   const query = params.get("query") ?? "";
   const kind = params.get("kind") ?? "";
@@ -96,55 +109,59 @@ export function LibraryPage(): JSX.Element {
   const pendingPicks = useRef(new Set<Map<string, ArtworkView>>());
   const knownStates = useRef(new Set<string>());
 
-  // Keep the inputs in sync with the URL (back/forward and resets).
+  // A pause after a space commits the trimmed search to the URL, but the
+  // next word still needs the separator in the editable draft.
   useEffect(() => {
-    setText(query);
-  }, [query]);
+    // Back/Forward also cancels an uncommitted draft when only the sort changed.
+    setText(value => navigation !== "POP" && value.trim() === query ? value : query);
+    setTagText(value => navigation !== "POP" && value.trim() === tag ? value : tag);
+  }, [key, navigation, query, tag]);
 
+  // Both fields must update the same URL snapshot, including when pasted
+  // or edited inside a single debounce interval.
   useEffect(() => {
-    setTagText(tag);
-  }, [tag]);
-
-  // Debounce the typed search before it changes the URL.
-  useEffect(() => {
-    if (text === query) {
-      return;
-    }
+    const title = text.trim();
+    const name = tagText.trim();
+    if (title === query && name === tag) return;
     const timer = setTimeout(() => {
       const next = new URLSearchParams(params);
-      if (text.trim() === "") {
-        next.delete("query");
-      } else {
-        next.set("query", text.trim());
-      }
+      setFilter(next, "query", title);
+      setFilter(next, "tag", name);
       setParams(next);
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [text, query, params, setParams]);
+  }, [text, tagText, query, tag, params, setParams]);
 
-  // Debounce the typed tag before it changes the URL; the server normalizes
-  // the name, the screen only carries it through.
-  useEffect(() => {
-    if (tagText === tag) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      const next = new URLSearchParams(params);
-      if (tagText.trim() === "") {
-        next.delete("tag");
-      } else {
-        next.set("tag", tagText.trim());
-      }
-      setParams(next);
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [tagText, tag, params, setParams]);
+  const list = useRef<HTMLUListElement>(null);
+  const restore = useRef<ReturnPoint | null>(null);
+  useLayoutEffect(() => {
+    const point = restore.current;
+    if (!point) return;
+    restore.current = null;
+    const index = items.findIndex(item => item.work_id === point.work);
+    const card = list.current?.children[index];
+    if (!card) return;
+    const delta = card.getBoundingClientRect().top - point.top;
+    if (delta) window.scrollBy(0, delta);
+  }, [items]);
+
+  const filters = useMemo(() => ({
+    query: query || undefined,
+    kind: kind ? [kind] : undefined,
+    consumption: consumption ? [consumption] : undefined,
+    intention: intention ? [intention] : undefined,
+    tags: tag ? [tag] : undefined,
+    minRating,
+    sort,
+    limit,
+  }), [query, kind, consumption, intention, tag, minRating, sort, limit]);
 
   // Load the first page whenever the URL listing request changes. A newer
   // request invalidates every in-flight one, so a stale response is dropped,
   // and the prior list and count stay visible until a response succeeds.
   useEffect(() => {
     const gen = ++generation.current;
+    setPageLoading(false);
     setError(null);
     if (total === null) {
       setLoading(true);
@@ -153,20 +170,26 @@ export function LibraryPage(): JSX.Element {
     }
     const picks = new Map<string, ArtworkView>();
     pendingPicks.current.add(picks);
-    listWorks({
-      query: query || undefined,
-      kind: kind ? [kind] : undefined,
-      consumption: consumption ? [consumption] : undefined,
-      intention: intention ? [intention] : undefined,
-      tags: tag ? [tag] : undefined,
-      minRating,
-      sort,
-      limit,
-    })
+    const point = returnPoints.get(key);
+    async function loadRange() {
+      let page = await listWorks(filters);
+      const rows = [...page.items];
+      while (
+        gen === generation.current && point && rows.length < point.count &&
+        page.items.length > 0 && page.next_cursor
+      ) {
+        page = await listWorks({ ...filters, cursor: page.next_cursor });
+        rows.push(...page.items);
+      }
+      return { ...page, items: rows };
+    }
+    loadRange()
       .then((payload) => {
         if (gen !== generation.current) {
           return;
         }
+        restore.current = point ?? null;
+        returnPoints.delete(key);
         setItems(applyCoverPicks(payload.items, picks));
         setTotal(payload.total);
         setNextCursor(payload.next_cursor);
@@ -186,7 +209,8 @@ export function LibraryPage(): JSX.Element {
           setRefreshing(false);
         }
       });
-  }, [query, kind, consumption, intention, tag, minRating, sort, limit, retryTick]);
+    return () => { generation.current++; };
+  }, [filters, retryTick]);
 
   // Resolve the per-edition consumption badges for the visible cards. The
   // list payload carries no per-edition state, so the values come from the
@@ -219,7 +243,7 @@ export function LibraryPage(): JSX.Element {
     };
   }, [items]);
 
-  const loadMore = useCallback(() => {
+  function loadMore() {
     if (nextCursor === null) {
       return;
     }
@@ -228,17 +252,7 @@ export function LibraryPage(): JSX.Element {
     setPageLoading(true);
     const picks = new Map<string, ArtworkView>();
     pendingPicks.current.add(picks);
-    listWorks({
-      query: query || undefined,
-      kind: kind ? [kind] : undefined,
-      consumption: consumption ? [consumption] : undefined,
-      intention: intention ? [intention] : undefined,
-      tags: tag ? [tag] : undefined,
-      minRating,
-      sort,
-      limit,
-      cursor,
-    })
+    listWorks({ ...filters, cursor })
       .then((payload) => {
         if (gen !== generation.current) {
           return;
@@ -258,15 +272,23 @@ export function LibraryPage(): JSX.Element {
           setPageLoading(false);
         }
       });
-  }, [nextCursor, query, kind, consumption, intention, tag, minRating, sort, limit]);
+  }
+
+  function rememberCard(work: string, card: HTMLLIElement) {
+    if (refreshing || error) return;
+    returnPoints.set(key, { count: items.length, work, top: card.getBoundingClientRect().top });
+    if (returnPoints.size > MAX_RETURN_POINTS) {
+      const oldest = returnPoints.keys().next();
+      if (!oldest.done) returnPoints.delete(oldest.value);
+    }
+  }
 
   function setParam(name: string, value: string): void {
     const next = new URLSearchParams(params);
-    if (value === "") {
-      next.delete(name);
-    } else {
-      next.set(name, value);
-    }
+    // A select change can arrive while the debounce is still pending.
+    setFilter(next, "query", text.trim());
+    setFilter(next, "tag", tagText.trim());
+    setFilter(next, name, value);
     setParams(next);
   }
 
@@ -463,9 +485,14 @@ export function LibraryPage(): JSX.Element {
               Updating…
             </p>
           )}
-          <ul className={view === "grid" ? "library-list library-cards" : "library-list"}>
+          <ul ref={list} className={view === "grid" ? "library-list library-cards" : "library-list"}>
             {items.map((card) => (
-              <li key={card.work_id}>
+              <li key={card.work_id} onClickCapture={(event) => {
+                if (event.target instanceof Element && event.target.closest("a[href^='/']") &&
+                    !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                  rememberCard(card.work_id, event.currentTarget);
+                }
+              }}>
                 <WorkCardView
                   card={card}
                   states={states}

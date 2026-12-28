@@ -828,3 +828,11 @@ Independent review and the gate passed. The additional checks covered stale deta
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798453199127-wnis9z","status":"done","role":"implement","commitIds":["935b3eb","00ea29e","129fa0e"],"diffId":"candidate:c4fd2b9c2cbd54fa15dd92962f7ca414eb4ce0fc0f0f85c8f67a459f7555b521","provenance":{"owner":"codex-library-ui","reviewer":"codex-card-review-a","reviewRun":"review-1798453445936-sjzroq","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798453253369-8abazp","evidence-1798453253375-1e8wti","evidence-1798453253378-6mjb3i","evidence-1798453408102-drxh6m","evidence-1798453640008-v16bt0"],"reviewFindings":["Content needs a configured library root to display Watcher settings.","The event sync indicator covers MCP only. File and command inputs and standalone workers are outside its scope."],"reason":"Automated checks, packaged Chromium UI and isolated delivery tests, independent review and gate passed."}
 ```
+
+### 0191 · Catalog QA and navigation
+
+In progress. Chromium against the installed build reproduced a lost space after
+pausing in a title, one missing filter after typing title and tag together, a
+stuck Load more after sorting during a delayed cursor request and loss of the
+last three cards on Back in a 33-work catalog. The planning check also
+misclassified the first deferred APK backlog item as an executable task.
