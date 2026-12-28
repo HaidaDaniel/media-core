@@ -965,3 +965,11 @@ two-process Watcher script still needs the new disclosure clicks.
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798476534124-o7vkbt","status":"done","role":"implement","commitIds":["ef95740c2da595e5b0d2204771760dc2de101a48"],"diffId":"candidate:b96a4d5d198588418e958b290b411532ca9d1023f1cbd595053476f9f4651a87","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476615533-3h0nrn","evidence-1798476615575-i3rdc5","evidence-1798476615995-7xlmzv"],"reviewFindings":[],"reason":"Web, journey and plan checks passed on disposable data. APK gate passed."}
 ```
+
+### 0206 · Watcher recovery on the new Content screen
+
+Done. The embedded Go build and Release Watcher at 78b0505 ran against the local provider and protocol fixture. The browser read chapters 1 and 5, then 1 and 8 after interruption, restart and recovery. Two revisions and two jobs remained after replay. The capability-loss check passed. No external source, deployed service or model was used. The task also corrected dependency spacing in the 0207 inventory row.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798476734270-r7wnc6","status":"done","role":"implement","commitIds":["827bc9330f5debd07c86958025d30a45523d82f4"],"diffId":"candidate:9fce2a624a33658293a6bd29486aa039320f2744e914b2d542c539ada29f8a37","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476755603-dn1o5x","evidence-1798476755614-yemolv"],"reviewFindings":[],"reason":"Both the real two-process offline qualification and the plan check passed. APK gate passed."}
+```

@@ -1,6 +1,6 @@
 # Task 0206 - Exercise advanced source details during offline Watcher qualification
 
-State: doing
+State: done
 Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
