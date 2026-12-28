@@ -127,10 +127,13 @@ func (s *Store) inboxEntry(name string) (string, error) {
 // whether the entry is a directory so callers can dispatch canonical
 // chapter-directory imports and single-file imports.
 func (s *Store) resolveInboxEntry(name string) (string, bool, error) {
+	if err := s.CheckStorage(); err != nil {
+		return "", false, err
+	}
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return "", false, fmt.Errorf("%w: inbox name %q must be a single entry name", ErrUnsafePath, name)
 	}
-	root, err := filepath.Abs(s.Root())
+	root, err := filepath.Abs(s.layout.root)
 	if err != nil {
 		return "", false, err
 	}
@@ -258,7 +261,7 @@ func parseCanonicalFileName(name string) (int, bool) {
 }
 
 func (s *Store) quarantine(name, entry, reason string) (string, error) {
-	root, err := filepath.Abs(s.Root())
+	root, err := filepath.Abs(s.layout.root)
 	if err != nil {
 		return "", err
 	}
@@ -269,7 +272,10 @@ func (s *Store) quarantine(name, entry, reason string) (string, error) {
 		return "", err
 	}
 	if entryInfo.IsDir() {
-		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		if err := s.layout.secureMkdirAll(filepath.Dir(dest)); err != nil {
+			return "", err
+		}
+		if err := s.CheckStorage(); err != nil {
 			return "", err
 		}
 		if err := os.Rename(entry, dest); err != nil {
@@ -278,7 +284,10 @@ func (s *Store) quarantine(name, entry, reason string) (string, error) {
 	} else {
 		// A single file lands in its own quarantine directory so the
 		// reason file can sit beside it, exactly like a directory entry.
-		if err := os.MkdirAll(dest, 0700); err != nil {
+		if err := s.layout.secureMkdirAll(dest); err != nil {
+			return "", err
+		}
+		if err := s.CheckStorage(); err != nil {
 			return "", err
 		}
 		if err := os.Rename(entry, filepath.Join(dest, filepath.Base(entry))); err != nil {
@@ -289,5 +298,5 @@ func (s *Store) quarantine(name, entry, reason string) (string, error) {
 		reason = reason[:maxReasonBytes]
 	}
 	info := fmt.Sprintf("entry=%s\nreason=%s\nquarantined_at=%s\n", name, reason, time.Now().UTC().Format(time.RFC3339))
-	return dest, os.WriteFile(filepath.Join(dest, "reason.txt"), []byte(info), 0600)
+	return filepath.Join(s.Root(), "quarantine", txn), s.writeFileAtomic(filepath.Join(dest, "reason.txt"), []byte(info))
 }

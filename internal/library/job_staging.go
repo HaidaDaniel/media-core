@@ -74,7 +74,7 @@ func (s *Store) StageJobChapter(ctx context.Context, jobID string, number int, d
 		if srcErr != nil {
 			return "", srcErr
 		}
-		if err := writeFileAtomic(basePath, []byte(src.CurrentRevision+"\n")); err != nil {
+		if err := s.writeFileAtomic(basePath, []byte(src.CurrentRevision+"\n")); err != nil {
 			return "", err
 		}
 	} else if statErr != nil {
@@ -92,7 +92,7 @@ func (s *Store) StageJobChapter(ctx context.Context, jobID string, number int, d
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if err := writeFileAtomic(path, data); err != nil {
+	if err := s.writeFileAtomic(path, data); err != nil {
 		return "", err
 	}
 	return hash, nil
@@ -144,6 +144,9 @@ func (s *Store) StagedJobBase(ctx context.Context, jobID string) (string, error)
 func (s *Store) ClearJobStaging(jobID string) error {
 	dir, err := s.jobStageDir(jobID)
 	if err != nil {
+		return err
+	}
+	if err := s.CheckStorage(); err != nil {
 		return err
 	}
 	return os.RemoveAll(dir)

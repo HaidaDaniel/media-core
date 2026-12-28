@@ -17,10 +17,14 @@ import (
 // path never creates directories if the operator's content volume disappears.
 // Number zero requests only the TOC. The stored inventory order is canonical.
 func OriginalSnapshot(ctx context.Context, db *sql.DB, root, edition, provider, externalID, revision string, number int) ([]Chapter, []byte, error) {
+	return (*Mount)(nil).OriginalSnapshot(ctx, db, root, edition, provider, externalID, revision, number)
+}
+
+func (m *Mount) OriginalSnapshot(ctx context.Context, db *sql.DB, root, edition, provider, externalID, revision string, number int) ([]Chapter, []byte, error) {
 	if !validSHA(revision) || !validSourceID(provider) || !validSourceID(externalID) || !validSourceID(edition) || number < 0 {
 		return nil, nil, ErrInvalidInput
 	}
-	layout, err := resolveRoot(root)
+	layout, err := m.layout(root)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -77,6 +81,9 @@ func OriginalSnapshot(ctx context.Context, db *sql.DB, root, edition, provider, 
 		return nil, nil, errReaderContent
 	}
 	if number == 0 {
+		if err := m.Check(); err != nil {
+			return nil, nil, err
+		}
 		return inv.Chapters, nil, nil
 	}
 	idx := slices.IndexFunc(inv.Chapters, func(c Chapter) bool { return c.Number == number })
@@ -91,6 +98,9 @@ func OriginalSnapshot(ctx context.Context, db *sql.DB, root, edition, provider, 
 	data, err := layout.readerFile(path, 2<<20)
 	if err != nil || len(data) == 0 || SHA256(data) != hash || !utf8.Valid(data) {
 		return nil, nil, errReaderContent
+	}
+	if err := m.Check(); err != nil {
+		return nil, nil, err
 	}
 	return inv.Chapters, data, nil
 }

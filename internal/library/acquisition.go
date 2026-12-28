@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -463,7 +464,23 @@ func (s *Store) NewAcquisitionStagingDir(prefix string) (string, error) {
 	if prefix == "" || strings.ContainsAny(prefix, "/\\") {
 		return "", fmt.Errorf("%w: unsafe staging prefix %q", ErrUnsafePath, prefix)
 	}
-	return osMkdirTemp(s.layout.staging, prefix)
+	if err := s.CheckStorage(); err != nil {
+		return "", err
+	}
+	if s.layout.mount != nil {
+		if err := s.layout.secureMkdirAll(s.layout.staging); err != nil {
+			return "", err
+		}
+	}
+	dir, err := osMkdirTemp(s.layout.staging, prefix)
+	if err != nil {
+		return "", err
+	}
+	if err := s.CheckStorage(); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", err
+	}
+	return dir, nil
 }
 
 // StoreBlob writes chapter bytes into the shared content-addressed blob

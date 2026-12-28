@@ -98,7 +98,7 @@ func runBackup(args []string, out io.Writer) error {
 		if cfg.LibraryRoot == "" {
 			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("media-core backup: --with-library requires --library-root or MEDIA_CORE_LIBRARY_ROOT")}
 		}
-		payload, err := app.CreatePairedBackup(context.Background(), cfg.StateDir, cfg.LibraryRoot, app.BackupRequest{DestDir: a.dest, Name: a.name, Overwrite: a.force})
+		payload, err := app.CreatePairedBackup(context.Background(), cfg.StateDir, cfg.LibraryRoot, app.BackupRequest{LibraryIdentity: cfg.LibraryIdentity, DestDir: a.dest, Name: a.name, Overwrite: a.force})
 		if err != nil {
 			return writeEnvelope(out, nil, libTyped(err))
 		}

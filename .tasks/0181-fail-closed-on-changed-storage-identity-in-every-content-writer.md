@@ -1,7 +1,7 @@
 # Task 0181 - Fail closed on changed storage identity in every content writer
 
-State: todo
-Owner: none
+State: review
+Owner: codex-uml-resume
 Mode: mvp
 Lane: implementation
 Type: feature

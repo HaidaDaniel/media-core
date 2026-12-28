@@ -53,6 +53,14 @@ type DownloadedChapter struct {
 // ValidateCompletion verifies the manifest identity, expected chapter set and
 // every chapter file, returning bytes only after all checks pass.
 func ValidateCompletion(manifest CompletionManifest, expectedHash, provider, sourceID, outputDir string, expectedNumbers []int) ([]DownloadedChapter, error) {
+	canonical, err := filepath.Abs(outputDir)
+	if err != nil {
+		return nil, err
+	}
+	return validateCompletion(manifest, expectedHash, provider, sourceID, outputDir, canonical, expectedNumbers)
+}
+
+func validateCompletion(manifest CompletionManifest, expectedHash, provider, sourceID, outputDir, canonical string, expectedNumbers []int) ([]DownloadedChapter, error) {
 	if manifest.Version != 1 {
 		return nil, &CompletionError{Reason: "unsupported manifest version"}
 	}
@@ -77,7 +85,7 @@ func ValidateCompletion(manifest CompletionManifest, expectedHash, provider, sou
 		return nil, &CompletionError{Reason: "output_dir is not a real directory"}
 	}
 	resolvedOut, err := filepath.EvalSymlinks(absOut)
-	if err != nil || resolvedOut != absOut {
+	if err != nil || resolvedOut != canonical {
 		return nil, &CompletionError{Reason: "output_dir follows a symlink"}
 	}
 	want := map[int]bool{}

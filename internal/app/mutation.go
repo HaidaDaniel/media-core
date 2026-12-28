@@ -13,6 +13,7 @@ import (
 
 	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
@@ -22,6 +23,7 @@ type Service struct {
 	now            func() time.Time
 	artworkServing bool
 	libraryRoot    string
+	libraryMount   *library.Mount
 	acquisition    *acquisition.Engine
 }
 
@@ -39,7 +41,12 @@ func WithArtworkServing(enabled bool) Option {
 // WithLibraryRoot enables the content-library use cases over the configured
 // canonical library root. Without it only the catalog surface exists.
 func WithLibraryRoot(root string) Option {
-	return func(s *Service) { s.libraryRoot = root }
+	return WithMountedLibrary(root, nil)
+}
+
+// WithMountedLibrary shares the command's pin with all service operations.
+func WithMountedLibrary(root string, m *library.Mount) Option {
+	return func(s *Service) { s.libraryRoot, s.libraryMount = root, m }
 }
 
 // LibraryEnabled reports whether a canonical library root is configured.

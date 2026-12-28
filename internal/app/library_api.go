@@ -133,13 +133,19 @@ func (s *Service) libraryStore() (*library.Store, error) {
 	if s.libraryRoot == "" {
 		return nil, NewAppError(ErrConfigError, "the content library is not configured")
 	}
-	return library.New(s.db.DB(), s.libraryRoot)
+	st, err := s.libraryMount.NewStore(s.db.DB(), s.libraryRoot)
+	if err != nil {
+		return nil, mapLibraryError(err)
+	}
+	return st, nil
 }
 
 // mapLibraryError maps a library failure to a stable application error. Unsafe
 // paths are reported without echoing the caller's input.
 func mapLibraryError(err error) *AppError {
 	switch {
+	case errors.Is(err, library.ErrMountUnavailable):
+		return NewAppError(ErrStorageError, "content storage unavailable")
 	case errors.Is(err, library.ErrUnsafePath):
 		return NewAppError(ErrUnsafePath, "the request names an unsafe path or identity")
 	case errors.Is(err, library.ErrRevisionConflict):
@@ -507,6 +513,9 @@ func (s *Service) GetAcquisitionPolicy(ctx context.Context, provider, sourceID s
 func (s *Service) requireAcquisitionEngine() (*acquisition.Engine, error) {
 	if s.acquisition == nil {
 		return nil, NewAppError(ErrConfigError, "the acquisition engine is not configured")
+	}
+	if err := s.libraryMount.Check(); err != nil {
+		return nil, mapLibraryError(err)
 	}
 	return s.acquisition, nil
 }

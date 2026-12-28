@@ -35,6 +35,48 @@ values.
 - See [content library](content-library.md) for identity, revision and
   reconciliation semantics.
 
+### Optional Linux storage guard (0181)
+
+For a library on removable storage, provision the directory on the verified
+volume before enabling the guard. Keep both settings in the operator's
+configuration for every process using that library, including `serve`,
+`mcp`, `library`, `acquire` and `backup create --with-library`.
+
+| Variable | Value |
+| --- | --- |
+| `MEDIA_CORE_LIBRARY_EXPECTED_ROOT` | Canonical absolute directory that the effective library root must match, even with a CLI override |
+| `MEDIA_CORE_LIBRARY_IDENTITY` | Decimal device number and directory inode separated by a colon, as printed by GNU `stat -c '%d:%i' -- "$MEDIA_CORE_LIBRARY_ROOT"` |
+
+Obtain that value once after independently verifying the intended filesystem
+UUID and mount point. Keep the approved value outside the library. Never
+compute it automatically at startup. Device numbers can change or be reused
+after reboot. Recheck the filesystem UUID and path before approving any new
+value. This local check supplements the systemd mount checks and requires a
+trusted, single mount tree without nested mounts or untrusted local writers.
+
+With a configured library, setting just one variable, an invalid identity,
+a symlink, or a missing root stops guarded access before layout creation.
+Without either variable, the existing local layout initialization applies.
+A catalog without a library root remains usable. The reader never creates
+a missing library.
+
+On Linux the process opens the directory without following symlinks, pins
+its descriptor and checks the mount ID, device and inode before publication.
+This requires `openat2`, `statx` mount IDs and procfs. A downloader child
+must be able to use the parent's pinned `/proc/<pid>/fd/<fd>` path. Loss
+of that access fails the operation. A replacement at the old path cannot
+redirect in-flight file writes or cleanup there. A detected mount change
+blocks further publication and paired backup. The backup destination is
+separate and requires its own storage checks.
+
+After a failure, stop writers, verify the volume and directory independently,
+restart after a remount, and check `library reconcile --dry-run` before
+retrying. Mount changes and SQLite commits cannot be one atomic operation.
+An interruption can leave staged bytes, an orphan revision or a stale pointer
+on the original volume. Preserve them for reconciliation. To return to the
+unguarded local mode, remove both settings only after stopping all writers
+and verifying that the root is on permanent storage.
+
 ## Narou acquisition
 
 - `MEDIA_CORE_NAROU_DOWNLOADER` is the absolute path of the maintained local

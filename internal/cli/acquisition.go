@@ -78,13 +78,19 @@ func (a *acquireArgs) engine(cfg *config.Config) (*acquisition.Engine, *library.
 	if err != nil {
 		return nil, nil, nil, func() {}, err
 	}
-	lib, err := library.New(db.DB(), cfg.LibraryRoot)
+	mount, err := library.PinMount(cfg.LibraryRoot, cfg.LibraryIdentity)
 	if err != nil {
 		db.Close()
 		return nil, nil, nil, func() {}, err
 	}
+	lib, err := mount.NewStore(db.DB(), cfg.LibraryRoot)
+	if err != nil {
+		mount.Close()
+		db.Close()
+		return nil, nil, nil, func() {}, err
+	}
 	engine := runtime.AcquisitionEngine(cfg, lib)
-	return engine, lib, app.NewService(db, app.WithLibraryRoot(cfg.LibraryRoot), app.WithAcquisitionEngine(engine)), func() { db.Close() }, nil
+	return engine, lib, app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount), app.WithAcquisitionEngine(engine)), func() { mount.Close(); db.Close() }, nil
 }
 
 func runAcquire(args []string, out io.Writer) error {

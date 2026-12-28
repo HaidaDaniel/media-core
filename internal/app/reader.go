@@ -34,7 +34,7 @@ func (s *Service) ReadOriginal(ctx context.Context, edition, provider, external,
 	if number < 0 || page < 0 || number > 0 && page > 0 || limit < 1 || limit > 100 {
 		return ReaderPage{}, NewAppError(ErrInvalidArgument, "invalid reader selection")
 	}
-	chapters, text, err := library.OriginalSnapshot(ctx, s.db.DB(), s.libraryRoot, edition, provider, external, revision, number)
+	chapters, text, err := s.libraryMount.OriginalSnapshot(ctx, s.db.DB(), s.libraryRoot, edition, provider, external, revision, number)
 	if errors.Is(err, library.ErrInvalidInput) {
 		return ReaderPage{}, NewAppError(ErrInvalidArgument, "invalid reader identity")
 	}

@@ -88,7 +88,12 @@ func runLibrary(args []string, out io.Writer) error {
 		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
 	}
 	defer db.Close()
-	store, err := library.New(db.DB(), cfg.LibraryRoot)
+	mount, err := library.PinMount(cfg.LibraryRoot, cfg.LibraryIdentity)
+	if err != nil {
+		return &runtime.ExitCodeError{Exit: 1, Err: err}
+	}
+	defer mount.Close()
+	store, err := mount.NewStore(db.DB(), cfg.LibraryRoot)
 	if err != nil {
 		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
 	}

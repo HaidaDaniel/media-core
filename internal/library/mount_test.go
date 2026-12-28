@@ -1,0 +1,185 @@
+//go:build linux
+
+package library
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func pinnedStore(t *testing.T) (*Store, *Mount, string) {
+	t.Helper()
+	_, db, root := newTestStore(t)
+	id, err := inspectMount(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mount, err := PinMount(root, fmt.Sprintf("%d:%d", id.device, id.inode))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mount.Close)
+	st, err := mount.NewStore(db.DB(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.BindSource(t.Context(), "narou", "n1", "e1", "ja", "Book"); err != nil {
+		t.Fatal(err)
+	}
+	return st, mount, root
+}
+
+func replaceMountRoot(t *testing.T, root string) {
+	t.Helper()
+	if err := os.Rename(root, root+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertEmptyRoot(t *testing.T, root string) {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("fallback writes %v %v", entries, err)
+	}
+}
+
+func TestMountAdmission(t *testing.T) {
+	st, m, root := pinnedStore(t)
+	expected := fmt.Sprintf("%d:%d", m.identity.device, m.identity.inode)
+	link := root + ".alias"
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	for path, id := range map[string]string{link: expected, root: "0:1", t.TempDir(): expected} {
+		if p, err := PinMount(path, id); !errors.Is(err, ErrMountUnavailable) {
+			p.Close()
+			t.Fatalf("accepted %s", path)
+		}
+	}
+	m.inspect = func(string) (mountIdentity, error) { id := m.identity; id.mountID++; return id, nil }
+	if _, err := st.StoreBlob([]byte("never")); !errors.Is(err, ErrMountUnavailable) {
+		t.Fatalf("mount-only drift: %v", err)
+	}
+	if got := countBlobs(t, root); got != 0 {
+		t.Fatalf("wrote %d blobs", got)
+	}
+}
+
+// Change the visible directory after an identity sample, including while
+// an atomic temporary file exists. The next check must stop publication.
+// Even an intervening syscall must operate on the original descriptor.
+func TestMountInterruptedWriters(t *testing.T) {
+	for _, op := range []string{"quarantine", "staging", "upload", "blob", "manifest", "publish"} {
+		t.Run(op, func(t *testing.T) {
+			st, m, root := pinnedStore(t)
+			ctx := t.Context()
+			req := PublishRequest{Provider: "narou", SourceID: "n1", Title: "Book", Language: "ja", Chapters: []InputChapter{chapter(1, "first")}}
+			initial, err := st.PublishRevision(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v, err := st.CreateTranslationVersion(ctx, CreateTranslationRequest{EditionID: "e1", Language: "ru", SourceRevision: initial.RevisionID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = st.PutTranslationChapter(ctx, v.ID, 1, []byte("test"), ""); err != nil {
+				t.Fatal(err)
+			}
+			job, err := st.CreateAcquisitionJob(ctx, DownloadJobInput{Provider: "narou", SourceID: "n1", MissingChapters: []int{2}, RequestedBy: "test", Trigger: "event"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			staged := filepath.Join(st.layout.inbox, "bad.txt")
+			if err = os.WriteFile(staged, []byte("bad"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			replaced := false
+			swap := func() { replaceMountRoot(t, root); replaced = true }
+			m.inspect = func(path string) (mountIdentity, error) {
+				id, err := inspectMount(path)
+				if !replaced {
+					switch op {
+					case "quarantine", "staging":
+						// Return the last successful sample. A pure pathname check
+						// would still let a following mkdir reach the replacement.
+						swap()
+						return id, err
+					case "upload", "blob", "manifest":
+						sub := map[string]string{"upload": "staging", "blob": "blobs", "manifest": "translations"}[op]
+						found := false
+						err := filepath.WalkDir(filepath.Join(root, sub), func(_ string, d os.DirEntry, err error) error {
+							if err == nil && strings.HasPrefix(d.Name(), ".tmp-") {
+								found = true
+							}
+							return err
+						})
+						if err != nil {
+							t.Fatal(err)
+						}
+						if found {
+							swap()
+						}
+					}
+				}
+				if replaced {
+					return inspectMount(path)
+				}
+				return id, err
+			}
+			attempt := func() error {
+				var err error
+				switch op {
+				case "quarantine":
+					_, err = st.quarantine("bad.txt", staged, "bad")
+				case "staging":
+					_, err = st.NewAcquisitionStagingDir("test-")
+				case "upload":
+					_, err = st.StageJobChapter(ctx, job.ID, 2, []byte("staged"), "")
+				case "blob":
+					_, err = st.StoreBlob([]byte("new bytes"))
+				case "manifest":
+					_, err = st.FinalizeTranslationVersion(ctx, "e1", v.ID)
+				case "publish":
+					req.Chapters = []InputChapter{chapter(1, "replacement")}
+					req.PostCASGuard = func(*sql.Tx) error {
+						if !replaced {
+							swap()
+						}
+						return nil
+					}
+					_, err = st.PublishRevision(ctx, req)
+				}
+				return err
+			}
+			err = attempt()
+			if !replaced || !errors.Is(err, ErrMountUnavailable) {
+				t.Fatalf("changed=%v err=%v", replaced, err)
+			}
+			assertEmptyRoot(t, root)
+			if got, err := st.Source(ctx, "narou", "n1"); err != nil || got.CurrentRevision != initial.RevisionID {
+				t.Fatalf("publication escaped: %v %v", got, err)
+			}
+			if got, err := st.translationVersionByID(ctx, v.ID); err != nil || got.Status != "draft" {
+				t.Fatalf("unexpected finalization: %v %v", got, err)
+			}
+			if err := os.Remove(root); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(root+".away", root); err != nil {
+				t.Fatal(err)
+			}
+			if err := attempt(); err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+		})
+	}
+}

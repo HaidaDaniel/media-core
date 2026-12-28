@@ -21,6 +21,7 @@ import (
 
 	"github.com/HaidaDaniel/media-core/internal/artwork"
 	"github.com/HaidaDaniel/media-core/internal/buildinfo"
+	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 	"golang.org/x/sys/unix"
 )
@@ -58,11 +59,12 @@ var ErrInvalid = errors.New("backup: invalid backup options")
 
 // Options selects one snapshot archive creation.
 type Options struct {
-	StateDir    string
-	DestDir     string
-	Name        string
-	Overwrite   bool
-	LibraryRoot string // explicit opt-in to offline paired backup
+	LibraryIdentity string
+	StateDir        string
+	DestDir         string
+	Name            string
+	Overwrite       bool
+	LibraryRoot     string // explicit opt-in to offline paired backup
 }
 
 // App is the build identity of the binary that created the archive.
@@ -172,6 +174,11 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 		stateDir = resolved
 	}
 	final := filepath.Join(destDir, name)
+	mount, err := library.PinMount(opts.LibraryRoot, opts.LibraryIdentity)
+	if err != nil {
+		return nil, err
+	}
+	defer mount.Close()
 	mode := store.LockShared
 	if opts.LibraryRoot != "" {
 		if err := validateContentPaths(opts.LibraryRoot, stateDir, destDir, final); err != nil {
@@ -245,7 +252,11 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 
 	var pair *contentSnapshot
 	if opts.LibraryRoot != "" {
-		pair, err = planContent(ctx, db, srcPath, opts.LibraryRoot, staging)
+		anchor, err := mount.Path(opts.LibraryRoot)
+		if err != nil {
+			return nil, err
+		}
+		pair, err = planContent(ctx, db, srcPath, anchor, opts.LibraryRoot, staging)
 		if err != nil {
 			return nil, err
 		}
@@ -300,6 +311,9 @@ func Create(ctx context.Context, opts Options) (*Result, error) {
 
 	if pair != nil {
 		if err := pair.validate(ctx, staging, manifest); err != nil {
+			return nil, err
+		}
+		if err := mount.Check(); err != nil {
 			return nil, err
 		}
 	}

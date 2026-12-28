@@ -131,7 +131,7 @@ func (s *Store) CreateTranslationVersion(ctx context.Context, req CreateTranslat
 		}
 		return TranslationVersion{}, fmt.Errorf("library: insert translation version: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitOnStorage(tx); err != nil {
 		return TranslationVersion{}, err
 	}
 	dir, err := s.layout.ensureTranslationDir(req.EditionID, id)
@@ -267,6 +267,9 @@ func (s *Store) PutTranslationChapter(ctx context.Context, versionID string, num
 	}
 	blobSHA := SHA256(text)
 	if err := s.putBlob(text); err != nil {
+		return TranslationChapter{}, err
+	}
+	if err := s.CheckStorage(); err != nil {
 		return TranslationChapter{}, err
 	}
 	now := nowUTC()
@@ -510,7 +513,7 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 		if status != "approved" && status != "published" {
 			return TranslationVersion{}, fmt.Errorf("%w: version is %s", ErrTranslationConflict, status)
 		}
-		if err := tx.Commit(); err != nil {
+		if err := s.commitOnStorage(tx); err != nil {
 			return TranslationVersion{}, err
 		}
 		return s.translationVersionByID(ctx, v.ID)
@@ -522,7 +525,7 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 	if err := s.writeTranslationManifest(dir, approved); err != nil {
 		return TranslationVersion{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitOnStorage(tx); err != nil {
 		s.restoreDraftManifestIfDraft(ctx, dir, v)
 		return TranslationVersion{}, err
 	}
@@ -550,7 +553,7 @@ func (s *Store) restoreDraftManifestIfDraft(ctx context.Context, dir string, v T
 	if err := s.writeTranslationManifest(dir, v); err != nil {
 		return
 	}
-	_ = tx.Commit()
+	_ = s.commitOnStorage(tx)
 }
 
 // writeTranslationManifest writes the self-describing version manifest.
@@ -568,7 +571,7 @@ func (s *Store) writeTranslationManifest(dir string, v TranslationVersion) error
 		"updated_at":        v.UpdatedAt,
 		"finalized_at":      v.FinalizedAt,
 	}
-	return writeJSON(filepath.Join(dir, "translation.json"), manifest)
+	return s.writeJSON(filepath.Join(dir, "translation.json"), manifest)
 }
 
 // ensureTranslationDir securely creates the version directory tree.

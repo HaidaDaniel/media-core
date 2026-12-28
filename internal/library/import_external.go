@@ -271,7 +271,7 @@ func libraryDuplicates(ctx context.Context, q interface {
 // keeps the scan cheap: plain text uses its first line, EPUB its metadata,
 // and PDFs and directories are skipped.
 func (s *Store) stagedDuplicateCandidates(excludeName, key string) ([]InboxDuplicate, error) {
-	root, err := filepath.Abs(s.Root())
+	root, err := filepath.Abs(s.layout.root)
 	if err != nil {
 		return nil, err
 	}
@@ -451,7 +451,7 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 			return TranslationVersion{}, fmt.Errorf("library: store imported translation chapter: %w", err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitOnStorage(tx); err != nil {
 		return TranslationVersion{}, err
 	}
 	dir, err := s.layout.ensureTranslationDir(req.EditionID, id)

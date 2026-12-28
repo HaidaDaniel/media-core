@@ -51,12 +51,13 @@ func validateContentPaths(root, state, dest, final string) error {
 }
 
 type contentSnapshot struct {
-	identity fs.FileInfo
-	database contentEntry
-	root     *os.Root
-	conn     *sql.Conn // PRAGMA data_version comparisons require the same connection
-	version  int64
-	entries  []contentEntry
+	configuredRoot string
+	identity       fs.FileInfo
+	database       contentEntry
+	root           *os.Root
+	conn           *sql.Conn // PRAGMA data_version comparisons require the same connection
+	version        int64
+	entries        []contentEntry
 }
 
 type contentEntry struct {
@@ -69,7 +70,7 @@ func (s *contentSnapshot) close() {
 	s.conn.Close()
 }
 
-func planContent(ctx context.Context, db *sql.DB, srcPath, root, staging string) (*contentSnapshot, error) {
+func planContent(ctx context.Context, db *sql.DB, srcPath, root, configuredRoot, staging string) (*contentSnapshot, error) {
 	// data_version is scoped to the open SQLite database. Also pin the
 	// actual file, since a replacement can leave that connection unchanged.
 	dbInfo, err := os.Lstat(srcPath)
@@ -93,7 +94,7 @@ func planContent(ctx context.Context, db *sql.DB, srcPath, root, staging string)
 		dir.Close()
 		return nil, err
 	}
-	s := &contentSnapshot{root: dir, identity: identity, database: contentEntry{srcPath, dbInfo}, conn: conn}
+	s := &contentSnapshot{configuredRoot: configuredRoot, root: dir, identity: identity, database: contentEntry{srcPath, dbInfo}, conn: conn}
 	if err = conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&s.version); err == nil {
 		s.entries, err = scanContent(ctx, dir)
 	}
@@ -281,7 +282,7 @@ func (s *contentSnapshot) validate(ctx context.Context, staging string, m Manife
 			return fmt.Errorf("backup: incomplete staged file %q", e.name)
 		}
 	}
-	info, err := os.Lstat(s.root.Name())
+	info, err := os.Lstat(s.configuredRoot)
 	if err != nil || !os.SameFile(info, s.identity) {
 		return errors.New("backup: library root was replaced")
 	}

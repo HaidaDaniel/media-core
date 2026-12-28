@@ -64,6 +64,7 @@ func (o Options) lookup(key string) string {
 
 // Config is the resolved, validated configuration.
 type Config struct {
+	LibraryIdentity       string
 	NarouTextGrants       string
 	Watcher               WatcherMCP
 	StateDir              string
@@ -235,6 +236,13 @@ func (c *Config) resolveLibraryRoot(explicit string, lookup func(string) string)
 		}
 	case !os.IsNotExist(err):
 		return fmt.Errorf("library root: %w", err)
+	}
+	expected, identity := lookup("MEDIA_CORE_LIBRARY_EXPECTED_ROOT"), lookup("MEDIA_CORE_LIBRARY_IDENTITY")
+	if expected != "" || identity != "" {
+		if abs != expected || identity == "" {
+			return fmt.Errorf("configured library requires a matching expected root and storage identity")
+		}
+		c.LibraryIdentity = identity
 	}
 	c.LibraryRoot = abs
 	return nil

@@ -161,9 +161,14 @@ func runServe(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	defer db.Close()
-	appOptions := []app.Option{app.WithArtworkServing(cfg.Artwork), app.WithLibraryRoot(cfg.LibraryRoot)}
+	mount, err := library.PinMount(cfg.LibraryRoot, cfg.LibraryIdentity)
+	if err != nil {
+		return &ExitCodeError{Exit: 1, Err: err}
+	}
+	defer mount.Close()
+	appOptions := []app.Option{app.WithArtworkServing(cfg.Artwork), app.WithMountedLibrary(cfg.LibraryRoot, mount)}
 	if cfg.LibraryRoot != "" {
-		libStore, err := library.New(db.DB(), cfg.LibraryRoot)
+		libStore, err := mount.NewStore(db.DB(), cfg.LibraryRoot)
 		if err != nil {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}
@@ -264,7 +269,12 @@ func runMCP(args []string, out io.Writer) error {
 	}
 	defer db.Close()
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	srv := mcp.New(app.NewService(db, app.WithLibraryRoot(cfg.LibraryRoot)), logger)
+	mount, err := library.PinMount(cfg.LibraryRoot, cfg.LibraryIdentity)
+	if err != nil {
+		return &ExitCodeError{Exit: 1, Err: err}
+	}
+	defer mount.Close()
+	srv := mcp.New(app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount)), logger)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if !httpMode {

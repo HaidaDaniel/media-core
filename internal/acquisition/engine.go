@@ -68,6 +68,9 @@ func (e *Engine) RunJob(ctx context.Context, jobID string) (RunResult, error) {
 }
 
 func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out RunResult, err error) {
+	if err := e.lib.CheckStorage(); err != nil {
+		return RunResult{}, err
+	}
 	if _, err := e.lib.RecoverStaleRuns(ctx); err != nil {
 		return RunResult{}, err
 	}
@@ -140,13 +143,19 @@ func (e *Engine) runJob(ctx context.Context, jobID string, scheduled bool) (out 
 			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), "", "", "", nil, "")
 			return RunResult{}, err
 		}
-		manifest, err := e.downloader.Download(ctx, req, stage)
+		var manifest CompletionManifest
+		if err = e.lib.CheckStorage(); err == nil {
+			manifest, err = e.downloader.Download(ctx, req, stage)
+		}
 		if err != nil {
 			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), "", "", "", nil, "")
 			return RunResult{}, err
 		}
 		manifestJSON, _ := json.Marshal(manifest)
-		downloaded, err = ValidateCompletion(manifest, hash, job.Provider, job.SourceID, outputDir, expected)
+		canonical, err := e.lib.CanonicalStagingPath(outputDir)
+		if err == nil {
+			downloaded, err = validateCompletion(manifest, hash, job.Provider, job.SourceID, outputDir, canonical, expected)
+		}
 		if err != nil {
 			_ = e.lib.FinishAcquisitionRun(ctx, run, "failed", err.Error(), string(manifestJSON), strings.Join(manifest.Diagnostics, "\n"), "", nil, "")
 			return RunResult{}, err
@@ -246,6 +255,9 @@ func (e *Engine) RunQueued(ctx context.Context, limit int) ([]RunResult, error) 
 // CompleteStagedJob validates a bounded remote manifest against the uploaded
 // chapter files, then publishes and completes the job.
 func (e *Engine) CompleteStagedJob(ctx context.Context, jobID string, manifest CompletionManifest) (RunResult, error) {
+	if err := e.lib.CheckStorage(); err != nil {
+		return RunResult{}, err
+	}
 	job, err := e.lib.GetDownloadJob(ctx, jobID)
 	if err != nil {
 		return RunResult{}, err

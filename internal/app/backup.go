@@ -14,9 +14,10 @@ import (
 // DestDir is where the archive directory is published; Name is optional
 // and Overwrite permits replacing an existing archive.
 type BackupRequest struct {
-	DestDir   string
-	Name      string
-	Overwrite bool
+	LibraryIdentity string // paired backup only
+	DestDir         string
+	Name            string
+	Overwrite       bool
 }
 
 // BackupApp is the build identity that created the archive.
@@ -64,11 +65,12 @@ func CreatePairedBackup(ctx context.Context, stateDir, root string, req BackupRe
 
 func createBackup(ctx context.Context, stateDir, root string, req BackupRequest) (BackupResult, error) {
 	res, err := backup.Create(ctx, backup.Options{
-		StateDir:    stateDir,
-		LibraryRoot: root,
-		DestDir:     req.DestDir,
-		Name:        req.Name,
-		Overwrite:   req.Overwrite,
+		StateDir:        stateDir,
+		LibraryRoot:     root,
+		LibraryIdentity: req.LibraryIdentity,
+		DestDir:         req.DestDir,
+		Name:            req.Name,
+		Overwrite:       req.Overwrite,
 	})
 	if err != nil {
 		return BackupResult{}, newBackupError(err)

@@ -9,6 +9,7 @@ import (
 
 // rootLayout resolves the fixed subdirectories of a library root.
 type rootLayout struct {
+	mount        *Mount
 	root         string
 	blobs        string
 	sources      string
@@ -49,7 +50,12 @@ func resolveRoot(root string) (rootLayout, error) {
 			return rootLayout{}, fmt.Errorf("library root parent %q must not be a symlink", parent)
 		}
 	}
+	return layoutAt(abs, nil), nil
+}
+
+func layoutAt(abs string, m *Mount) rootLayout {
 	return rootLayout{
+		mount:        m,
 		root:         abs,
 		blobs:        filepath.Join(abs, "blobs"),
 		sources:      filepath.Join(abs, "sources"),
@@ -59,13 +65,19 @@ func resolveRoot(root string) (rootLayout, error) {
 		inbox:        filepath.Join(abs, "inbox"),
 		quarantine:   filepath.Join(abs, "quarantine"),
 		snapshots:    filepath.Join(abs, "snapshots"),
-	}, nil
+	}
 }
 
 // ensureLayout creates the fixed directories with restricted permissions and
 // refuses to follow an existing symlinked component.
 func (l rootLayout) ensureLayout() error {
 	for _, dir := range []string{l.root, l.blobs, l.sources, l.translations, l.artwork, l.staging, l.inbox, l.quarantine, l.snapshots} {
+		if err := l.mount.Check(); err != nil {
+			return err
+		}
+		if l.mount != nil && dir == l.root {
+			continue
+		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("library: create %q: %w", dir, err)
 		}
@@ -83,7 +95,10 @@ func (l rootLayout) ensureLayout() error {
 	if err := sameFilesystem(l.staging, l.sources); err != nil {
 		return err
 	}
-	return sameFilesystem(l.staging, l.blobs)
+	if err := sameFilesystem(l.staging, l.blobs); err != nil {
+		return err
+	}
+	return l.mount.Check()
 }
 
 // sameFilesystem reports whether two existing paths live on one filesystem;
@@ -118,6 +133,9 @@ func (l rootLayout) blobPath(digest string) (string, error) {
 // secureMkdirAll creates target and its missing components strictly below
 // root, refusing to traverse an existing symlink or non-directory component.
 func (l rootLayout) secureMkdirAll(target string) error {
+	if err := l.mount.Check(); err != nil {
+		return err
+	}
 	rel, err := filepath.Rel(l.root, target)
 	if err != nil {
 		return err
@@ -126,7 +144,7 @@ func (l rootLayout) secureMkdirAll(target string) error {
 		return fmt.Errorf("%w: %q escapes the library root", ErrUnsafePath, target)
 	}
 	cur := l.root
-	if info, err := os.Lstat(cur); err == nil && info.Mode()&os.ModeSymlink != 0 {
+	if info, err := os.Lstat(cur); l.mount == nil && err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("%w: %q must not be a symlink", ErrUnsafePath, cur)
 	}
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
@@ -144,6 +162,9 @@ func (l rootLayout) secureMkdirAll(target string) error {
 				return fmt.Errorf("library: %q is not a directory", cur)
 			}
 		case os.IsNotExist(err):
+			if err := l.mount.Check(); err != nil {
+				return err
+			}
 			if err := os.Mkdir(cur, 0o700); err != nil && !os.IsExist(err) {
 				return fmt.Errorf("library: create %q: %w", cur, err)
 			}
@@ -185,6 +206,9 @@ func (l rootLayout) ensureBlobDir(digest string) (string, error) {
 // following any symlink component. A path outside the root, a symlink at any
 // level, or a non-regular target is reported as ErrUnsafePath.
 func (s *Store) secureReadFile(path string) ([]byte, error) {
+	if err := s.CheckStorage(); err != nil {
+		return nil, err
+	}
 	rel, err := filepath.Rel(s.layout.root, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, fmt.Errorf("%w: %q is outside the library root", ErrUnsafePath, path)

@@ -29,24 +29,22 @@ type Store struct {
 // New validates the library root, creates its fixed layout, and returns a
 // store backed by db.
 func New(db *sql.DB, root string) (*Store, error) {
-	if db == nil {
-		return nil, fmt.Errorf("library: database is required")
-	}
-	layout, err := resolveRoot(root)
-	if err != nil {
-		return nil, err
-	}
-	if err := layout.ensureLayout(); err != nil {
-		return nil, err
-	}
-	return &Store{db: db, layout: layout}, nil
+	return (*Mount)(nil).NewStore(db, root)
 }
 
 // Root returns the resolved library root.
-func (s *Store) Root() string { return s.layout.root }
+func (s *Store) Root() string {
+	if m := s.layout.mount; m != nil {
+		return m.root
+	}
+	return s.layout.root
+}
 
 // BindSource explicitly binds a provider identity to an edition.
 func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID, language, title string) (Source, error) {
+	if err := s.CheckStorage(); err != nil {
+		return Source{}, err
+	}
 	if !validSourceID(provider) || !validSourceID(externalID) {
 		return Source{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, provider, externalID)
 	}
@@ -132,6 +130,9 @@ func (s *Store) Source(ctx context.Context, provider, externalID string) (Source
 // PublishRevision validates, stages and atomically publishes an immutable
 // source revision. Unchanged chapter bytes are reused from the blob store.
 func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (PublishResult, error) {
+	if err := s.CheckStorage(); err != nil {
+		return PublishResult{}, err
+	}
 	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
 		return PublishResult{}, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)
 	}
@@ -230,7 +231,7 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 	} else if !os.IsNotExist(statErr) {
 		return PublishResult{}, statErr
 	} else {
-		stage, err := os.MkdirTemp(s.layout.staging, "rev-")
+		stage, err := s.NewAcquisitionStagingDir("rev-")
 		if err != nil {
 			return PublishResult{}, fmt.Errorf("library: create staging: %w", err)
 		}
@@ -240,13 +241,16 @@ func (s *Store) PublishRevision(ctx context.Context, req PublishRequest) (Publis
 				return PublishResult{}, err
 			}
 		}
-		if err := writeJSON(filepath.Join(stage, "inventory.json"), requestedInventory); err != nil {
+		if err := s.writeJSON(filepath.Join(stage, "inventory.json"), requestedInventory); err != nil {
 			return PublishResult{}, err
 		}
-		if err := writeJSON(filepath.Join(stage, "provenance.json"), requestedProvenance); err != nil {
+		if err := s.writeJSON(filepath.Join(stage, "provenance.json"), requestedProvenance); err != nil {
 			return PublishResult{}, err
 		}
 		if err := s.layout.secureMkdirAll(revisionsDir); err != nil {
+			return PublishResult{}, err
+		}
+		if err := s.CheckStorage(); err != nil {
 			return PublishResult{}, err
 		}
 		if err := os.Rename(stage, revisionDir); err != nil {
@@ -345,7 +349,7 @@ func (s *Store) RollbackRevision(ctx context.Context, provider, externalID, revi
 	if _, err := tx.ExecContext(ctx, `UPDATE content_sources SET current_revision = ?, updated_at = ? WHERE id = ?`, revision, nowUTC(), src.SourceID); err != nil {
 		return PublishResult{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitOnStorage(tx); err != nil {
 		return PublishResult{}, err
 	}
 	if err := s.writeCurrent(srcDir, revision); err != nil {
@@ -429,7 +433,7 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 			return false, err
 		}
 		if current.Valid && current.String == revision && postCASGuard == nil {
-			if err := tx.Commit(); err != nil {
+			if err := s.commitOnStorage(tx); err != nil {
 				return false, err
 			}
 			return true, nil
@@ -453,16 +457,16 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 				return false, err
 			}
 			if n == 1 {
-				if err := writeJSON(filepath.Join(reusedStaging, "inventory.json"), inv); err != nil {
+				if err := s.writeJSON(filepath.Join(reusedStaging, "inventory.json"), inv); err != nil {
 					return false, err
 				}
-				if err := writeJSON(filepath.Join(reusedStaging, "provenance.json"), prov); err != nil {
+				if err := s.writeJSON(filepath.Join(reusedStaging, "provenance.json"), prov); err != nil {
 					return false, err
 				}
 			}
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitOnStorage(tx); err != nil {
 		return false, err
 	}
 	return false, nil
@@ -527,7 +531,7 @@ func (s *Store) putBlob(data []byte) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	return writeFileAtomic(path, data)
+	return s.writeFileAtomic(path, data)
 }
 
 func (s *Store) validateRevisionDir(dir, digest string, chapters []Chapter) error {
@@ -573,11 +577,11 @@ func (s *Store) writeSourceManifest(srcDir string, src Source, req PublishReques
 		"created_at": src.CreatedAt,
 		"updated_at": nowUTC(),
 	}
-	return writeJSON(filepath.Join(srcDir, "source.json"), manifest)
+	return s.writeJSON(filepath.Join(srcDir, "source.json"), manifest)
 }
 
 func (s *Store) writeCurrent(srcDir, revision string) error {
-	return writeFileAtomic(filepath.Join(srcDir, "current"), []byte(revision+"\n"))
+	return s.writeFileAtomic(filepath.Join(srcDir, "current"), []byte(revision+"\n"))
 }
 
 func chapterNumbers(chapters []Chapter) []int {
@@ -588,16 +592,19 @@ func chapterNumbers(chapters []Chapter) []int {
 	return numbers
 }
 
-func writeJSON(path string, value any) error {
+func (s *Store) writeJSON(path string, value any) error {
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
 	raw = append(raw, '\n')
-	return writeFileAtomic(path, raw)
+	return s.writeFileAtomic(path, raw)
 }
 
-func writeFileAtomic(path string, data []byte) error {
+func (s *Store) writeFileAtomic(path string, data []byte) error {
+	if err := s.CheckStorage(); err != nil {
+		return err
+	}
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, ".tmp-")
 	if err != nil {
@@ -620,10 +627,16 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	if err := s.CheckStorage(); err != nil {
+		return err
+	}
 	if err := os.Rename(tmpName, path); err != nil {
 		return err
 	}
-	return syncDir(dir)
+	if err := syncDir(dir); err != nil {
+		return err
+	}
+	return s.CheckStorage()
 }
 
 // syncDir flushes a directory entry after a rename so a crash cannot lose the
