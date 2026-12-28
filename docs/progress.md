@@ -922,3 +922,17 @@ stale-source fix (0137) can advance independently. No deployment or
 live translation is implied. The unclaimed reader cards include the
 browser route registry. The manual import cards retain the new replay
 checks. The 0194 full HTTP check still needs a LAN-capable host.
+
+### Daily library · packaged browser check and follow-up
+
+At 106d0ec the Linux amd64 embedded build opened an empty catalog and Quick add.
+A disposable 33-work, 210-chapter fixture exercised grid and list at widths 360,
+390 and 1280. Returning from a work on the next page restored its link with zero
+vertical drift. A manual import, exact replay and changed replay returned 200,
+200 and 409 with the correction retained. No external requests or JS exceptions
+were observed. Opening chapters 1, 51 and 52 and reopening from the work still
+returned to 1. This is baseline evidence for 0164 and 0197, not final acceptance.
+
+A second review added the original resume prerequisite to 0201 and manual
+publication and rollback (0204) before 0203. CI run 52337723540 failed at
+TestScenarioD after a rapid status change. Track the ordering defect in 0205.
