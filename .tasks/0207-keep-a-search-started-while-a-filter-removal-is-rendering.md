@@ -1,6 +1,6 @@
 # Task 0207 - Keep a search started while a filter removal is rendering
 
-State: doing
+State: done
 Owner: codex-daily-library
 Mode: mvp
 Lane: implementation

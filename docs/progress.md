@@ -973,3 +973,16 @@ Done. The embedded Go build and Release Watcher at 78b0505 ran against the local
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798476734270-r7wnc6","status":"done","role":"implement","commitIds":["827bc9330f5debd07c86958025d30a45523d82f4"],"diffId":"candidate:9fce2a624a33658293a6bd29486aa039320f2744e914b2d542c539ada29f8a37","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476755603-dn1o5x","evidence-1798476755614-yemolv"],"reviewFindings":[],"reason":"Both the real two-process offline qualification and the plan check passed. APK gate passed."}
 ```
+
+### 0207 · Filter removal and immediate typing
+
+Done. CI run 52339229753 passed Go, race and web checks but missed the
+empty search state after removing a medium filter. The same-turn test
+reproduced the loss of the new title on the pre-fix code. Both title and
+tag now survive unrelated URL changes. Back and Forward still take their
+values from history. TypeScript, Vitest and seven Chromium scenarios passed,
+including the stronger immediate value, URL and empty-state checks.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798476826972-gx0qaf","status":"done","role":"implement","commitIds":["3ee4edba9d8fee24a0a3f97027ed411d6d9e25df"],"diffId":"candidate:572f24ba17b694b13fe985c06ad54c120a65083c26eabb189d0174c24e5a69a5","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476879621-6q35qw","evidence-1798476879631-x1xbp1","evidence-1798476879639-eq3al1"],"reviewFindings":[],"reason":"Committed-candidate plan, web and browser checks passed. APK gate passed."}
+```
