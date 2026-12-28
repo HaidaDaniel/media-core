@@ -38,6 +38,7 @@ Start Content with a searchable title, edition and source picker. Reuse the stag
 - web/src/styles.css
 - web/src/library/libraryApi.ts
 - web/e2e/content*.ts
+- web/e2e/reader.spec.ts
 - web/e2e/watch.spec.ts
 - docs/web-ui.md
 
@@ -92,7 +93,7 @@ Start Content with a searchable title, edition and source picker. Reuse the stag
 
 - `{"id":"plan","type":"automated","required":true,"environment":"local","profile":"report","command":"git diff --check HEAD~1 HEAD && python3 scripts/check-planning.py","evidenceRef":"docs/progress.md"}`
 - `{"id":"web","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec tsc --noEmit && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
-- `{"id":"journey","type":"automated","required":true,"environment":"local","profile":"integration","command":"pnpm --dir web exec playwright test content watch.spec.ts","evidenceRef":"docs/progress.md"}`
+- `{"id":"journey","type":"automated","required":true,"environment":"local","profile":"integration","command":"pnpm --dir web exec playwright test content watch.spec.ts reader.spec.ts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 
