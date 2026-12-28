@@ -831,8 +831,42 @@ Independent review and the gate passed. The additional checks covered stale deta
 
 ### 0191 · Catalog QA and navigation
 
-In progress. Chromium against the installed build reproduced a lost space after
+Done. Chromium against the installed build reproduced a lost space after
 pausing in a title, one missing filter after typing title and tag together, a
 stuck Load more after sorting during a delayed cursor request and loss of the
 last three cards on Back in a 33-work catalog. The planning check also
 misclassified the first deferred APK backlog item as an executable task.
+
+The title and tag now share one delayed URL update. The editable fields
+retain word boundaries. Sorting retires any older page request and clears
+its loading state. Browser Back fetches the previous range using fresh
+cursors and restores the selected card's position. The planning check
+leaves direct APK backlog files to `apk backlog validate`.
+
+The Linux amd64 build from `465a329` ran on loopback against a temporary
+restore of the 33-work library. Chromium returned to the same card with
+zero pixels of displacement on desktop at 1280 px and mobile at 360 and
+390 px, across grid and list views, work and edition links, and two or
+three pages. A paused Russian query found the expected work. Simultaneous
+title and tag edits, changing sort during a held cursor request, fetching
+the next page and resetting filters all passed.
+
+Quick Add, duplicate preview, attaching and detaching a work tag, reading
+progress after reload, four saved images and closing the cover picker
+were checked. The reader opened three distinct versions of one book and
+kept the light theme after reload. The contents and arrow keys reached
+chapters 51 and 52. A check for an active Watcher on the isolated restore
+timed out because the connection was intentionally absent. The separate
+offline check confirmed the configuration warning and 210 local chapters.
+The installed service reported an active watch with 210 of 210 chapters
+and no jobs. All catalog mutations used the disposable restore.
+
+TypeScript and 235 tests in 26 files passed. Planning validated the task
+inventory. APK accepted the deferred idea and a negative fixture still
+rejected malformed task headings outside the backlog. Packaging verified
+the two Linux builds and smoke tested amd64. APK recorded the browser
+evidence separately after the automated run. The final gate passed.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798473129746-j9d18r","status":"done","role":"implement","commitIds":["5c69ead","465a329"],"diffId":"candidate:9d60de0411de1b1b70323beb12433b2f89ee7f80b0093d5d0e3e43c9f5eb2e1f","provenance":{"owner":"codex-qa191","platform":"codex"},"evidence":["evidence-1798473141368-ilnfg2","evidence-1798473141372-yy0n2k","evidence-1798473245651-4qeywf"],"reviewFindings":[],"reason":"All three required checks passed on the committed candidate."}
+```
