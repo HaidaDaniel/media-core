@@ -748,3 +748,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 ```json
 {"runId":"verify-1798447176876-p3syhe","status":"done","role":"implement","commitIds":["3b8caec","fafe0ff","1fb7842"],"diffId":"candidate:ec2f3b1a4e4f358d251d08010f0769cbd866b99daad0a66f077d9b7de4c81920","provenance":{"owner":"codex-uml-resume","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798447181290-iuk14q","evidence-1798447181295-n6384i"],"reviewFindings":[],"reason":"Both pinned release pairs passed isolated restore, migration and refusal checks. Fresh production snapshots still require a maintenance window and authorized access."}
 ```
+
+0116 · In progress. The operator approved this session on vdndisk for a short restore check on Safe during backup, returning to the previous pair on error. MC 020763f and RW 78b0505 are separately approved for the rollout after successful checks, with external acquisition and translation off. First verify the installed MC, preserve configuration privately, take a cold snapshot, restore and resume the originals. No rollout under this task.
+
+0116 · In review. [Live rollback evidence](unified-media-library/evidence/nas-restore.md) records the cold DB and WAL capture, supported v1 archive, verified settings recovery, Safe restore with all 21 tables matched and conflict refusal. Original HTTP, MCP and timers resumed after 1.36 seconds. No production migration or Watcher change.
