@@ -37,7 +37,8 @@ func TestBrowserLibraryStatusAndReadReuseServices(t *testing.T) {
 	headers, _ := browserSession(t, srv)
 	resp, raw := doJSON(t, srv, http.MethodGet, "/api/v1/library-browser/status", headers, nil)
 	data := expectSuccess(t, resp, raw)
-	if data["configured"] != true {
+	if data["configured"] != true || data["watcher_configured"] != false ||
+		data["watcher_sync_configured"] != false || data["narou_downloader_configured"] != false {
 		t.Fatalf("status = %v", data)
 	}
 	workID, editionID := seedWork(t, svc, "browser-1", []store.TitleInput{titleInput("Browser Work", domain.TitleOriginal)}, appKind(domain.KindWebNovel))
@@ -208,7 +209,7 @@ func TestBrowserLibraryEditionContentCarriesDistinctCounts(t *testing.T) {
 	if _, err := svc.RecordProgress(ctx, app.RecordProgressRequest{
 		MutationBase: app.MutationBase{RequestID: "counts-progress-1", Actor: testActor, ExpectedRevision: &expected},
 		EditionID:    *editionID, Unit: domain.UnitChapter, Position: "2", Total: &total,
-		ObservedAt:   time.Now().UTC(),
+		ObservedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatalf("record progress: %v", err)
 	}

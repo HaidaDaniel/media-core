@@ -33,6 +33,7 @@ export interface WorkCardArtworkWire {
 // One search result: the work with its active titles, its edition summaries
 // and the editions that satisfied the whole query plus filter predicate set.
 export interface WorkCardWire {
+  tags?: string[];
   work_id: string;
   revision: number;
   created_at: string;

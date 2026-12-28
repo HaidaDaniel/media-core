@@ -302,3 +302,39 @@ func TestIntentionTagFilterQueries(t *testing.T) {
 		t.Fatalf("completed+saved filter = %+v, want empty (no single edition is both)", completedAndSaved)
 	}
 }
+
+func TestWorkTagOnTitleOnlyCard(t *testing.T) {
+	s := newTestService(t)
+	w := mustCreateWork(t, s, "Only a title")
+	view := mustSetWorkTag(t, s, TagRequest{
+		MutationBase: mustBase(t, "work-only-tag", w.Revision), TargetID: w.ID, Tag: "  To Read ",
+	})
+	got, err := s.GetWork(t.Context(), w.ID)
+	if err != nil || len(view.Tags) != 1 || view.Tags[0] != "to read" || len(got.Tags) != 1 || got.Tags[0] != view.Tags[0] {
+		t.Fatalf("work tags = %v / %v, %v", view.Tags, got.Tags, err)
+	}
+	text := "only"
+	for _, query := range []*string{nil, &text} {
+		f := LibraryFilter{Tags: []string{"To Read"}, Query: query}
+		page, err := s.SearchLibrary(t.Context(), f)
+		if err != nil || page.Total != 1 || len(page.Items) != 1 {
+			t.Fatalf("title-only results = %+v, %v", page, err)
+		}
+		card := page.Items[0].(WorkCard)
+		if len(card.Tags) != 1 || card.Tags[0] != "to read" || len(card.Editions) != 0 {
+			t.Fatalf("card = %+v", card)
+		}
+		f.Kinds = []domain.EditionKind{domain.KindManga}
+		page, err = s.SearchLibrary(t.Context(), f)
+		if err != nil || page.Total != 0 {
+			t.Fatalf("work tag bypassed edition filter: %+v, %v", page, err)
+		}
+	}
+	view = mustSetWorkTag(t, s, TagRequest{
+		MutationBase: mustBase(t, "work-only-untag", view.Revision), TargetID: w.ID, Tag: "to read", Detach: true,
+	})
+	page, err := s.SearchLibrary(t.Context(), LibraryFilter{Tags: []string{"to read"}})
+	if err != nil || page.Total != 0 || view.Tags == nil || len(view.Tags) != 0 {
+		t.Fatalf("removed tag = %v / %v, %v", view.Tags, page, err)
+	}
+}

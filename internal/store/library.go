@@ -108,6 +108,20 @@ func libraryWhere(q LibraryQuery, key string, seek bool) (string, []any) {
 	conds := []string{"1=1"}
 	var args []any
 	filter, filterArgs := editionFilter(q)
+	qualifies := "EXISTS (SELECT 1 FROM editions e WHERE e.work_id = w.id AND " + filter + ")"
+	qualifyingArgs := filterArgs
+	// A tag-only search also matches a tagged work before its first edition
+	// is added. All edition-specific filters still require a single match.
+	if len(q.Tags) > 0 {
+		withoutTags := q
+		withoutTags.Tags = nil
+		if other, _ := editionFilter(withoutTags); other == "" {
+			qualifies = "(" + qualifies + " OR " + workTagMatch(len(q.Tags)) + ")"
+			for _, name := range q.Tags {
+				qualifyingArgs = append(qualifyingArgs, name)
+			}
+		}
+	}
 	if key != "" {
 		pattern := "%" + escapeLike(key) + "%"
 		workTitleMatch := `EXISTS (SELECT 1 FROM work_titles t
@@ -118,9 +132,9 @@ func libraryWhere(q LibraryQuery, key string, seek bool) (string, []any) {
 				WHERE e.work_id = w.id AND ` + filter +
 				` AND t.retired_at IS NULL AND t.search_key LIKE ? ESCAPE '\')`
 			conds = append(conds, "(("+workTitleMatch+
-				" AND EXISTS (SELECT 1 FROM editions e WHERE e.work_id = w.id AND "+filter+")) OR "+correlated+")")
+				" AND "+qualifies+") OR "+correlated+")")
 			args = append(args, pattern)
-			args = append(args, filterArgs...)
+			args = append(args, qualifyingArgs...)
 			args = append(args, filterArgs...)
 			args = append(args, pattern)
 		} else {
@@ -131,14 +145,19 @@ func libraryWhere(q LibraryQuery, key string, seek bool) (string, []any) {
 			args = append(args, pattern, pattern)
 		}
 	} else if filter != "" {
-		conds = append(conds, "EXISTS (SELECT 1 FROM editions e WHERE e.work_id = w.id AND "+filter+")")
-		args = append(args, filterArgs...)
+		conds = append(conds, qualifies)
+		args = append(args, qualifyingArgs...)
 	}
 	if seek && q.AfterID != "" {
 		conds = append(conds, seekClause(q.Sort))
 		args = append(args, q.AfterKey, q.AfterID)
 	}
 	return "WHERE " + strings.Join(conds, " AND "), args
+}
+
+func workTagMatch(count int) string {
+	return "EXISTS (SELECT 1 FROM tag_assignments ta JOIN tags tg ON tg.id = ta.tag_id " +
+		"WHERE ta.work_id = w.id AND ta.detached_at IS NULL AND tg.name IN (" + placeholders(count) + "))"
 }
 
 // editionFilter reports the conditions one edition must satisfy for the
@@ -202,9 +221,7 @@ func editionFilter(q LibraryQuery) (string, []any) {
 	if len(q.Tags) > 0 {
 		// A work tag or the matching edition's own tag satisfies the tag
 		// predicate.
-		parts = append(parts, "( EXISTS (SELECT 1 FROM tag_assignments ta "+
-			"JOIN tags tg ON tg.id = ta.tag_id "+
-			"WHERE ta.work_id = w.id AND ta.detached_at IS NULL AND tg.name IN ("+placeholders(len(q.Tags))+")) "+
+		parts = append(parts, "("+workTagMatch(len(q.Tags))+" "+
 			"OR EXISTS (SELECT 1 FROM tag_assignments ta2 "+
 			"JOIN tags tg2 ON tg2.id = ta2.tag_id "+
 			"WHERE ta2.edition_id = e.id AND ta2.detached_at IS NULL AND tg2.name IN ("+placeholders(len(q.Tags))+")) )")

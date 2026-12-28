@@ -4,7 +4,7 @@ Target v1. DTO names below freeze behavior for parallel implementation. Task 000
 
 ## Common DTOs and errors
 
-IDs are opaque random UUID strings. Instants are UTC RFC3339; unknown values are JSON null, never zero/empty strings invented as facts. `WorkView` contains work ID/revision, active titles and edition summaries. `EditionView` includes kind/language/revision, titles, consumption/intention/publication with source, progress-by-unit, rating, tags, references and notes; unavailable collections are empty, unknown scalar facts null. Relationships and history are paginated separately. Work cards preserve which edition matched; no mixed-edition filter matches or aggregated ratings.
+IDs are opaque random UUID strings. Instants are UTC RFC3339; unknown values are JSON null, never zero/empty strings invented as facts. `WorkView` contains work ID/revision, active titles, work tags and edition summaries. Both it and the library work cards return `tags` as an array of active normalized work tags. Edition tags stay on their editions. A tag alone can find a work without editions. Edition filters still require a matching edition. `EditionView` includes kind/language/revision, titles, consumption/intention/publication with source, progress-by-unit, rating, tags, references and notes; unavailable collections are empty, unknown scalar facts null. Relationships and history are paginated separately. Work cards preserve which edition matched; no mixed-edition filter matches or aggregated ratings.
 
 ```json
 {"schema_version":"1.0","ok":true,"data":{"items":[],"next_cursor":null,"total":0}}

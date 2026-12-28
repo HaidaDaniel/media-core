@@ -812,3 +812,7 @@ Deployed `nas-hotfix-844edab` on vdndisk after the push. SHA-256 `a9ec026821296d
 ```
 
 0190 · Planned. The height rule targets an unused grid class and only the heading opens the work. The catalog already stores work tags but the card, work detail and tag-only filter for works with no editions need coverage. Check connection settings separately from source checks and download jobs.
+
+0190 · In progress. On vdndisk the daily Watcher timer succeeded at 04:16 UTC on 2026-12-28. The web service lacks Watcher connection settings and no Media Core acquisition timer is installed. The real installed binaries 844edab and 78b0505 with the verified fe03821 downloader passed the loopback Chromium scenario on disposable data. The fake Narou catalog advanced from five to eight chapters. An interrupted replay resumed without duplicate downloads and a read-only Watcher disabled manual checks. Neither a production subscription nor a live book was modified.
+
+0190 · In review. Equal grid and list tracks, full native work links with independent edition, source and tag links, work tag editing and tag-only searches, and a local settings panel on Content. Focused service and UI checks passed. Check the final committed candidate and repeat the offline producer test before delivery.

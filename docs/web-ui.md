@@ -17,6 +17,24 @@ Routes: `/`, `/add`, `/works/:id`, `/editions/:id`, `/activity`, `/login`. Relat
 
 Library filter state lives in URL parameters for refresh/back; debounce search without changing semantics, cancel obsolete requests. Counts reflect current filters before pagination. Show missing metadata as “Unknown”/“No rating”, not fabricated covers or source facts. Covers come only from an explicit, user-confirmed provider selection; a missing, cleared or unreadable cover uses a neutral placeholder (an image load failure swaps to it). Only candidates with a locally previewed, selectable image are returned. The “one confident match” label requires a score of at least 0.9; a weaker single result is shown as a possible match. Cancel aborts the in-flight discovery request. Search matches aliases and labels the match.
 
+### Cards, tags and release checks
+
+The title link covers the work card in both grid and list views. Edition links,
+source credit and tag filters are separate native links. Cards share a common
+height across rows. Full titles, aliases and the complete set of tags remain
+available on the work page. **Work tags** edits the work itself, including
+works with no edition. **Tags** on an edition still applies to that edition.
+
+Open **Content → Release Watcher** to see the web service configuration for
+the Watcher connection, MCP event sync and Narou Downloader. The session-only
+status endpoint returns three booleans (`watcher_configured`,
+`watcher_sync_configured`, `narou_downloader_configured`). This view makes no
+network calls to the producer and cannot determine a separate worker’s settings
+or whether it is running. **Library → work → book edition → Sources and monitoring**
+shows the remote subscription, last success and next check when available.
+**Activity** shows imported events. Look up a source in **Content** to see the
+current revision, chapter inventory and download progress.
+
 ### Cover searches and confirmations
 
 **Find a cover** starts with the preferred title. Pick a saved alias or edit

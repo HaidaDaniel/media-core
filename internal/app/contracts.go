@@ -251,6 +251,7 @@ type EditionSummary struct {
 // WorkView is the work detail payload: identity, active titles and
 // edition summaries. Construct with non-nil slices.
 type WorkView struct {
+	Tags       []string         `json:"tags"`
 	ID         string           `json:"id"`
 	Revision   int64            `json:"revision"`
 	CreatedAt  time.Time        `json:"created_at"`

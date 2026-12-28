@@ -17,7 +17,7 @@ import { InboxPicker } from "./InboxPicker";
 import { contentRoute, inboxLink, matchesEdition, matchesSource, ReturnLinks, type ContentRoute } from "./contentLinks";
 import { ContentInbox } from "./contentInbox";
 import { ApiError } from "../api/client";
-import { Button, Card, EmptyState, Input, Skeleton } from "../ui";
+import { Badge, Button, Card, EmptyState, Input, Skeleton } from "../ui";
 import {
   bindLibrarySource,
   createTranslation,
@@ -213,6 +213,26 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
     <section className="content-page">
       <h1>Content library</h1>
       {linked && <ReturnLinks target={linked} />}
+      <Card className="monitoring-settings" aria-label="Release Watcher settings">
+        <h2>Release Watcher</h2>
+        <dl>
+          {([
+            ["Watcher connection", status.watcher_configured],
+            ["Watcher event sync", status.watcher_sync_configured],
+            ["Narou Downloader", status.narou_downloader_configured],
+          ] as const).map(([label, enabled]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd><Badge tone={enabled ? "info" : "neutral"}>
+                {enabled == null ? "Unknown" : enabled ? "Configured" : "Not configured"}
+              </Badge></dd>
+            </div>
+          ))}
+        </dl>
+        <p>These settings apply to the web service. A separate download worker can use different settings.</p>
+        <p>For the last and next checks, open a book in <a href="/">Library</a> and expand <strong>Sources and monitoring</strong>.
+          {" "}See <a href="/activity">Activity</a> for imported events.</p>
+      </Card>
       <a className="reader-link" href={inboxLink(linked && view && matchesSource(view, linked)
         ? { work: linked.work, edition: linked.edition } : undefined)}>Choose a staged book</a>
       <p className="content-hint">Sources, immutable revisions and translation progress from the local library root.</p>

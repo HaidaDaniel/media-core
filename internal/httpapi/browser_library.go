@@ -46,7 +46,15 @@ func (s *Server) registerBrowserLibraryRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) handleBrowserLibraryStatus(w http.ResponseWriter, r *http.Request) {
-	writeSuccess(w, map[string]any{"configured": s.catalog.LibraryEnabled(), "library_root_configured": s.catalog.LibraryEnabled()})
+	// These are local settings, not a remote health check. A standalone
+	// acquire tick can use its own configuration and permissions.
+	writeSuccess(w, map[string]bool{
+		"configured":                  s.catalog.LibraryEnabled(),
+		"library_root_configured":     s.catalog.LibraryEnabled(),
+		"watcher_configured":          s.cfg.Watcher.Endpoint != "" && s.cfg.Watcher.TokenFile != "",
+		"watcher_sync_configured":     s.cfg.AcquireSyncMCP,
+		"narou_downloader_configured": s.cfg.NarouDownloaderScript != "",
+	})
 }
 
 func (s *Server) handleBrowserLibraryWork(w http.ResponseWriter, r *http.Request) {

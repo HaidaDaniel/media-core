@@ -72,6 +72,7 @@ type LibraryFilter struct {
 // WorkCard is one search result: the work with its active titles and
 // edition summaries, plus the editions that matched the query.
 type WorkCard struct {
+	Tags              []string         `json:"tags"`
 	WorkID            string           `json:"work_id"`
 	Revision          int64            `json:"revision"`
 	CreatedAt         time.Time        `json:"created_at"`
@@ -304,6 +305,7 @@ func toAppCard(c store.WorkCard) WorkCard {
 		matched = []string{}
 	}
 	return WorkCard{
+		Tags:              tagsViewFrom(c.Tags),
 		WorkID:            c.ID,
 		Revision:          c.Revision,
 		CreatedAt:         c.CreatedAt,
@@ -346,6 +348,7 @@ func (s *Service) GetWork(ctx context.Context, workID string) (WorkView, error) 
 
 func workViewFrom(w store.Work, editions []store.Edition) WorkView {
 	view := WorkView{
+		Tags:       tagsViewFrom(w.Tags),
 		ID:         w.ID,
 		Revision:   w.Revision,
 		CreatedAt:  w.CreatedAt,

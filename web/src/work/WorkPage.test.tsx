@@ -2,7 +2,7 @@
 // is mounted per edition inside the work screen (no independent UI screen),
 // so this renders the parent page and proves the labeled release history is
 // reachable from it.
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { WorkPage } from "./WorkPage";
@@ -22,6 +22,9 @@ const {
   mockEditionRelations: vi.fn(),
   mockListReleases: vi.fn(),
 }));
+
+const tagCalls = vi.hoisted(() => ({ attachTag: vi.fn(), detachTag: vi.fn() }));
+vi.mock("../annotations/annotationsApi", () => tagCalls);
 
 const libraryEdition = vi.hoisted(() => vi.fn());
 vi.mock("../content/contentApi", () => ({ libraryEdition }));
@@ -125,6 +128,32 @@ afterEach(() => {
 });
 
 describe("work screen with the release-history panel", () => {
+  it("edits work tags with the current revision and keeps the cover on a tag-only response", async () => {
+    const covered = work();
+    covered.artwork = {
+      id: "art", work_id: covered.id, title: "Poster", edition_id: null, kind: "anime",
+      image_url: "/api/v1/artwork/art/image", provider: "kitsu", source_url: "", external_id: "1",
+      attribution_url: "", selected_by_user: true,
+    };
+    mockGetWork.mockResolvedValueOnce(covered);
+    tagCalls.attachTag.mockResolvedValueOnce({ ...work(), revision: 8, tags: ["favorite"] });
+    tagCalls.detachTag.mockResolvedValueOnce({ ...work(), revision: 9, tags: [] });
+    renderPage();
+    const panel = within(await screen.findByRole("region", { name: "Work tags" }));
+    fireEvent.change(panel.getByLabelText("Tag"), { target: { value: "Favorite" } });
+    fireEvent.click(panel.getByRole("button", { name: "Attach tag" }));
+    const remove = await panel.findByRole("button", { name: "Detach favorite" });
+    expect(tagCalls.attachTag).toHaveBeenCalledWith({
+      target: "work", targetId: "w-1", tag: "Favorite", expectedRevision: 7,
+    });
+    fireEvent.click(remove);
+    await panel.findByText("No tags.");
+    expect(tagCalls.detachTag).toHaveBeenCalledWith({
+      target: "work", targetId: "w-1", tag: "favorite", expectedRevision: 8,
+    });
+    expect(document.querySelector("img.detail-cover")?.getAttribute("src")).toBe(covered.artwork.image_url);
+  });
+
   it("links a book edition and its exact external source to Content", async () => {
     const w = work();
     w.editions[0]!.kind = "book";

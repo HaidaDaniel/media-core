@@ -1,4 +1,4 @@
-// The compact tag panel: the edition's active tags with explicit detach
+// The compact tag panel: the work or edition's active tags with explicit detach
 // actions and a plain attach input. Tag names are normalized and bounded by
 // the server (1-64 characters); attach and detach are idempotent, audited
 // and never alter consumption, so a translation-candidate tag is searchable
@@ -8,12 +8,11 @@ import { useState } from "react";
 import type { JSX } from "react";
 import { ApiError } from "../api/client";
 import { attachTag, detachTag, type AnnotatedEditionView } from "./annotationsApi";
+import type { WorkViewWire } from "../work/workApi";
 
-interface TagsPanelProps {
-  edition: AnnotatedEditionView;
-  // Applies the server's updated edition view (and refreshes history).
-  onUpdated: (view: AnnotatedEditionView) => void;
-}
+type TagsPanelProps =
+  | { edition: AnnotatedEditionView; onUpdated: (view: AnnotatedEditionView) => void }
+  | { work: WorkViewWire; onUpdated: (view: WorkViewWire) => void };
 
 function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
@@ -21,66 +20,51 @@ function errorMessage(e: unknown): string {
   return "Something went wrong";
 }
 
-export function TagsPanel({ edition, onUpdated }: TagsPanelProps): JSX.Element {
+export function TagsPanel(props: TagsPanelProps): JSX.Element {
+  const target = "work" in props ? props.work : props.edition;
+  const tags = target.tags ?? [];
   const [tag, setTag] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (action: () => Promise<void>) => {
+  async function change(name: string, detach: boolean): Promise<void> {
+    if (busy) return;
+    if (!name) {
+      setError("Enter a tag name.");
+      return;
+    }
     setBusy(true);
     setError(null);
+    const mutate = detach ? detachTag : attachTag;
+    const input = { targetId: target.id, tag: name, expectedRevision: target.revision };
     try {
-      await action();
+      if ("work" in props) {
+        props.onUpdated(await mutate({ ...input, target: "work" }));
+      } else {
+        props.onUpdated(await mutate({ ...input, target: "edition" }));
+      }
+      if (!detach) setTag("");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
-  };
-
-  const attach = () => {
-    const name = tag.trim();
-    if (name === "") {
-      setError("Enter a tag name.");
-      return;
-    }
-    return run(async () => {
-      const view = await attachTag({
-        target: "edition",
-        targetId: edition.id,
-        tag: name,
-        expectedRevision: edition.revision,
-      });
-      setTag("");
-      onUpdated(view);
-    });
-  };
-
-  const detach = (name: string) =>
-    run(async () => {
-      const view = await detachTag({
-        target: "edition",
-        targetId: edition.id,
-        tag: name,
-        expectedRevision: edition.revision,
-      });
-      onUpdated(view);
-    });
+  }
 
   return (
     <div>
-      {edition.tags.length > 0 ? (
-        <ul className="library-list">
-          {edition.tags.map((t) => (
-            <li key={t} className="work-edition">
+      {tags.length > 0 ? (
+        <ul className="work-tag-list">
+          {tags.map((t) => (
+            <li key={t}>
               <span>{t}</span>
               <button
                 type="button"
-                className="library-more"
+                aria-label={`Detach ${t}`}
                 disabled={busy}
-                onClick={() => void detach(t)}
+                onClick={() => void change(t, true)}
               >
-                Detach {t}
+                ×
               </button>
             </li>
           ))}
@@ -97,7 +81,7 @@ export function TagsPanel({ edition, onUpdated }: TagsPanelProps): JSX.Element {
         className="library-toolbar"
         onSubmit={(e) => {
           e.preventDefault();
-          void attach();
+          void change(tag.trim(), false);
         }}
       >
         <label className="library-field">
@@ -105,7 +89,7 @@ export function TagsPanel({ edition, onUpdated }: TagsPanelProps): JSX.Element {
           <input
             type="text"
             value={tag}
-            placeholder="manga-translation-candidate"
+            placeholder="Add a tag"
             onChange={(e) => setTag(e.target.value)}
             disabled={busy}
           />

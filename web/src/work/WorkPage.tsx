@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
+import { TagsPanel } from "../annotations/TagsPanel";
 import { CoverImage } from "../artwork/CoverImage";
 import { CoverPicker } from "../artwork/CoverPicker";
 import type { ArtworkView } from "../artwork/artworkApi";
@@ -380,6 +381,16 @@ export function WorkPage(): JSX.Element {
           <p role="alert">{actionError}</p>
         </div>
       )}
+
+      <section className="work-tags-editor" aria-label="Work tags">
+        <h3>Work tags</h3>
+        <TagsPanel key={work.id} work={work} onUpdated={(updated: WorkViewWire) => {
+          // Tag responses omit artwork. A late write must not change a different work.
+          setWork((current) => current && current.id === updated.id && updated.revision >= current.revision
+            ? { ...current, revision: updated.revision, updated_at: updated.updated_at, tags: updated.tags }
+            : current);
+        }} />
+      </section>
 
       <h3>Editions</h3>
       <ul className="library-list">

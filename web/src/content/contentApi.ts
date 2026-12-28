@@ -13,6 +13,9 @@ import { get, post } from "../api/client";
 export interface LibraryStatusWire {
   configured: boolean;
   library_root_configured: boolean;
+  watcher_configured?: boolean;
+  watcher_sync_configured?: boolean;
+  narou_downloader_configured?: boolean;
 }
 
 export interface SourceWire {

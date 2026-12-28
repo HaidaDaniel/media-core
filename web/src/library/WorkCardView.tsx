@@ -49,6 +49,7 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
   const aliases = card.titles.filter((t) => t.id !== preferred?.id);
   const matched = new Set(card.matched_edition_ids);
   const showMatch = activeFilter && matched.size > 0;
+  const tags = card.tags ?? [];
   const artwork = card.artwork ?? null;
   const source = artwork !== null ? safeSource(artwork.attribution_url) : null;
   return (
@@ -59,7 +60,7 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
     >
       <div className="work-card-media">
         <CoverImage src={artwork?.image_url ?? null} label={preferred?.text} />
-        {artwork !== null && <span className="work-card-provider">{artwork.provider}</span>}
+        {artwork && !source && <span className="work-card-provider">{artwork.provider}</span>}
         {source !== null && (
           <a
             className="work-card-provider"
@@ -67,20 +68,21 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
             target="_blank"
             rel="noopener noreferrer"
             aria-label="Cover source"
+            title={artwork?.provider}
           >
-            Source
+            {artwork?.provider} ↗
           </a>
         )}
       </div>
       <div className="work-card-body">
         <h3 className="work-card-title">
-          <Link to={`/works/${encodeURIComponent(card.work_id)}`}>
-            {preferred ? preferred.text : "Unknown"}
+          <Link className="work-card-link" to={`/works/${encodeURIComponent(card.work_id)}`} title={preferred?.text}>
+            <span>{preferred ? preferred.text : "Unknown"}</span>
           </Link>
           {preferred?.language ? <span className="work-card-lang">{preferred.language}</span> : null}
         </h3>
         {aliases.length > 0 && (
-          <p className="work-card-aliases">
+          <p className="work-card-aliases" title={aliases.map((t) => t.text).join(" · ")}>
             {aliases.map((t) => (
               <span key={t.id} className="work-card-alias">
                 {t.text}
@@ -88,6 +90,14 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
               </span>
             ))}
           </p>
+        )}
+        {tags.length > 0 && (
+          <div className="work-card-tags" aria-label="Work tags">
+            {tags.slice(0, 2).map((tag) => (
+              <Link key={tag} to={`/?tag=${encodeURIComponent(tag)}`} title={tag}>#{tag}</Link>
+            ))}
+            {tags.length > 2 && <span title={tags.slice(2).join(", ")}>+{tags.length - 2}</span>}
+          </div>
         )}
         <ul className="work-editions">
           {card.editions.map((e) => (

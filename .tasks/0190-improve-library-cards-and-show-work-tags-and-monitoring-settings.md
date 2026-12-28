@@ -1,7 +1,7 @@
 # Task 0190 - Improve library cards and show work tags and monitoring settings
 
-State: todo
-Owner: none
+State: review
+Owner: codex-library-ui
 Mode: mvp
 Lane: implementation
 Type: feature

@@ -7,7 +7,7 @@
 // each fix carries a test that fails against the pre-fix screen — most
 // importantly the published/downloaded counts, which the fixture keeps at
 // deliberately different values so any conflated counter shows up.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
 import { ContentPage } from "./ContentPage";
@@ -131,6 +131,19 @@ async function renderWithSource(view: SourceViewWire, plan: unknown = catalog(vi
 }
 
 describe("ContentPage", () => {
+  it("reports local Watcher configuration without claiming remote health", async () => {
+    mocks.status.mockResolvedValue({
+      ...configured, watcher_configured: true, watcher_sync_configured: false, narou_downloader_configured: false,
+    });
+    render(<ContentPage />);
+    const panel = within(await screen.findByRole("article", { name: "Release Watcher settings" }));
+    expect(panel.getByText("Configured")).not.toBeNull();
+    expect(panel.getAllByText("Not configured")).toHaveLength(2);
+    expect(panel.getByText(/separate download worker/)).not.toBeNull();
+    expect(panel.getByText("Sources and monitoring")).not.toBeNull();
+    expect(panel.queryByText(/connected|healthy/i)).toBeNull();
+  });
+
   it("degrades cleanly when the library is unconfigured", async () => {
     mocks.status.mockResolvedValue(unconfigured);
     render(<ContentPage />);

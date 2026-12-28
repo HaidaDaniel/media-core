@@ -119,6 +119,25 @@ describe("library grid and discovery", () => {
     await vi.waitFor(() => expect(screen.getByTestId("url").textContent).toBe("/"));
   });
 
+  it.each(["/", "/?view=list"])("keeps independent work, edition, source and tag links on %s", async (path) => {
+    mockListWorks.mockResolvedValue(payload([card({
+      tags: ["a & b", "second", "third"],
+      artwork: { id: "a", image_url: "/api/v1/artwork/a/image", provider: "kitsu", attribution_url: "https://kitsu.io/" },
+    })]));
+    renderPage(path);
+    const tile = (await screen.findByText("Static Bloom")).closest("article")!;
+    const links = within(tile);
+    expect(links.getByRole("link", { name: "Static Bloom" }).getAttribute("href")).toBe("/works/w-1");
+    expect(links.getByRole("link", { name: "Cover source" }).getAttribute("href")).toBe("https://kitsu.io/");
+    expect(links.getByRole("link", { name: /manga/ }).getAttribute("href")).toBe("/editions/e-1");
+    expect(links.getByText("+1")).not.toBeNull();
+    const tagLink = links.getByRole("link", { name: "#a & b" });
+    expect(tagLink.getAttribute("href")).toBe("/?tag=a%20%26%20b");
+    expect(tile.querySelector("a a")).toBeNull();
+    fireEvent.click(tagLink);
+    await vi.waitFor(() => expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["a & b"] })));
+  });
+
   it("renders supplied cover images and a neutral placeholder otherwise", async () => {
     mockListWorks.mockResolvedValueOnce(
       payload([
