@@ -244,6 +244,8 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0203](../.tasks/0203-prove-the-complete-daily-library-journey-on-disposable-data.md) | Prove the complete daily library journey on disposable data | 0198, 0199, 0200, 0201, 0202, 0165, 0171, 0204 | medium | Daily | todo |
 | [0204](../.tasks/0204-review-and-publish-manual-chapters-without-a-translation-worker.md) | Review and publish manual chapters without a translation worker | 0138, 0139, 0162, 0163, 0202 | high | Daily | todo |
 | [0205](../.tasks/0205-keep-rapid-personal-status-changes-in-write-order.md) | Keep rapid personal status changes in write order | 0195 | medium | Daily | todo |
+| [0206](../.tasks/0206-exercise-advanced-source-details-during-offline-watcher-qualification.md) | Exercise advanced source details during offline Watcher qualification | 0200 | low | Daily | todo |
+| [0207](../.tasks/0207-keep-a-search-started-while-a-filter-removal-is-rendering.md) | Keep a search started while a filter removal is rendering | 0192,0193 | medium | Daily | todo |
 
 ## Execution path and observable increments
 
@@ -281,7 +283,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0195, 0198, 0200, 0203 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0195, 0198, 0200, 0203, 0206, 0207 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171, 0201 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
