@@ -229,6 +229,8 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0190](../.tasks/0190-improve-library-cards-and-show-work-tags-and-monitoring-settings.md) | Improve library cards and show work tags and monitoring settings | 0189 | high | W1 | todo |
 | [0191](../.tasks/0191-fix-library-search-and-restore-paged-results-after-navigation.md) | Fix library search and restore paged results after navigation | 0190 | medium | W1 | todo |
 | [0192](../.tasks/0192-open-the-library-on-results-and-preserve-filter-context.md) | Open the library on results and preserve filter context | 0191 | medium | Daily | todo |
+| [0193](../.tasks/0193-exercise-history-through-the-collapsible-status-filter.md) | Exercise history through the collapsible status filter | 0192 | low | Daily | todo |
+| [0194](../.tasks/0194-reject-changed-content-on-repeat-external-translation-imports.md) | Reject changed content on repeat external translation imports | 0100 | medium | Daily | todo |
 
 ## Execution path and observable increments
 
@@ -266,7 +268,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
@@ -274,7 +276,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181, 0184 | E |
 | R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174, 0180, 0185, 0186, 0187 | F, G |
-| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
+| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145, 0194 | A, C, G |
 
 ## Planning verification boundary
 
