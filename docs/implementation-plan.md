@@ -220,6 +220,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0181](../.tasks/0181-fail-closed-on-changed-storage-identity-in-every-content-writer.md) | Fail closed on changed storage identity in every content writer | 0113, 0114 | high | W1 | todo |
 | [0182](../.tasks/0182-choose-a-staged-book-and-edition-without-entering-internal-ids.md) | Choose a staged book and edition without entering internal IDs | 0132, 0128 | medium | W1 | todo |
 | [0183](../.tasks/0183-stabilize-download-history-refresh-after-a-retry.md) | Stabilize download history refresh after a retry | 0130 | low | W1 | todo |
+| [0184](../.tasks/0184-qualify-the-transferred-narou-downloader-with-watcher-and-reader.md) | Qualify the transferred Narou downloader with Watcher and Reader | 0133, 0134, 0181 | high | W1 | todo |
 
 ## Execution path and observable increments
 
@@ -263,7 +264,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
-| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181 | E |
+| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181, 0184 | E |
 | R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174, 0180 | F, G |
 | R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
 

@@ -710,3 +710,7 @@ Both review probes passed after the fix, including inode reuse with the updated 
 ```json
 {"runId":"verify-1798440689855-zghzqs","status":"done","role":"implement","commitIds":["31c8976","9415c7a"],"diffId":"candidate:72a2ed88e8c300bae62b1cc2ff49ef64fbb914d7523cdb30d73440aff77873ab","provenance":{"owner":"codex-uml-resume","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798440704135-oxd5i3","evidence-1798440704139-f8tjga"],"reviewFindings":[],"reason":"Retry history now waits for the refreshed row. All checks passed and three injected failures were detected."}
 ```
+
+### 0184 · W1 with the transferred Narou package
+
+Registered after the operator supplied the offline archive. Earlier W1 checks used the protocol simulator. The December 27 inventory describes the machine before transfer. Scope here covers the three programs on disposable data. Production installation, 0116, 0117, RW 0041 and live admission in 0135 are separate.
