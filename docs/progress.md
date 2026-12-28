@@ -870,3 +870,11 @@ evidence separately after the automated run. The final gate passed.
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798473129746-j9d18r","status":"done","role":"implement","commitIds":["5c69ead","465a329"],"diffId":"candidate:9d60de0411de1b1b70323beb12433b2f89ee7f80b0093d5d0e3e43c9f5eb2e1f","provenance":{"owner":"codex-qa191","platform":"codex"},"evidence":["evidence-1798473141368-ilnfg2","evidence-1798473141372-yy0n2k","evidence-1798473245651-4qeywf"],"reviewFindings":[],"reason":"All three required checks passed on the committed candidate."}
 ```
+
+### 0192 · Phone catalog and return navigation
+
+Done. With the same two synthetic books at 360 × 740, the first row moved from about y=651 to y=297 CSS pixels. Both titles and edition links fit the viewport. Chromium 158 covered 360, 390 and desktop, the two forms of Back, filter removal and reset focus. TypeScript, Vitest and the dark UI and library Playwright suites passed. The history scenario needs a separate adjustment to open Filters before selecting Status. No live data or service was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798474775313-h4z44u","status":"done","role":"implement","commitIds":["772ae25d00b96bb36a4c38b4b4fd8a51e8653843"],"diffId":"candidate:185ced384cfd338126c34c5d160197a949002fb1f6011da5f1f9cdf933b718f2","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798474815307-2885ld","evidence-1798474815319-o1nx50","evidence-1798474815327-twil9h"],"reviewFindings":[],"reason":"Required checks and APK gate passed on disposable data."}
+```
