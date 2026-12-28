@@ -796,3 +796,5 @@ Pushed the candidate and deployed that amd64 binary on vdndisk. SHA-256 `47ccb07
 ```json
 {"runId":"verify-1798451142025-psgizo","status":"done","role":"implement","commitIds":["556806e","e2ca1fe","032c948"],"diffId":"candidate:cee09f685d3b00329fc441ca55cfd2e1df04c7d1e9c50ac7c486a3f09fd62605","provenance":{"owner":"codex-covers","reviewer":"codex-cover-review-b","platform":"codex","model":"gpt-6","reviewRun":"review-1798451237772-8wdvyv"},"evidence":["evidence-1798451190974-z5ecko","evidence-1798451190979-lraw53","evidence-1798451190982-b7fz5r","evidence-1798451202107-yyrskh","evidence-1798451323252-dkua9q"],"reviewFindings":["Resolved review-1798450939759-vt5obk by replaying picks only on list responses already in flight."],"reason":"Confirmed browser selection on existing works, checked live previews using public drafts and verified the deployed binary."}
 ```
+
+0189 · Planned. Provider lookups use only the preferred title. Stored aliases affect scoring and cannot be chosen as queries. The picker closes silently after a save and the Quick Add attachment failure is discarded.
