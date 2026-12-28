@@ -279,12 +279,19 @@ func (s *Service) Preview(token string) ([]byte, string, bool) {
 	return entry.Data, entry.MIME, true
 }
 
+// MissingWork exposes the selection target without the storage cursor fields.
+type MissingWork struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Kind  string `json:"kind"`
+}
+
 // MissingItem is one work processed by the explicit Find missing covers
 // action. Its status describes what the user can do next.
 type MissingItem struct {
-	Work       store.MissingArtworkWork `json:"work"`
-	Status     string                   `json:"status"`
-	Candidates []ScoredCandidate        `json:"candidates"`
+	Work       MissingWork       `json:"work"`
+	Status     string            `json:"status"`
+	Candidates []ScoredCandidate `json:"candidates"`
 }
 
 // MissingPage is one keyset page of the explicit Find missing covers action.
@@ -346,7 +353,11 @@ func (s *Service) FindMissing(ctx context.Context, cursor string, limit int) (Mi
 	}
 	items := make([]MissingItem, 0, len(works))
 	for _, w := range works {
-		item := MissingItem{Work: w, Candidates: []ScoredCandidate{}, Status: "not_found"}
+		item := MissingItem{
+			Work:       MissingWork{ID: w.ID, Title: w.Title, Kind: w.Kind},
+			Candidates: []ScoredCandidate{},
+			Status:     "not_found",
+		}
 		if ctx.Err() != nil {
 			item.Status = "timeout"
 			items = append(items, item)

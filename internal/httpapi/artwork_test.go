@@ -128,3 +128,24 @@ func TestLibraryRenderHasNoExternalImageURL(t *testing.T) {
 	_ = context.Background
 	_ = time.Second
 }
+
+func TestArtworkFindMissingWorkContract(t *testing.T) {
+	srv, cookie, csrf := artworkTestServer(t, true)
+	headers := map[string]string{"Cookie": cookie.String(), "X-CSRF-Token": csrf}
+	resp, raw := catalogWrite(t, srv, cookie, csrf, http.MethodPost, "/api/v1/works", map[string]any{
+		"request_id": "req-cover-contract",
+		"titles":     []map[string]any{{"text": "Dune", "kind": "original", "provenance": "manual"}},
+		"kind":       "book",
+	})
+	id := expectSuccess(t, resp, raw)["work_id"].(string)
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/artwork/find-missing", headers, map[string]any{"limit": 1})
+	page := expectSuccess(t, resp, raw)
+	items := page["items"].([]any)
+	if len(items) != 1 || page["next_cursor"] == "" {
+		t.Fatalf("missing page = %v", page)
+	}
+	work := items[0].(map[string]any)["work"].(map[string]any)
+	if len(work) != 3 || work["id"] != id || work["title"] != "Dune" || work["kind"] != "book" {
+		t.Fatalf("missing work = %v, want id, title and kind", work)
+	}
+}

@@ -154,6 +154,68 @@ describe("library grid and discovery", () => {
     expect(mockSelect).not.toHaveBeenCalled();
   });
 
+  it("shows the chosen cover on the matching card and updates the missing count after saving", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([card(), card({ work_id: "w-2", titles: [title("Other")] })]));
+    mockFindMissing.mockResolvedValueOnce({
+      items: [{
+        work: { id: "w-1", title: "Static Bloom", kind: "manga" },
+        status: "ambiguous",
+        candidates: ["first", "second"].map((token) => ({
+          title: token, kind: "manga", provider: "kitsu", external_id: token,
+          preview_token: token, image_url: `/api/v1/artwork/preview/${token}/image`,
+        })),
+      }],
+      next_cursor: "",
+      total_missing: 2,
+    });
+    const image = "/api/v1/artwork/a-1/image";
+    mockSelect.mockResolvedValueOnce({
+      artwork: { id: "a-1", work_id: "w-1", title: "second", provider: "kitsu", image_url: image },
+    });
+    renderPage("/");
+    expect(await screen.findByText("Static Bloom")).not.toBeNull();
+    const panel = screen.getByRole("region", { name: "Cover discovery" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Find missing covers" }));
+    const choices = await within(panel).findAllByRole("button", { name: "Use this cover" });
+    fireEvent.click(choices[1]);
+    expect(await within(panel).findByText("Cover saved: second")).not.toBeNull();
+    expect(mockSelect).toHaveBeenCalledWith({ work_id: "w-1", preview_token: "second", replace: false });
+    expect(within(panel).getByText("1 checked · 1 missing now")).not.toBeNull();
+    expect(panel.querySelector("img")?.getAttribute("src")).toBe(image);
+    const cards = document.querySelectorAll("article.work-card");
+    expect(cards[0]?.querySelector("img")?.getAttribute("src")).toBe(image);
+    expect(cards[1]?.querySelector("img")).toBeNull();
+  });
+
+  it("keeps failed picks available without carrying replacement consent into a fresh search", async () => {
+    mockFindMissing.mockResolvedValue({
+      items: [{
+        work: { id: "w-1", title: "Static Bloom", kind: "manga" },
+        status: "suggested",
+        candidates: [{ title: "Volume", provider: "kitsu", preview_token: "pick" }],
+      }],
+      next_cursor: "",
+      total_missing: 1,
+    });
+    let rejectSave: (err: Error) => void = () => {};
+    mockSelect.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; }));
+    renderPage("/");
+    const panel = within(screen.getByRole("region", { name: "Cover discovery" }));
+    fireEvent.click(panel.getByRole("button", { name: "Find missing covers" }));
+    fireEvent.click(await panel.findByRole("checkbox"));
+    const choose = panel.getByRole("button", { name: "Use this cover" });
+    fireEvent.click(choose);
+    fireEvent.click(choose);
+    expect(mockSelect).toHaveBeenCalledTimes(1);
+    expect(mockSelect).toHaveBeenCalledWith({ work_id: "w-1", preview_token: "pick", replace: true });
+    rejectSave(new Error("offline"));
+    expect(await panel.findByRole("alert")).not.toBeNull();
+    expect(panel.getByText("1 checked · 1 missing now")).not.toBeNull();
+    expect(choose.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(panel.getByRole("button", { name: "Start over" }));
+    expect((await panel.findByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+  });
+
   it("shows a bounded progress line for an explicit second batch", async () => {
     mockFindMissing
       .mockResolvedValueOnce({

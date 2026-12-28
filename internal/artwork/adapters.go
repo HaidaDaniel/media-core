@@ -56,7 +56,10 @@ func (p *kitsuProvider) Search(ctx context.Context, title string, kind Kind, lim
 				CanonicalTitle    string            `json:"canonicalTitle"`
 				Titles            map[string]string `json:"titles"`
 				AbbreviatedTitles []string          `json:"abbreviatedTitles"`
-				PosterImage       map[string]string `json:"posterImage"`
+				PosterImage       struct {
+					Medium string `json:"medium"`
+					Small  string `json:"small"`
+				} `json:"posterImage"`
 			} `json:"attributes"`
 		} `json:"data"`
 	}
@@ -79,9 +82,9 @@ func (p *kitsuProvider) Search(ctx context.Context, title string, kind Kind, lim
 				alts = append(alts, v)
 			}
 		}
-		image := a.PosterImage["medium"]
+		image := a.PosterImage.Medium
 		if image == "" {
-			image = a.PosterImage["small"]
+			image = a.PosterImage.Small
 		}
 		out = append(out, Candidate{
 			Provider: p.ID(), ExternalID: item.ID, Title: a.CanonicalTitle,
@@ -244,6 +247,8 @@ func (p *openLibraryProvider) Search(ctx context.Context, title string, kind Kin
 	return out, nil
 }
 
+const shikimoriBase = "https://shikimori.io"
+
 // Shikimori's GraphQL API is preferred over its outdated REST versions: new
 // posters are only exposed there. Its 5 rps / 90 rpm restriction and
 // descriptive User-Agent requirement are handled by the shared client.
@@ -255,7 +260,7 @@ type shikimoriProvider struct {
 
 func (p *shikimoriProvider) ID() string             { return "shikimori" }
 func (p *shikimoriProvider) Label() string          { return "Shikimori" }
-func (p *shikimoriProvider) AttributionURL() string { return "https://shikimori.one/" }
+func (p *shikimoriProvider) AttributionURL() string { return shikimoriBase + "/" }
 func (p *shikimoriProvider) Kinds() []Kind          { return []Kind{p.kind} }
 
 func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind, limit int) ([]Candidate, error) {
@@ -266,7 +271,7 @@ func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind,
 	if kind == KindManga {
 		field = "mangas"
 	}
-	query := fmt.Sprintf(`query($q: String!, $n: Int!) { %s(search: $q, limit: $n) {
+	query := fmt.Sprintf(`query($q: String!, $n: PositiveInt!) { %s(search: $q, limit: $n) {
 		id name russian kind url poster { previewUrl originalUrl }
 	} }`, field)
 	payload, err := json.Marshal(map[string]any{
@@ -278,14 +283,15 @@ func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind,
 	}
 	base := p.baseURL
 	if base == "" {
-		base = "https://shikimori.one"
+		base = shikimoriBase
 	}
 	res, err := p.client.postJSON(ctx, p.ID(), base+"/api/graphql", payload, shikiHosts)
 	if err != nil {
 		return nil, err
 	}
 	var doc struct {
-		Data map[string][]struct {
+		Errors []json.RawMessage `json:"errors"`
+		Data   map[string][]struct {
 			ID      string `json:"id"`
 			Name    string `json:"name"`
 			Russian string `json:"russian"`
@@ -300,6 +306,9 @@ func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind,
 	if err := decodeJSON(res.Body, &doc); err != nil {
 		return nil, err
 	}
+	if len(doc.Errors) > 0 && len(doc.Data[field]) == 0 {
+		return nil, ErrUpstream
+	}
 	out := []Candidate{}
 	for _, item := range doc.Data[field] {
 		if item.ID == "" || item.Name == "" {
@@ -310,7 +319,10 @@ func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind,
 			alts = append(alts, item.Russian)
 		}
 		image := item.Poster.PreviewURL
-		if image == "" {
+		// WebP thumbnails cannot be decoded by the cache. Originals still
+		// go through the same host, byte, MIME and dimension checks.
+		preview, err := url.Parse(image)
+		if image == "" || err != nil || strings.HasSuffix(strings.ToLower(preview.Path), ".webp") {
 			image = item.Poster.OriginalURL
 		}
 		out = append(out, Candidate{

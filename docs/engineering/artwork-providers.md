@@ -14,9 +14,22 @@ starts failing is isolated and never blocks the primary task.
 | Provider | Formats | API and docs | Live check | Limits and conditions | Attribution |
 | --- | --- | --- | --- | --- | --- |
 | Kitsu | anime, manga | `https://kitsu.io/api/edge/anime` and `/manga`, JSON:API, [docs](https://hummingbird-me.github.io/api-docs/) | `filter[text]`, `page[limit]` returned titles and `posterImage.medium` at `media.kitsu.app` | No published fixed rate limit; public GET needs no token; 429 is possible. Client uses one request/second, no background polling. | Link to the Kitsu work URL stored as `source_url`; provider shown in the picker and selection. |
-| Shikimori | anime, manga | GraphQL at `https://shikimori.one/api/graphql`, [docs](https://shikimori.one/api/doc) | Introspection, an `animes(search: …)` query and the `mangas(search: …)` field return ids, names, `kind`, URLs and poster URLs | 5 requests/second and 90/minute; descriptive `User-Agent` required, no browser mimic. New posters are only in GraphQL, so REST v1/v2 is not used. | `source_url` is the Shikimori work page; provider shown in the picker. |
+| Shikimori | anime, manga | GraphQL at `https://shikimori.io/api/graphql`, [docs](https://shikimori.io/api/doc) | Introspection, an `animes(search: …)` query and the `mangas(search: …)` field return ids, names, `kind`, URLs and poster URLs | 5 requests/second and 90/minute; descriptive `User-Agent` required, no browser mimic. New posters are only in GraphQL, so REST v1/v2 is not used. | `source_url` is the Shikimori work page; provider shown in the picker. |
 | MangaDex | manga | `https://api.mangadex.org/manga?includes[]=cover_art`, [docs](https://api.mangadex.org/docs/) | Search returned manga ids and `cover_art` relationships with `fileName` | ~5 requests/second per IP; TLS and non-spoofed `User-Agent` required; mandatory credit, no ads/paid access, and image requests must be proxied rather than hotlinked. Media Core credits MangaDex and proxies every image through the server-side allowlist. | Work URL stored as `source_url`; MangaDex is named in the picker and in this document. |
 | Open Library | books | `https://openlibrary.org/search.json`, [docs](https://openlibrary.org/developers/api), [covers](https://openlibrary.org/dev/docs/api/covers) | Search returned work keys and `cover_i` values | 1 request/second unidentified, 3 identified with `User-Agent` and contact; no HTML scraping, no crawling covers, no bulk backend use. Client identifies itself and caches selected images locally. | Courtesy link to the Open Library work page stored as `source_url` and shown in the picker. |
+
+### Compatibility check on 2026-12-28
+
+Kitsu returns a nested `posterImage.meta` object alongside URL strings.
+Only `medium` and the `small` fallback are needed. Shikimori redirects the
+old `.one` API to a different host. Send GraphQL requests directly to `.io`
+using `PositiveInt!` for the limit. When the thumbnail is WebP, try the
+original under the same format, size and host restrictions. GraphQL errors
+without results count as a provider failure even on HTTP 200.
+
+For existing works, **Find missing covers** returns `work.id`, `work.title`
+and `work.kind` for each row. Picking a preview sends that ID and the local
+preview token. Only a successful save updates the card and the missing count.
 
 ## Optional, not enabled
 

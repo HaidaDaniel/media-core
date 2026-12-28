@@ -469,7 +469,13 @@ export function LibraryPage(): JSX.Element {
         </Button>
       )}
 
-      <FindMissingCovers />
+      <FindMissingCovers
+        onCoverSelected={(artwork) => {
+          setItems((prev) => prev.map((card) =>
+            card.work_id === artwork.work_id ? { ...card, artwork } : card,
+          ));
+        }}
+      />
     </section>
   );
 }

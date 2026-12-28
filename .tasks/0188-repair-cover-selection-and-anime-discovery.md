@@ -1,7 +1,7 @@
 # Task 0188 - Repair cover selection and anime discovery
 
-State: todo
-Owner: none
+State: review
+Owner: codex-covers
 Mode: mvp
 Lane: implementation
 Type: bugfix

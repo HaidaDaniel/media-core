@@ -3,6 +3,7 @@ package artwork
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -165,12 +166,12 @@ func TestAdaptersWithMockedFixtures(t *testing.T) {
 	t.Run("kitsu", func(t *testing.T) {
 		c, hosts, base := testClientFor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/vnd.api+json")
-			_, _ = w.Write([]byte(`{"data":[{"id":"7","attributes":{"canonicalTitle":"Vinland Saga","slug":"vinland-saga","titles":{"ja_jp":"ヴィンランド・サガ"},"abbreviatedTitles":["Vinland"],"posterImage":{"medium":"https://media.kitsu.app/manga/poster_images/7/medium.jpg"}}}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"id":"7","attributes":{"canonicalTitle":"Vinland Saga","slug":"vinland-saga","titles":{"ja_jp":"ヴィンランド・サガ"},"abbreviatedTitles":["Vinland"],"posterImage":{"meta":{"dimensions":{"medium":{"width":390}}},"medium":"https://media.kitsu.app/manga/poster_images/7/medium.jpg"}}}]}`))
 		}))
 		_ = hosts
 		p := &kitsuProvider{client: c, kind: KindManga, baseURL: base}
 		got, err := p.Search(ctx, "Vinland Saga", KindManga, 5)
-		if err != nil || len(got) != 1 || got[0].ExternalID != "7" {
+		if err != nil || len(got) != 1 || got[0].ExternalID != "7" || !strings.HasSuffix(got[0].ImageURL, "/medium.jpg") {
 			t.Fatalf("kitsu = %+v, %v", got, err)
 		}
 	})
@@ -198,15 +199,30 @@ func TestAdaptersWithMockedFixtures(t *testing.T) {
 	})
 	t.Run("shikimori", func(t *testing.T) {
 		c, _, base := testClientFor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct{ Query string }
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !strings.Contains(body.Query, "$n: PositiveInt!") {
+				t.Errorf("invalid GraphQL limit in %q: %v", body.Query, err)
+			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"data":{"animes":[{"id":"1","name":"Cowboy Bebop","russian":"Ковбой Бибоп","kind":"tv","url":"https://shikimori.one/animes/1","poster":{"previewUrl":"https://shikimori.one/system/animes/preview/1.jpg"}}]}}`))
+			_, _ = w.Write([]byte(`{"data":{"animes":[{"id":"1","name":"Cowboy Bebop","russian":"Ковбой Бибоп","kind":"tv","url":"https://shikimori.io/animes/1","poster":{"previewUrl":"https://shikimori.io/system/animes/preview/1.webp?v=1","originalUrl":"https://shikimori.io/system/animes/original/1.jpeg"}}]}}`))
 		}))
 		p := &shikimoriProvider{client: c, kind: KindAnime, baseURL: base}
 		got, err := p.Search(ctx, "Cowboy Bebop", KindAnime, 5)
-		if err != nil || len(got) != 1 || got[0].ExternalID != "1" {
+		if err != nil || len(got) != 1 || got[0].ExternalID != "1" || !strings.HasSuffix(got[0].ImageURL, "/original/1.jpeg") {
 			t.Fatalf("shikimori = %+v, %v", got, err)
 		}
 	})
+}
+
+func TestShikimoriGraphQLErrors(t *testing.T) {
+	c, _, base := testClientFor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"errors":[{"message":"invalid query"}],"data":null}`))
+	}))
+	p := &shikimoriProvider{client: c, kind: KindManga, baseURL: base}
+	if _, err := p.Search(t.Context(), "Naruto", KindManga, 5); err != ErrUpstream {
+		t.Fatalf("GraphQL error returned %v, want ErrUpstream", err)
+	}
 }
 
 func TestAdapterRejectsMalformedResponse(t *testing.T) {

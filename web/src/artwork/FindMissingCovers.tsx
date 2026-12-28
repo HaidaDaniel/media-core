@@ -58,7 +58,8 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
   const [started, setStarted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [replaceIds, setReplaceIds] = useState<Set<string>>(new Set());
-  const [saved, setSaved] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<Record<string, ArtworkView>>({});
+  const [saving, setSaving] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -68,7 +69,7 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
   }, []);
 
   async function run(cursor: string, replaceFrom: number | null = null): Promise<void> {
-    if (busy) return;
+    if (busy || saving) return;
     const controller = new AbortController();
     abortRef.current = controller;
     const start = items.length;
@@ -104,6 +105,8 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
   }
 
   function startOver(): void {
+    setSaved({});
+    setReplaceIds(new Set());
     setItems([]);
     setNextCursor("");
     setTimeoutStart(null);
@@ -122,22 +125,27 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
   }
 
   async function choose(work: MissingCoverItem["work"], candidate: ArtworkCandidate): Promise<void> {
+    if (busy || saving) return;
     const token = candidate.preview_token || previewTokenFromImageUrl(candidate.image_url);
     if (token === "") {
       setError("This candidate has no local preview token and cannot be selected.");
       return;
     }
     setError(null);
+    setSaving(true);
     try {
       const result = await selectArtwork({
         work_id: work.id,
         preview_token: token,
         replace: replaceIds.has(work.id),
       });
-      setSaved((prev) => ({ ...prev, [work.id]: result.artwork.title }));
+      setSaved((prev) => ({ ...prev, [work.id]: result.artwork }));
+      setTotal((prev) => (prev === null ? null : Math.max(0, prev - 1)));
       onCoverSelected?.(result.artwork);
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -147,7 +155,7 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
     <section className="artwork-find-panel" aria-label="Cover discovery">
       <div className="artwork-find-heading">
         <h3>Find missing covers</h3>
-        <Button onClick={startOver} disabled={busy}>
+        <Button onClick={startOver} disabled={busy || saving}>
           {started ? "Start over" : "Find missing covers"}
         </Button>
       </div>
@@ -181,13 +189,13 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
 
       {!busy && started && hasMore && (
         <div className="quick-add-actions">
-          <Button onClick={() => void run(nextCursor)}>Check next {PAGE_SIZE}</Button>
+          <Button disabled={saving} onClick={() => void run(nextCursor)}>Check next {PAGE_SIZE}</Button>
         </div>
       )}
 
       {!busy && timeoutStart !== null && (
         <div className="quick-add-actions">
-          <Button onClick={() => void run(lastCursor, timeoutStart)}>Retry this batch</Button>
+          <Button disabled={saving} onClick={() => void run(lastCursor, timeoutStart)}>Retry this batch</Button>
         </div>
       )}
 
@@ -196,7 +204,7 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
           {items.map((item) => (
             <li className="artwork-result" key={item.work.id}>
               <CoverImage
-                src={item.candidates[0]?.image_url ?? null}
+                src={saved[item.work.id]?.image_url ?? item.candidates[0]?.image_url ?? null}
                 label={item.work.title}
                 className="artwork-result-cover"
               />
@@ -208,7 +216,7 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
                   <Badge tone={statusTone(item.status)}>{statusText(item.status)}</Badge>
                 </p>
                 {saved[item.work.id] !== undefined ? (
-                  <p className="cover-pick-note">Cover saved: {saved[item.work.id]}</p>
+                  <p className="cover-pick-note">Cover saved: {saved[item.work.id]?.title}</p>
                 ) : item.status === "not_found" ||
                   item.status === "error" ||
                   item.status === "timeout" ||
@@ -250,7 +258,10 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
                           </div>
                           <Button
                             size="sm"
-                            disabled={(candidate.preview_token || previewTokenFromImageUrl(candidate.image_url)) === ""}
+                            disabled={
+                              busy || saving ||
+                              (candidate.preview_token || previewTokenFromImageUrl(candidate.image_url)) === ""
+                            }
                             onClick={() => void choose(item.work, candidate)}
                           >
                             Use this cover

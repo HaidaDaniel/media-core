@@ -782,3 +782,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0117 · Released to todo for the cover hotfix. The deployment remains in place. The separate attribution decision on the shared progress log remains open.
 
 0188 · Planned. On 5bf0cb0 the browser sends a preview token without a work ID from Find missing covers. The response has capitalized work fields. Kitsu returns nested poster metadata and the previous Shikimori endpoint redirects across hosts. Its active GraphQL endpoint requires PositiveInt and serves WebP previews.
+
+0188 · In progress. Reproduce the API and provider failures in regression tests, then check the compiled UI with a disposable catalog.
+
+0188 · In review. The pre-fix HTTP test returned capitalized storage fields, the provider fixtures failed on metadata, GraphQL limits and HTTP 200 errors, and the library did not refresh after a pick. Focused regressions now pass. Both updated anime adapters returned five Cowboy Bebop matches and valid JPEGs (48,706 bytes from Kitsu and 214,876 from Shikimori) through the existing fetch and image checks. Saved a hash-verified rollback binary from the active installation before packaging.
