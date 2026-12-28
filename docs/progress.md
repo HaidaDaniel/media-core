@@ -774,3 +774,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 ```json
 {"runId":"verify-1798448812567-6u82px","status":"done","role":"implement","commitIds":["6da1614","5bf0cb0"],"diffId":"candidate:a6d85ffd6c63bc40de287f83d3b0fd70661eec8ae9a992d7be53b79ce0f41fc2","provenance":{"owner":"codex-uml-resume","reviewer":"codex-mount-review-a","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798448853907-3zki7o","evidence-1798448853913-zu2uwr","evidence-1798448886562-15vijy","evidence-1798449041127-gq5lqp"],"reviewFindings":[],"reason":"Descriptor checks passed under the relevant systemd restrictions without any unit changes."}
 ```
+
+0117 · Resumed after 0187. Operator approved deployment of the tested compatibility fix in this session after independent review and the isolated test with unchanged service hardening. Recheck the Safe identity, all backup digests, schema, settings and every prior catalog table before switching to the exact 5bf0cb0 binary.
+
+0117 · In review. [NAS rollout](unified-media-library/evidence/nas-baseline.md) covers the first automatic rollback, explicit approval of the corrected build, verified restore and migration to schema 24, deployment of 5bf0cb0 with hardening retained, catalog checks across restart and mobile Chromium login by IP. Local resolution of the optional hostname failed. The remount checks used injected mount drift and isolated directory changes, no live remount. No external download or translation.
