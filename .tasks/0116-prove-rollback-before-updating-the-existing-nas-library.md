@@ -1,6 +1,6 @@
 # Task 0116 - Prove rollback before updating the existing NAS library
 
-State: review
+State: done
 Owner: codex-uml-resume
 Mode: mvp
 Lane: deployment

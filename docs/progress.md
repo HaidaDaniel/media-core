@@ -752,3 +752,9 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0116 · In progress. The operator approved this session on vdndisk for a short restore check on Safe during backup, returning to the previous pair on error. MC 020763f and RW 78b0505 are separately approved for the rollout after successful checks, with external acquisition and translation off. First verify the installed MC, preserve configuration privately, take a cold snapshot, restore and resume the originals. No rollout under this task.
 
 0116 · In review. [Live rollback evidence](unified-media-library/evidence/nas-restore.md) records the cold DB and WAL capture, supported v1 archive, verified settings recovery, Safe restore with all 21 tables matched and conflict refusal. Original HTTP, MCP and timers resumed after 1.36 seconds. No production migration or Watcher change.
+
+0116 · Done. Safe restore and original service recovery on vdndisk passed at `8f20a338d7ae2845ff95d32d483681ffe3e2507b`. Both automated checks passed, the manual live observation was recorded separately, and independent review and gate passed.
+
+```json
+{"runId":"verify-1798447666798-gb8hv7","status":"done","role":"implement","commitIds":["8f20a33"],"diffId":"candidate:8c283a567b29405f27171dec82403d2f2bc686bd92c2ff634aa0e47b964d332e","provenance":{"owner":"codex-uml-resume","reviewer":"codex-restore116-review-a","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798447668518-9n7gjt","evidence-1798447668522-4jvirc","evidence-1798447678835-9xv4g3","evidence-1798447789341-akv63z"],"reviewFindings":[],"reason":"Current MC catalog recovered from Safe. Original version and scheduled backups running."}
+```
