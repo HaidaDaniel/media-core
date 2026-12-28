@@ -949,3 +949,19 @@ review of the committed diff and evidence found no blocking issues.
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798475963047-plcx79","status":"done","role":"implement","commitIds":["e2d75ed83fa0cdc9fec730d5236ed1d5c846b1ff"],"diffId":"candidate:43185c23fbd86a465478b83730bf5be0eabb9b518f4d4eaa174fda1d8a956cfe","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476006206-jfb904","evidence-1798476006218-hphhhd","evidence-1798476006224-g5vrnp"],"reviewFindings":[],"reason":"Store, application, history and plan checks passed. APK gate passed."}
 ```
+
+### 0200 · Choose a book and a copy by name
+
+Done. The previous screen did not expose a title picker. The 360 px browser
+case searches by Cyrillic alias across two editions and opens the selected
+copy without a mutation. The staged-book test reads the updated chapter
+from search and checks that a source link passes only the book and edition
+to the inbox. No implicit Japanese language for unknown files. A changed
+source keeps the draft but requires explicit reattachment. Pending checks
+are disregarded on book or ID changes. Tests cover a replaced source binding.
+TypeScript, Vitest and nine Chromium scenarios passed. A separate opt-in
+two-process Watcher script still needs the new disclosure clicks.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798476534124-o7vkbt","status":"done","role":"implement","commitIds":["ef95740c2da595e5b0d2204771760dc2de101a48"],"diffId":"candidate:b96a4d5d198588418e958b290b411532ca9d1023f1cbd595053476f9f4651a87","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476615533-3h0nrn","evidence-1798476615575-i3rdc5","evidence-1798476615995-7xlmzv"],"reviewFindings":[],"reason":"Web, journey and plan checks passed on disposable data. APK gate passed."}
+```
