@@ -3,14 +3,15 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { accessSync, closeSync, constants, mkdirSync, mkdtempSync, openSync, readFileSync,
-  rmSync, writeFileSync } from "node:fs";
+  rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const session = process.env.W1_SESSION!;
 export const proof = path.join(session, "evidence");
-export const title = "Offline fixture · No live source permission";
+export const withNarou = !!process.env.W1_ARCHIVE_SHA;
+export const title = withNarou ? "Offline fixture · Narou fe03821" : "Offline fixture · No live source permission";
 export const sha = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 
 function required(name: string, file: string, executable = true) {
@@ -22,7 +23,10 @@ function required(name: string, file: string, executable = true) {
 const core = required("W1_CORE", path.join(session, "bin/media-core"));
 const watcher = required("W1_WATCHER", path.join(session, "bin/release-watcher"));
 const provider = required("W1_PROVIDER", path.join(session, "bin/fakenaro"));
-const downloader = required("W1_DOWNLOADER", path.resolve("../tests/integration/qualification/protocol-candidate.mjs"), false);
+const bundle = path.join(session, "transfer/narou-text-downloader-fe03821");
+const downloader = required("W1_DOWNLOADER", withNarou ? path.join(session, "transfer/loopback-narou.mjs")
+  : path.resolve("../tests/integration/qualification/protocol-candidate.mjs"), false);
+const runtime = withNarou ? path.join(bundle, "bin/node") : process.execPath;
 
 async function address() {
   const listener = createServer();
@@ -46,6 +50,7 @@ export class WatchProcesses {
   private readonly dir = mkdtempSync(path.join(session, "isolated-"));
   private readonly state = path.join(this.dir, "core");
   private readonly library = path.join(this.dir, "books");
+  private storage: NodeJS.ProcessEnv = {};
   private readonly catalog = path.join(this.dir, "catalog.json");
   private readonly providerLog = path.join(this.dir, "fixture.log");
   private readonly grant = path.join(this.dir, "grant");
@@ -63,7 +68,7 @@ export class WatchProcesses {
   get owner() { return readFileSync(path.join(this.state, "owner-secret")).toString("hex"); }
 
   private get coreEnv() {
-    return { ...this.base, MEDIA_CORE_LIBRARY_ROOT: this.library, MEDIA_CORE_WATCHER_ENDPOINT: "http://" + this.mcp + "/mcp",
+    return { ...this.base, ...this.storage, MEDIA_CORE_LIBRARY_ROOT: this.library, MEDIA_CORE_WATCHER_ENDPOINT: "http://" + this.mcp + "/mcp",
       MEDIA_CORE_WATCHER_TOKEN_FILE: this.tokenFile };
   }
 
@@ -95,6 +100,14 @@ export class WatchProcesses {
   }
 
   async start() {
+    if (withNarou) {
+      mkdirSync(this.library, { mode: 0o700 });
+      const marker = randomBytes(32).toString("hex");
+      writeFileSync(path.join(this.library, ".media-core-root"), marker + "\n", { mode: 0o400 });
+      const info = statSync(this.library, { bigint: true });
+      this.storage = { MEDIA_CORE_LIBRARY_EXPECTED_ROOT: this.library,
+        MEDIA_CORE_LIBRARY_IDENTITY: [info.dev, info.ino, marker].join(":") };
+    }
     mkdirSync(path.join(this.dir, "watcher"));
     writeFileSync(this.tokenFile, this.token, { mode: 0o600 });
     writeFileSync(this.grant, "narou text n1234a\n", { mode: 0o600 });
@@ -137,7 +150,7 @@ export class WatchProcesses {
 
   tick(interrupt = false) {
     const stdout = this.command(core, ["acquire", "tick", "--state-dir", this.state, "--library-root", this.library,
-      "--downloader", downloader, "--node", process.execPath, "--limit", "1"],
+      "--downloader", downloader, "--node", runtime, "--limit", "1"],
     { ...this.coreEnv, MEDIA_CORE_ACQUIRE_SYNC_MCP: "1", MEDIA_CORE_ACQUIRE_TICK_INTERVAL: "15m",
       MEDIA_CORE_NAROU_TEXT_GRANTS: this.grant, QUALIFY_FAKE_BASE: this.fake }, interrupt ? 1 : 0);
     const result = JSON.parse(stdout);
@@ -186,5 +199,6 @@ export class WatchProcesses {
 export function artifacts() {
   return { core: process.env.W1_CORE_SHA, watcher: process.env.W1_WATCHER_SHA,
     binaries: { core: sha(readFileSync(core)), watcher: sha(readFileSync(watcher)),
-      provider: sha(readFileSync(provider)), downloader: sha(readFileSync(downloader)) } };
+      provider: sha(readFileSync(provider)), downloader: sha(readFileSync(withNarou ? path.join(bundle, "dist/index.js") : downloader)),
+      ...(withNarou && { archive: process.env.W1_ARCHIVE_SHA, node: sha(readFileSync(runtime)), transport: sha(readFileSync(downloader)) }) } };
 }

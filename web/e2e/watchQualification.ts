@@ -1,13 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { WatchProcesses, artifacts, proof, sha, title } from "./watchProcesses";
+import { WatchProcesses, artifacts, proof, sha, title, withNarou } from "./watchProcesses";
 
 const sequence = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
 
 function original(number: number) {
   const paragraphs = [1, 2, 3].map(i =>
     "Квалификационная глава " + number + ", абзац " + i + ". Текст детерминирован и пригоден только для офлайн-квалификации.");
+  // The maintained CLI includes both the work title and the fixture h1.
+  if (withNarou) return title + " 第" + number + "話 第" + number + "話 " + title + "\n\n" + paragraphs.join("\n") + "\n";
   return title + " — глава " + number + "\n\n" + paragraphs.join("\n\n") + "\n";
 }
 
@@ -170,7 +172,7 @@ test("loopback MCP with fixture books · baseline, interruption, replay and capa
     await expect(button("Check now")).toBeEnabled();
     writeFileSync(path.join(proof, "summary.json"), JSON.stringify({ ...artifacts(), title,
       five, interrupted, eight, recovered, replay: f.inspect(), episodes: f.episodes(),
-      capability: "write enabled → read only → enabled", realSource: false, realDownloader: false,
+      capability: "write enabled → read only → enabled", realSource: false, realDownloader: withNarou, storageGuard: withNarou,
       translator: false, nas: false }, null, 2) + "\n");
   } finally { await f.stop(); }
 });

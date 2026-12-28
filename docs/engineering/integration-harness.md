@@ -82,15 +82,12 @@ bash tests/integration/run-qualification.sh
   absence is recorded as `skipped` and keeps the qualification green
   (task step 3); a misbehaving candidate is a hard failure.
 
-### Why a candidate and not the maintained downloader
+### Downloader in the 0101 harness
 
-The maintained `narou-text-downloader` package always fetches the real
-`ncode.syosetu.com` and offers no URL override, so it cannot participate in an
-offline qualification without contacting the external network. The candidate
-keeps the protocol wire contract byte-identical and only rewrites the episode
-host to the loopback fake provider (`QUALIFY_FAKE_BASE`). The maintained
-package is therefore excluded from the offline qualification by design; its
-source is never published from this repository.
+The 0101 harness uses a protocol simulator pointed at the local provider
+through `QUALIFY_FAKE_BASE`. Media Core supplies canonical episode URLs to
+the maintained client. To exercise its actual parser, output format and
+completion protocol offline, use the separate [W1 package check](#w1-with-the-transferred-package-0184).
 
 ### Isolation model
 
@@ -211,3 +208,34 @@ inference, translation or phone hardware qualification in this check.
 The provider is `fakenaro`, the downloader is `protocol-candidate.mjs`.
 The interruption is a deterministic SQL abort between projections, with
 controlled process restarts. Power loss is outside the result.
+
+## W1 with the transferred package (0184)
+
+On Linux x86-64 with glibc, add the private transfer archive as the fourth
+argument to the existing W1 command. The three-argument variant still
+uses the simulator. Run from the Media Core root.
+
+```bash
+bash tests/integration/run-watch-qualification.sh \
+  "$(cd ../release-watcher && pwd -P)" "$(git rev-parse HEAD)" \
+  78b05059f5683b4d9ff28a54b66fc129b058f1a3 \
+  "$PWD/narou-transfer/narou-text-downloader-fe03821.tar.gz"
+```
+
+The trusted transfer has SHA-256
+`de5372e83fb417f618605b974875a5dee0f30953bc99bc645693c88cab106c2d`.
+The harness checks a private copy before extracting it, verifies the
+package checksums, uses its Node 26.15.0 and deletes the temporary
+transfer on exit. A missing or changed input fails the run. No archive,
+source tree, grant or production settings belong in Git.
+
+The test launcher installs a fetch adapter before loading the actual
+CLI. It maps only the eight expected synthetic episode URLs to the local
+HTTP server and rejects redirects. This is specific to the pinned client
+and its use of fetch. There is no general network sandbox for other code.
+The browser verifies the Japanese chapter header, body, line breaks and
+SHA-256 of every chapter independently. Both serve and acquire use the
+same disposable guarded library. Check the evidence for
+`realDownloader=true`, `storageGuard=true`, `realSource=false` and hashes
+of the CLI, Node, archive and test transport. A pass covers the local
+integration only. It grants no authority to fetch a real book.

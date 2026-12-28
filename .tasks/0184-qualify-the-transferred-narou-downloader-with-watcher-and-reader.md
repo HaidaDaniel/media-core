@@ -1,7 +1,7 @@
 # Task 0184 - Qualify the transferred Narou downloader with Watcher and Reader
 
-State: todo
-Owner: none
+State: review
+Owner: codex-uml-resume
 Mode: mvp
 Lane: testing
 Type: test
@@ -85,9 +85,9 @@ Exercise the transferred fe03821 package including its Node runtime through Rele
 
 ## Verification
 
-- `{"id":"contracts","command":"go test -mod=readonly -count=1 ./tests/integration && python3 scripts/check-planning.py","type":"automated","required":true,"environment":"local","profile":"deterministic","evidenceRef":"docs/progress.md"}`
-- `{"id":"with-package","command":"bash tests/integration/run-watch-qualification.sh \"$(cd ../release-watcher && pwd -P)\" \"$(git rev-parse HEAD)\" 78b05059f5683b4d9ff28a54b66fc129b058f1a3 \"$PWD/narou-transfer/narou-text-downloader-fe03821.tar.gz\"","type":"automated","required":true,"environment":"local","profile":"deterministic","evidenceRef":"docs/progress.md"}`
-- `{"id":"fixture","command":"bash tests/integration/run-watch-qualification.sh \"$(cd ../release-watcher && pwd -P)\" \"$(git rev-parse HEAD)\" 78b05059f5683b4d9ff28a54b66fc129b058f1a3","type":"automated","required":true,"environment":"local","profile":"deterministic","evidenceRef":"docs/progress.md"}`
+- `{"id":"contracts","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -mod=readonly -count=1 ./tests/integration && python3 scripts/check-planning.py","evidenceRef":"docs/progress.md"}`
+- `{"id":"with-package","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"bash tests/integration/run-watch-qualification.sh \"$(cd ../release-watcher && pwd -P)\" \"$(git rev-parse HEAD)\" 78b05059f5683b4d9ff28a54b66fc129b058f1a3 \"$PWD/narou-transfer/narou-text-downloader-fe03821.tar.gz\"","evidenceRef":"docs/progress.md"}`
+- `{"id":"fixture","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"bash tests/integration/run-watch-qualification.sh \"$(cd ../release-watcher && pwd -P)\" \"$(git rev-parse HEAD)\" 78b05059f5683b4d9ff28a54b66fc129b058f1a3","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 

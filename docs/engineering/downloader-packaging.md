@@ -96,3 +96,12 @@ does not establish access rights or certify the maintained package on NAS.
 - Installing the staged artifact under `/opt/`, creating service users and
   enabling the acquisition timer are manual NAS actions; no SSH, NAS access
   or deployment is performed by this task.
+
+## Transferred build on vdndisk (0184)
+
+The operator supplied the private `fe03821` Linux x86-64 bundle including
+its own Node runtime. The [W1 package check](integration-harness.md#w1-with-the-transferred-package-0184)
+uses this exact archive without rebuilding the local fork. The source
+commit is the one declared by PACKAGE.info. Keep the transfer private.
+When staging a verified package, select its bundled `bin/node` and
+`dist/index.js` together. The loopback launcher is for tests only.
