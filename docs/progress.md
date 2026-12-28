@@ -802,3 +802,11 @@ Pushed the candidate and deployed that amd64 binary on vdndisk. SHA-256 `47ccb07
 0189 · In progress. Keep alternate searches explicit, keep draft picks distinct from confirmed saves and surface any attachment failure after navigation.
 
 0189 · In review. The work picker now accepts a temporary search title, saved aliases and the applicable medium. Shared shell notices confirm only successful saves. Quick Add keeps its draft label, navigates after creation and reports attachment failures. Focused tests cover success, failure, delayed completion, explicit search, stale options and timed dismissal.
+
+0189 · Done. The initial save test raced the pending status. Holding the response and checking both stages separately resolved it. Planning, TypeScript and 107 tests across 14 files passed for `844edab77db1144c6cb66123f1ce4dc9e69ca24e`. Packaged both Linux targets and ran amd64. Chromium at 360px verified explicit medium and alias choice, pending save without false success, confirmation and dismissal, no horizontal overflow and a title-only work with a manually selected search medium. At 1280px batch and Quick Add confirmations passed. All four images decoded after the isolated restart. The gate passed without an independent review requirement.
+
+Deployed `nas-hotfix-844edab` on vdndisk after the push. SHA-256 `a9ec026821296d31efca860ae18966727590139c69baee5c0a67ddd836b18b6b`. The Safe v2 backup restored with matching contents across 43 tables and three selected image files. Both services and timers were active after 6.27 seconds. Verified the served JavaScript and HTTP and MCP responses. In the live work picker a selected alias returned one anime and three manga previews. All four decoded. No production cover was written or replaced.
+
+```json
+{"runId":"verify-1798452068053-89aqlj","status":"done","role":"implement","commitIds":["825c4b1","9fa18cd","844edab"],"diffId":"candidate:2ef20bdb7a65313ae41c40578e301b2fd4ba5f7746df248c200ac27650ffaf5a","provenance":{"owner":"codex-cover-ui","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798452077385-t4wk14","evidence-1798452077389-gjho59","evidence-1798452141997-rdgd4b"],"reviewFindings":[],"reason":"Planning, web verification, isolated release checks and APK gate passed. Installed asset and previews verified."}
+```
