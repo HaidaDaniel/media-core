@@ -245,7 +245,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0204](../.tasks/0204-review-and-publish-manual-chapters-without-a-translation-worker.md) | Review and publish manual chapters without a translation worker | 0138, 0139, 0162, 0163, 0202 | high | Daily | todo |
 | [0205](../.tasks/0205-keep-rapid-personal-status-changes-in-write-order.md) | Keep rapid personal status changes in write order | 0195 | medium | Daily | todo |
 | [0206](../.tasks/0206-exercise-advanced-source-details-during-offline-watcher-qualification.md) | Exercise advanced source details during offline Watcher qualification | 0200 | low | Daily | todo |
-| [0207](../.tasks/0207-keep-a-search-started-while-a-filter-removal-is-rendering.md) | Keep a search started while a filter removal is rendering | 0192,0193 | medium | Daily | todo |
+| [0207](../.tasks/0207-keep-a-search-started-while-a-filter-removal-is-rendering.md) | Keep a search started while a filter removal is rendering | 0192, 0193 | medium | Daily | todo |
 
 ## Execution path and observable increments
 
