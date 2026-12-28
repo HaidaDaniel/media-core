@@ -30,7 +30,7 @@ export function InboxDestination(props: Props) {
   </Card>;
 }
 
-function EditionSearch({ initial, onChoose }: { initial: string; onChoose: Props["onChoose"] }) {
+export function EditionSearch({ initial, onChoose, disabled }: { initial: string; onChoose: Props["onChoose"]; disabled?: boolean }) {
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState<LibraryListWire>();
   const [loading, setLoading] = useState(false);
@@ -54,32 +54,37 @@ function EditionSearch({ initial, onChoose }: { initial: string; onChoose: Props
 
   return <>
     <form className="content-form" onSubmit={event => { event.preventDefault(); void search(); }}>
-      <label>Book title or keyword<Input aria-label="Search book titles" value={query} onChange={e => {
+      <label>Book title or keyword<Input aria-label="Search book titles" placeholder="Title or alias" disabled={disabled} value={query} onChange={e => {
         generation.current++;
         setLoading(false);
         setError("");
         setPage(undefined);
         setQuery(e.target.value);
       }} /></label>
-      <Button type="submit" disabled={loading}>Search books</Button>
+      <Button variant="primary" type="submit" disabled={disabled || loading}>Search books</Button>
     </form>
     {loading && <p role="status">Searching…</p>}
     {error && <p role="alert">{error}</p>}
     {page && <>
       <p className="content-hint">{page.total ? "Select the exact edition. No source will change yet." : "No matching books. Try a shorter title or create a book."}</p>
       <ul>{page.items.map(item => {
+        const editions = item.editions.filter(e => isBook(e.kind) && item.matched_edition_ids.includes(e.id));
         const title = item.titles.find(t => t.preferred)?.text ?? item.titles[0]?.text ?? "Untitled";
         return <li key={item.work_id}>
           <a className="reader-link" href={"/works/" + encodeURIComponent(item.work_id)}>{title}</a>
-          {item.editions.filter(e => isBook(e.kind) && item.matched_edition_ids.includes(e.id)).map(e =>
+          {editions.map((e, i) =>
             <div key={e.id}>
-              <Button disabled={loading} onClick={() => onChoose({ work: item.work_id, edition: e.id })}>
-                Choose {title} · {e.kind} · {e.language ?? "unknown language"} · {e.id}
+              <Button disabled={disabled || loading} onClick={() => onChoose({ work: item.work_id, edition: e.id })}>
+                Choose {title} · {e.kind.replace("_", " ")} · {e.language ?? "unknown language"}
+                {editions.some(other => other !== e && other.language === e.language && other.kind === e.kind) && " · #" + (i + 1)}
               </Button>
+              {editions.length > 1 && <details><summary>Edition details</summary>
+                <a href={"/editions/" + encodeURIComponent(e.id)}>Review edition {i + 1}</a> · {e.id}
+              </details>}
             </div>)}
         </li>;
       })}</ul>
-      {page.next_cursor && <Button disabled={loading} onClick={() => void search(page.next_cursor!)}>Next results</Button>}
+      {page.next_cursor && <Button disabled={disabled || loading} onClick={() => void search(page.next_cursor!)}>Next results</Button>}
     </>}
   </>;
 }

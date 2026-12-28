@@ -129,3 +129,16 @@ it("never adopts an old search response after query change and retains the pagin
   expect(api.listWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "opaque+cursor", query: "new", limit: 10 }));
   expect(api.getWork).not.toHaveBeenCalled();
 });
+
+it("requires an explicit language for a file and edition without language metadata", async () => {
+  api.previewPickedEntry.mockResolvedValue({ ...entry, language: "" });
+  api.libraryEdition.mockResolvedValue({ edition: { ...edition, language: null }, sources: [] });
+  render(<InboxPicker initial={target} />);
+  fireEvent.click(await button("Choose sample.txt"));
+  const language = await screen.findByLabelText("Local source language") as HTMLInputElement;
+  expect(language.value).toBe("");
+  expect((await button("Create local source") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(language, { target: { value: "uk" } });
+  expect((await button("Create local source") as HTMLButtonElement).disabled).toBe(false);
+  expect(api.bindLibrarySource).not.toHaveBeenCalled();
+});

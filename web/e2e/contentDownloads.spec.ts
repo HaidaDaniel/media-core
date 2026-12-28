@@ -26,6 +26,7 @@ test("first sparse download, persisted pause and new local revision on a tempora
   const path = api + "/library-browser/editions/" + source.edition_id + "/downloads/n1234a";
   const plan = async () => (await (await page.request.get(path)).json()).data;
   const lookup = async () => {
+    await page.getByText("Advanced tools and connections", { exact: true }).click();
     await page.getByLabel("Source id", { exact: true }).fill("n1234a");
     await button("Find source").tap();
   };
@@ -90,7 +91,9 @@ test("first sparse download, persisted pause and new local revision on a tempora
   const { revision_id: revision } = (await imported.json()).data;
   expect(revision).toHaveLength(64);
   await button("Refresh status").tap();
+  await page.getByText("Source and revision details", { exact: true }).click();
   await expect(page.getByText("Revision: " + revision, { exact: false })).toBeVisible();
+  await page.getByText("Chapter counts by source", { exact: true }).click();
   await expect(page.getByText(/n1234a: published 1 · downloaded 1/)).toBeVisible();
   await expect(page.getByRole("link", { name: /Read original/ })).toBeVisible();
   expect((await plan()).jobs).toHaveLength(1);

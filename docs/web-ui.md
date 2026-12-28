@@ -49,7 +49,7 @@ height across rows. Full titles, aliases and the complete set of tags remain
 available on the work page. **Work tags** edits the work itself, including
 works with no edition. **Tags** on an edition still applies to that edition.
 
-Open **Content → Release Watcher** to see the web service configuration for
+Open **Content → Advanced tools and connections → Release Watcher** to see the web service configuration for
 the Watcher connection, MCP event sync and Narou Downloader. The session-only
 status endpoint returns three booleans (`watcher_configured`,
 `watcher_sync_configured`, `narou_downloader_configured`). This view makes no
@@ -101,6 +101,15 @@ adapters under `/api/v1/library-browser`: source summaries, revisions,
 translation versions/progress and download-job status are read-only, while
 explicit user actions bind a source, request a download update, set automatic
 policy, create a translation draft and import a named inbox entry.
+
+The first action searches the catalog by title or alias. On phones this picker replaces the global search bar. Choose a book
+edition and a copy by title, provider and language. A fresh edition check
+confirms the source binding before displaying actions. Selecting a book or
+source never starts a scan, download or translation. A staged book link
+carries the confirmed edition. With no language in the file or edition,
+enter the language explicitly. The advanced section retains direct lookups,
+source binding, named inbox import and local connection flags. Switching
+copies keeps unsaved translation text and requires explicit reattachment.
 
 Every browser route requires a live session; unsafe methods additionally
 require the exact Origin and the per-session CSRF token, and bodies are strict

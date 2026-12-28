@@ -1,7 +1,7 @@
 # Task 0200 - Choose content by title and edition without entering IDs
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
 Type: feature
