@@ -936,3 +936,16 @@ returned to 1. This is baseline evidence for 0164 and 0197, not final acceptance
 A second review added the original resume prerequisite to 0201 and manual
 publication and rollback (0204) before 0203. CI run 52337723540 failed at
 TestScenarioD after a rapid status change. Track the ordering defect in 0205.
+
+### 0205 · Rapid status changes
+
+Done. The fixed-clock repro left Saved visible after clearing it and put two
+consumption changes in the same recording millisecond. For implicit updates
+the write transaction now breaks that tie before a random ID can decide it.
+No schema or historical value changed. Both fixed-clock cases passed three
+times. The original TestScenarioD passed 20 times. An independent read-only
+review of the committed diff and evidence found no blocking issues.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798475963047-plcx79","status":"done","role":"implement","commitIds":["e2d75ed83fa0cdc9fec730d5236ed1d5c846b1ff"],"diffId":"candidate:43185c23fbd86a465478b83730bf5be0eabb9b518f4d4eaa174fda1d8a956cfe","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476006206-jfb904","evidence-1798476006218-hphhhd","evidence-1798476006224-g5vrnp"],"reviewFindings":[],"reason":"Store, application, history and plan checks passed. APK gate passed."}
+```
