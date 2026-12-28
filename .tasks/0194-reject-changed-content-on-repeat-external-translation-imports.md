@@ -1,7 +1,7 @@
 # Task 0194 - Reject changed content on repeat external translation imports
 
-State: doing
-Owner: codex-daily-library
+State: blocked
+Owner: none
 Mode: mvp
 Lane: implementation
 Type: bugfix
@@ -102,3 +102,4 @@ Compare normalized chapter numbers and exact text digests before reporting an ex
 
 - Milestone: Daily. Required checks are planned and none is claimed to pass today.
 - This is a narrow protection for the existing single imported version identity. Task 0139 still owns sibling versions, source alignment and manual ancestry. Task 0148 owns the complete editing workflow.
+- block: The local host denies net.Interfaces in TestTrustedLANPrivateInterfaceHTTPSession. Repeat the unchanged store check on a LAN-capable runner. Import tests passed.

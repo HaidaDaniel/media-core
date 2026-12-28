@@ -886,3 +886,21 @@ Done. Chromium 158 opened Filters with Enter. Both history scenarios passed, inc
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798474875564-zhglus","status":"done","role":"implement","commitIds":["8b25623f41540d603f5ffa12e519767991f25cad"],"diffId":"candidate:cbd4438e748cf77971a01ab5e6ea571816d5f0f7ac28e977435233cefa603e82","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798474888044-8ympua","evidence-1798474888068-f0te24"],"reviewFindings":[],"reason":"Required checks and APK gate passed on disposable data."}
 ```
+
+### 0194 · Changed external translation replays
+
+Implemented in `06b5d7b`. APK verification remains blocked on this host.
+Before the fix the session endpoint acknowledged changed text with HTTP
+200 and a duplicate implicit number could overwrite a chapter. The focused
+store and HTTP tests now pass, including three repeats with simultaneous
+submissions, changed text returning 409, a subsequent exact retry and
+a missing stored blob. The UI preserves the rejected text and states the
+chapter 1 limit. The 24 focused UI tests and TypeScript passed.
+
+Run `verify-1798475098570-da7k0d` passed plan and ui. The required store
+check failed because TestTrustedLANPrivateInterfaceHTTPSession could not
+enumerate interfaces (netlink permission denied). Reproduction passed
+the full library package. All other HTTP tests passed in a diagnostic run.
+Leave the full check intact for a capable host. Do not count this as a
+gate pass. The separate sibling-version and manual publication work
+remains open in 0138, 0139 and 0148.
