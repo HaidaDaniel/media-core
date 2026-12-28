@@ -361,6 +361,23 @@ describe("library advanced filters", () => {
 });
 
 describe("catalog search and return navigation", () => {
+  it("keeps edits typed as another filter is being removed", async () => {
+    renderPage("/?kind=book");
+    await screen.findByText("Static Bloom");
+    const query = screen.getByLabelText("Search") as HTMLInputElement;
+    const tag = screen.getByLabelText("Tag") as HTMLInputElement;
+    mockListWorks.mockResolvedValue(payload([]));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove book" }));
+      fireEvent.change(query, { target: { value: "zzz-no-such-work" } });
+      fireEvent.change(tag, { target: { value: "new" } });
+    });
+    expect(query.value).toBe("zzz-no-such-work");
+    expect(tag.value).toBe("new");
+    await screen.findByText("No works match the current filters.");
+    expect(screen.getByTestId("url").textContent).toBe("/?query=zzz-no-such-work&tag=new");
+  });
+
   it("preserves spaces in both input drafts and commits both filters together", async () => {
     renderPage("/?kind=web_novel");
     await screen.findByText("Static Bloom");

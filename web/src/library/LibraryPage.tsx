@@ -111,12 +111,20 @@ export function LibraryPage(): JSX.Element {
   // committed. Only replay picks made during that request, never on later reads.
   const pendingPicks = useRef(new Set<Map<string, ArtworkView>>());
 
-  // A pause after a space commits the trimmed search to the URL, but the
-  // next word still needs the separator in the editable draft.
-  useEffect(() => {
-    // Back/Forward also cancels an uncommitted draft when only the sort changed.
-    setText(value => navigation !== "POP" && value.trim() === query ? value : query);
-    setTagText(value => navigation !== "POP" && value.trim() === tag ? value : tag);
+  // A router transition can finish after the next keystroke. Only sync a
+  // field when its URL value changed. Back/Forward must restore both drafts
+  // even if only the sort or medium changed. Preserve trailing separators
+  // when committing the trimmed value of a draft.
+  const lastQuery = useRef({ query, tag });
+  useLayoutEffect(() => {
+    const previous = lastQuery.current;
+    lastQuery.current = { query, tag };
+    if (navigation === "POP" || previous.query !== query) {
+      setText(value => navigation !== "POP" && value.trim() === query ? value : query);
+    }
+    if (navigation === "POP" || previous.tag !== tag) {
+      setTagText(value => navigation !== "POP" && value.trim() === tag ? value : tag);
+    }
   }, [key, navigation, query, tag]);
 
   // Both fields must update the same URL snapshot, including when pasted

@@ -326,6 +326,8 @@ test("grid/list toggle, 360px layout and empty state work in one session", async
   await expect(filters).toBeFocused();
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole("searchbox", { name: "Search" }).fill("zzz-no-such-work");
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("zzz-no-such-work");
+  await expect(page).toHaveURL(/\?query=zzz-no-such-work$/);
   await expect(page.getByText("No works match the current filters.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
   await page.screenshot({ path: screenshotPath("mobile-empty-360.png"), fullPage: true });
