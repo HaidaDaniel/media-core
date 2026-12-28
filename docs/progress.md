@@ -724,3 +724,5 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 ```json
 {"runId":"verify-1798445634663-kams7c","status":"done","role":"implement","commitIds":["c7b0c75","2b21098"],"diffId":"candidate:ce066bede76a10c1777b29d271c9a4774430bff0ceff21da8567ddab6e00c49d","provenance":{"owner":"codex-uml-resume","reviewer":"codex-narou-review-a","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798445676685-r8rx61","evidence-1798445676690-7z4qzo","evidence-1798445676694-oufovo","evidence-1798445858308-rfc0vo"],"reviewFindings":["Archive digest and both outcomes recorded. Browser host lacks Japanese glyphs."],"reason":"Real client and simulator verified against the loopback source with interruption and restart."}
 ```
+
+0185 · Registered. The operator authorized creation of the private Safe folder, package staging and inactive settings on vdndisk, explicitly keeping current services untouched. This is a separate preparation step after 0184. No authorization for a maintenance window or migration.
