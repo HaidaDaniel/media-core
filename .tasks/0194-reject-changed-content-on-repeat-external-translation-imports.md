@@ -1,7 +1,7 @@
 # Task 0194 - Reject changed content on repeat external translation imports
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
 Type: bugfix

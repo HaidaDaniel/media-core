@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -330,5 +331,105 @@ func TestSafeEPUBHref(t *testing.T) {
 		if got := safeEPUBHref(href); got != want {
 			t.Fatalf("safeEPUBHref(%q) = %v, want %v", href, got, want)
 		}
+	}
+}
+
+func TestExternalImportOnlyAcknowledgesExactReplay(t *testing.T) {
+	st, _, root := newTestStore(t)
+	ctx := context.Background()
+	if _, err := st.BindSource(ctx, "narou", "nrepeat", "e1", "ja", "Book"); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := st.PublishRevision(ctx, PublishRequest{
+		Provider: "narou", SourceID: "nrepeat", Language: "ja", Title: "Book",
+		Chapters: []InputChapter{{Number: 1, Text: []byte("一")}, {Number: 2, Text: []byte("二")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := ImportExternalTranslationRequest{
+		EditionID: "e1", Provider: "narou", SourceID: "nrepeat",
+		SourceRevision: pub.RevisionID, Language: "ru",
+	}
+	importText := func(chapters ...InputChapter) (TranslationVersion, error) {
+		req.Chapters = chapters
+		return st.ImportExternalTranslation(ctx, req)
+	}
+	one := InputChapter{Number: 1, Text: []byte("первая")}
+	two := InputChapter{Number: 2, Text: []byte("вторая")}
+	implicit := InputChapter{Text: one.Text}
+	before := countBlobs(t, root)
+	if _, err := importText(implicit, one); !errors.Is(err, ErrTranslationConflict) {
+		t.Fatalf("implicit number collided with explicit number: %v", err)
+	}
+	if countBlobs(t, root) != before {
+		t.Fatal("duplicate numbers wrote content")
+	}
+	original, err := importText(implicit, two)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before = countBlobs(t, root)
+	for name, chapters := range map[string][]InputChapter{
+		"changed":   {one, {Number: 2, Text: []byte("вторая ")}},
+		"swapped":   {{Number: 1, Text: two.Text}, {Number: 2, Text: one.Text}},
+		"moved":     {one, {Number: 3, Text: two.Text}},
+		"missing":   {one},
+		"extra":     {one, two, {Number: 3, Text: []byte("три")}},
+		"duplicate": {one, one},
+	} {
+		if _, err := importText(chapters...); !errors.Is(err, ErrTranslationConflict) {
+			t.Errorf("%s: expected a conflict, got %v", name, err)
+		}
+	}
+	again, err := importText(two, one)
+	if err != nil || again.ID != original.ID || countBlobs(t, root) != before {
+		t.Fatalf("reordered replay = %+v, err = %v", again, err)
+	}
+	req.Language = "uk"
+	other, err := importText(one, two)
+	if err != nil || other.ID == original.ID {
+		t.Fatalf("language isolation = %+v, err = %v", other, err)
+	}
+
+	// Two first submissions occupy one identity. Equal submissions replay
+	// the winner and different submissions never report a successful save.
+	for _, same := range []bool{true, false} {
+		req.Language = "de"
+		second := one
+		if !same {
+			req.Language = "fr"
+			second.Text = []byte("different")
+		}
+		start := make(chan struct{})
+		results := make(chan error, 2)
+		for _, chapter := range []InputChapter{one, second} {
+			input := req
+			input.Chapters = []InputChapter{chapter}
+			go func() {
+				<-start
+				_, err := st.ImportExternalTranslation(ctx, input)
+				results <- err
+			}()
+		}
+		close(start)
+		a, b := <-results, <-results
+		if a != nil {
+			a, b = b, a
+		}
+		if a != nil || same && b != nil || !same && !errors.Is(b, ErrTranslationConflict) {
+			t.Fatalf("same=%v, first imports = %v and %v", same, a, b)
+		}
+	}
+	req.Language = "ru"
+	path, err := st.layout.blobPath(SHA256(one.Text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importText(one, two); err == nil {
+		t.Fatal("a missing stored chapter was acknowledged")
 	}
 }

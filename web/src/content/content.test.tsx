@@ -273,6 +273,24 @@ describe("ContentPage", () => {
     }));
   });
 
+  it("retains a rejected correction and clears the previous success", async () => {
+    await renderWithSource(sourceView());
+    const input = screen.getByLabelText("Translated text");
+    expect(screen.getByText(/imports chapter 1 only/)).toBeDefined();
+    const submit = () => fireEvent.click(screen.getByRole("button", { name: "Import external translation" }));
+    mocks.importTranslation.mockResolvedValueOnce({});
+    fireEvent.change(input, { target: { value: "первый вариант" } });
+    submit();
+    await screen.findByText("External translation imported");
+    fireEvent.change(input, { target: { value: "исправление" } });
+    expect(screen.queryByText("External translation imported")).toBeNull();
+    mocks.importTranslation.mockRejectedValueOnce(new ApiError("conflict", 409, "No changes were saved", false));
+    submit();
+    expect(await screen.findByText("No changes were saved")).toBeDefined();
+    expect(screen.getByDisplayValue("исправление")).toBeDefined();
+    expect(screen.queryByText("External translation imported")).toBeNull();
+  });
+
   it("creates a machine draft against the internal source id and the entered language", async () => {
     await renderWithSource(sourceView());
     mocks.createTranslation.mockResolvedValue({

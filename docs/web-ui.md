@@ -101,8 +101,14 @@ Every browser route requires a live session; unsafe methods additionally
 require the exact Origin and the per-session CSRF token, and bodies are strict
 decoded. The machine Library API remains bearer-key and TLS/loopback scoped:
 no bearer credential is accepted from, stored in or exposed to the browser.
-There is no built-in reader, remote translation execution or arbitrary
-command/path input.
+The reader opens verified original chapters. Remote translation execution
+and arbitrary command or path input remain outside this screen.
+
+**Import external translation** accepts chapter 1 only in the current
+form. For the same edition, source, revision and language, an exact
+repeat returns the existing version. Different text or chapter membership
+returns a conflict. The form keeps the attempted correction. This path
+cannot overwrite a previous import or publish a translation for reading.
 
 The screen preserves the dark-first design system and cover grid, and shows
 an explicit unavailable state when `MEDIA_CORE_LIBRARY_ROOT` is unset rather

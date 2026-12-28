@@ -370,10 +370,23 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 	if len(req.Chapters) == 0 {
 		return TranslationVersion{}, fmt.Errorf("%w: at least one translated chapter is required", ErrTranslationConflict)
 	}
+	// Retain the positional fallback for old callers. Resolve it once before
+	// writing blobs so implicit and explicit numbers cannot overwrite each other.
+	numbers := make([]int, len(req.Chapters))
+	digests := make(map[int]string, len(req.Chapters))
 	for i, c := range req.Chapters {
 		if len(c.Text) == 0 {
 			return TranslationVersion{}, fmt.Errorf("%w: chapter %d text is empty", ErrTranslationConflict, i+1)
 		}
+		number := c.Number
+		if number < 1 {
+			number = i + 1
+		}
+		if _, duplicate := digests[number]; duplicate {
+			return TranslationVersion{}, fmt.Errorf("%w: duplicate chapter number %d", ErrTranslationConflict, number)
+		}
+		numbers[i] = number
+		digests[number] = SHA256(c.Text)
 	}
 	src, err := s.Source(ctx, req.Provider, req.SourceID)
 	if err != nil {
@@ -387,37 +400,8 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 	} else if !found {
 		return TranslationVersion{}, ErrRevisionNotFound
 	}
-	// Idempotent identity: one imported version per edition, language,
-	// source, revision and origin (migration 0020 includes origin in the
-	// unique identity index), so a machine draft and an imported external
-	// translation can coexist on one revision without masking each other.
-	var existing TranslationVersion
-	var run sql.NullString
-	var finalized sql.NullString
-	err = s.db.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
-		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
-		FROM translation_versions
-		WHERE edition_id = ? AND language = ? AND source_id = ? AND source_revision = ?
-		  AND COALESCE(translator_run_id, '') = '' AND origin = 'imported'
-		ORDER BY created_at, id LIMIT 1`,
-		req.EditionID, req.Language, src.SourceID, req.SourceRevision).Scan(
-		&existing.ID, &existing.EditionID, &existing.Language, &existing.SourceID, &existing.SourceRevision,
-		&run, &existing.Origin, &existing.Status, &existing.CreatedAt, &existing.UpdatedAt, &finalized)
-	if err == nil {
-		existing.TranslatorRunID = run.String
-		if finalized.Valid {
-			existing.FinalizedAt = finalized.String
-		}
-		return existing, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return TranslationVersion{}, err
-	}
-	for i := range req.Chapters {
-		if err := s.putBlob(req.Chapters[i].Text); err != nil {
-			return TranslationVersion{}, err
-		}
-	}
+	// Reserve the imported identity before writing blobs. A concurrent first
+	// import and a later retry follow the same comparison path (migration 0020).
 	id, err := domain.NewUUID()
 	if err != nil {
 		return TranslationVersion{}, err
@@ -428,26 +412,38 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 		return TranslationVersion{}, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO translation_versions
+	result, err := tx.ExecContext(ctx, `INSERT INTO translation_versions
 		(id, edition_id, language, source_id, source_revision, translator_run_id, origin, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, NULL, 'imported', 'draft', ?, ?)`,
-		id, req.EditionID, req.Language, src.SourceID, req.SourceRevision, now, now); err != nil {
+		VALUES (?, ?, ?, ?, ?, NULL, 'imported', 'draft', ?, ?)
+		ON CONFLICT (edition_id, language, source_id, source_revision, COALESCE(translator_run_id, ''), origin) DO NOTHING`,
+		id, req.EditionID, req.Language, src.SourceID, req.SourceRevision, now, now)
+	if err != nil {
 		return TranslationVersion{}, fmt.Errorf("library: insert imported translation version: %w", err)
 	}
-	for i, c := range req.Chapters {
-		number := c.Number
-		if number < 1 {
-			number = i + 1
+	created, err := result.RowsAffected()
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	if created == 0 {
+		// Release the single connection before loading the winning draft.
+		if err := tx.Rollback(); err != nil {
+			return TranslationVersion{}, err
 		}
+		return s.externalReplay(ctx, req, src.SourceID, digests)
+	}
+	for i := range req.Chapters {
+		if err := s.putBlob(req.Chapters[i].Text); err != nil {
+			return TranslationVersion{}, err
+		}
+	}
+	for _, number := range numbers {
 		// The empty source hash is the explicit "no source alignment"
 		// marker: an imported external translation is not claimed to align
 		// chapter-for-chapter with the bound source revision.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO translation_chapters
 			(version_id, number, source_sha256, blob_sha256, status, updated_at)
-			VALUES (?, ?, '', ?, 'draft', ?)
-			ON CONFLICT (version_id, number) DO UPDATE SET
-				blob_sha256 = excluded.blob_sha256, status = 'draft', updated_at = excluded.updated_at`,
-			id, number, SHA256(c.Text), now); err != nil {
+			VALUES (?, ?, '', ?, 'draft', ?)`,
+			id, number, digests[number], now); err != nil {
 			return TranslationVersion{}, fmt.Errorf("library: store imported translation chapter: %w", err)
 		}
 	}
@@ -457,6 +453,55 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 		Status: "draft", CreatedAt: now, UpdatedAt: now,
 	}
 	return s.commitNewDraft(tx, v)
+}
+
+func (s *Store) externalReplay(ctx context.Context, req ImportExternalTranslationRequest, sourceID string, digests map[int]string) (TranslationVersion, error) {
+	var existing TranslationVersion
+	var run sql.NullString
+	var finalized sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
+		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
+		FROM translation_versions
+		WHERE edition_id = ? AND language = ? AND source_id = ? AND source_revision = ?
+		  AND COALESCE(translator_run_id, '') = '' AND origin = 'imported'
+		ORDER BY created_at, id LIMIT 1`,
+		req.EditionID, req.Language, sourceID, req.SourceRevision).Scan(
+		&existing.ID, &existing.EditionID, &existing.Language, &existing.SourceID, &existing.SourceRevision,
+		&run, &existing.Origin, &existing.Status, &existing.CreatedAt, &existing.UpdatedAt, &finalized)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	// A matching version identity alone says nothing about the submitted
+	// chapters. Compare one snapshot of the complete number-to-digest map.
+	stored, err := s.translationChapterRows(ctx, existing.ID)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	mismatch := fmt.Errorf("%w: a different translation already exists for this language and revision. No changes were saved", ErrTranslationConflict)
+	if len(stored) != len(digests) {
+		return TranslationVersion{}, mismatch
+	}
+	for _, chapter := range stored {
+		if digest, found := digests[chapter.Number]; !found || chapter.BlobSHA256 != digest {
+			return TranslationVersion{}, mismatch
+		}
+	}
+	// A missing or damaged blob must not produce a successful acknowledgement.
+	for _, chapter := range stored {
+		path, err := s.layout.blobPath(chapter.BlobSHA256)
+		if err != nil {
+			return TranslationVersion{}, err
+		}
+		data, err := s.secureReadFile(path)
+		if err != nil || SHA256(data) != chapter.BlobSHA256 {
+			return TranslationVersion{}, errors.New("library: stored imported chapter unavailable")
+		}
+	}
+	existing.TranslatorRunID = run.String
+	if finalized.Valid {
+		existing.FinalizedAt = finalized.String
+	}
+	return existing, nil
 }
 
 // epubContent is one EPUB's extracted metadata and spine chapters.

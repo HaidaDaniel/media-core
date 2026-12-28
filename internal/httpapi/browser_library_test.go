@@ -272,3 +272,45 @@ func TestBrowserLibraryEditionContentCarriesDistinctCounts(t *testing.T) {
 		t.Fatalf("translation origin = %v", translation)
 	}
 }
+
+func TestBrowserExternalImportRejectsChangedReplay(t *testing.T) {
+	srv, svc, _ := startLibraryServer(t)
+	ctx := context.Background()
+	headers, _ := browserSession(t, srv)
+	_, edition := seedWork(t, svc, "repeat-import", []store.TitleInput{titleInput("Book", domain.TitleOriginal)}, appKind(domain.KindWebNovel))
+	if _, err := svc.BindLibrarySource(ctx, app.BindSourceRequest{
+		Provider: "narou", SourceID: "nrepeat", EditionID: *edition, Language: "ja", Title: "作品",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := svc.PublishLibraryRevision(ctx, app.PublishRevisionRequest{
+		Provider: "narou", SourceID: "nrepeat", Language: "ja", Title: "作品",
+		Chapters: []app.PublishChapter{{Number: 1, Text: "一章"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	submit := func(text string, status int) any {
+		t.Helper()
+		resp, raw := doJSON(t, srv, http.MethodPost, "/api/v1/library-browser/translations/import", headers, map[string]any{
+			"edition_id": *edition, "provider": "narou", "source_id": "nrepeat",
+			"source_revision": pub.RevisionID, "language": "ru",
+			"chapters": []map[string]any{{"number": 1, "text": text}},
+		})
+		if resp.StatusCode != status {
+			t.Fatalf("status = %d, want %d: %s", resp.StatusCode, status, raw)
+		}
+		if status != http.StatusOK {
+			if strings.Contains(string(raw), text) {
+				t.Fatal("conflict exposed submitted text")
+			}
+			return nil
+		}
+		return expectSuccess(t, resp, raw)["id"]
+	}
+	id := submit("первая", http.StatusOK)
+	submit("исправленная", http.StatusConflict)
+	if repeat := submit("первая", http.StatusOK); id == nil || repeat != id {
+		t.Fatalf("initial id %v, repeat %v", id, repeat)
+	}
+}

@@ -69,6 +69,8 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
   const [importing, setImporting] = useState(false);
   const [translationLanguage, setTranslationLanguage] = useState("ru");
   const [translationText, setTranslationText] = useState("");
+  const [savingText, setSavingText] = useState(false);
+  const [textResult, setTextResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [textTarget, setTextTarget] = useState("");
   const [bindEditionID, setBindEditionID] = useState("");
   const [editionLookup, setEditionLookup] = useState("");
@@ -134,6 +136,7 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
     setActionError(null);
     if (sourceID.trim() === "") return;
     const read = ++sourceRead.current;
+    setTextResult(null);
     setNotice(null);
     setRevisionPending(false);
     setView(null);
@@ -159,6 +162,7 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
   async function refreshPublication(revision?: string) {
     if (!view || (view.source.current_revision === revision && !revisionPending)) return;
     const read = ++sourceRead.current;
+    setTextResult(null);
     setRevisionPending(true);
     const { source, edition_id: edition, source_id: row } = view.source;
     try {
@@ -304,7 +308,11 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
           never as a machine run.
         </p>
         <div className="content-form">
-          <Input aria-label="Translation language" placeholder="Translation language" value={translationLanguage} onChange={(event) => setTranslationLanguage(event.target.value)} />
+          <Input aria-label="Translation language" placeholder="Translation language" disabled={savingText}
+            value={translationLanguage} onChange={(event) => {
+              setTextResult(null);
+              setTranslationLanguage(event.target.value);
+            }} />
         </div>
         {!imported && <p className="content-hint">Look up a source first: drafts and imports bind to its confirmed revision.</p>}
         {imported && (
@@ -325,26 +333,51 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
           <p className="content-hint">A published source revision is required before a draft or an external translation can bind.</p>
         )}
         {imported && (
-          <form onSubmit={(event) => {
+          <form onSubmit={async (event) => {
             event.preventDefault();
-            if (!hasRevision || targetChanged) return;
-            void run(() => importExternalTranslation({
-              edition_id: view.source.edition_id,
-              provider: view.source.source.provider, source_id: view.source.source.id,
-              source_revision: view.source.current_revision ?? "",
-              language: translationLanguage,
-              chapters: translationText.trim() === "" ? [] : [{ number: 1, text: translationText }],
-            }), "External translation imported");
+            if (!hasRevision || targetChanged || savingText || !translationText.trim() || !translationLanguage.trim()) return;
+            const generation = sourceRead.current;
+            const edition = view.source.edition_id;
+            setSavingText(true);
+            setTextResult(null);
+            setNotice(null);
+            setActionError(null);
+            try {
+              await importExternalTranslation({
+                edition_id: edition,
+                provider: view.source.source.provider, source_id: view.source.source.id,
+                source_revision: view.source.current_revision ?? "",
+                language: translationLanguage.trim(),
+                chapters: [{ number: 1, text: translationText }],
+              });
+              if (generation !== sourceRead.current) return;
+              setTextResult({ ok: true, message: "External translation imported" });
+              if (displayedEdition.current === edition) void loadEdition(edition);
+            } catch (error) {
+              if (generation === sourceRead.current) setTextResult({ ok: false, message: errorMessage(error) });
+            } finally {
+              setSavingText(false);
+            }
           }} className="content-form">
-            <textarea aria-label="Translated text" value={translationText} onChange={event => {
-              if (!translationText.trim()) setTextTarget(currentTarget);
-              setTranslationText(event.target.value);
-            }} />
+            <p id="translation-scope" className="content-hint">
+              This form imports chapter 1 only. A different text cannot replace an existing import.
+            </p>
+            <textarea aria-label="Translated text" aria-describedby="translation-scope" disabled={savingText}
+              value={translationText} onChange={event => {
+                setTextResult(null);
+                if (!translationText.trim()) setTextTarget(currentTarget);
+                setTranslationText(event.target.value);
+              }} />
+            {textResult && <p role={textResult.ok ? "status" : "alert"}
+              className={textResult.ok ? "content-notice" : "form-error"}>{textResult.message}</p>}
             {targetChanged && <>
               <p role="alert">The original changed. Review the text before attaching it to this revision.</p>
               <Button size="sm" onClick={() => setTextTarget(currentTarget)}>Use text for this revision</Button>
             </>}
-            <Button size="sm" type="submit" disabled={targetChanged}>Import external translation</Button>
+            <Button size="sm" type="submit" disabled={!hasRevision || targetChanged || savingText ||
+              !translationText.trim() || !translationLanguage.trim()}>
+              {savingText ? "Importing…" : "Import external translation"}
+            </Button>
           </form>
         )}
       </Card>
