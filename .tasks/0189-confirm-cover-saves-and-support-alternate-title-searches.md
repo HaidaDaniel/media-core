@@ -1,7 +1,7 @@
 # Task 0189 - Confirm cover saves and support alternate title searches
 
-State: todo
-Owner: none
+State: review
+Owner: codex-cover-ui
 Mode: mvp
 Lane: implementation
 Type: feature

@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../api/client";
+import { Notifications } from "../ui/Notifications";
 import { CoverPicker } from "./CoverPicker";
 import type { ArtworkCandidate } from "./artworkApi";
 
@@ -39,7 +40,7 @@ function candidate(overrides: Partial<ArtworkCandidate> = {}): ArtworkCandidate 
 
 function renderPicker(props: Partial<Parameters<typeof CoverPicker>[0]> = {}) {
   return render(
-    <CoverPicker
+    <Notifications><CoverPicker
       open
       onClose={() => undefined}
       title="Static Bloom"
@@ -47,7 +48,7 @@ function renderPicker(props: Partial<Parameters<typeof CoverPicker>[0]> = {}) {
       alternatives={["Static Bloom (JP)"]}
       references={["https://example.org/work"]}
       {...props}
-    />,
+    /></Notifications>,
   );
 }
 
@@ -78,6 +79,53 @@ describe("cover picker", () => {
     );
   });
 
+  it("uses a chosen alias and edition kind only on explicit search and drops old candidates", async () => {
+    mockSearch.mockResolvedValue({ candidates: [candidate()] });
+    renderPicker({ workId: "w-1", editionKinds: ["manga", "anime"] });
+    const search = screen.getByRole("button", { name: "Search for covers" });
+    fireEvent.click(search);
+    await screen.findByRole("button", { name: "Use this cover" });
+    fireEvent.click(screen.getByRole("button", { name: "Static Bloom (JP)" }));
+    expect(screen.queryByRole("button", { name: "Use this cover" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Search medium"), { target: { value: "anime" } });
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+    fireEvent.click(search);
+    await screen.findByRole("button", { name: "Use this cover" });
+    expect(mockSearch).toHaveBeenLastCalledWith(expect.objectContaining({
+      title: "Static Bloom (JP)", kind: "anime", alternatives: ["Static Bloom"],
+    }), expect.any(AbortSignal));
+    fireEvent.change(screen.getByLabelText("Search title"), { target: { value: "  " } });
+    expect(search.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Use this cover" })).toBeNull();
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
+  it("asks for a search medium on an untyped work and preserves the record", async () => {
+    mockSearch.mockResolvedValue({ candidates: [] });
+    renderPicker({ workId: "w-1", kind: "", editionKinds: [] });
+    const search = screen.getByRole("button", { name: "Search for covers" });
+    expect(search.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Search medium"), { target: { value: "book" } });
+    fireEvent.change(screen.getByLabelText("Search title"), { target: { value: "  Another name  " } });
+    expect(mockSearch).not.toHaveBeenCalled();
+    fireEvent.click(search);
+    await screen.findByText(/No cover candidates/);
+    expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({
+      title: "Another name", kind: "book",
+    }), expect.any(AbortSignal));
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
+  it("does not report success when selection fails", async () => {
+    mockSearch.mockResolvedValue({ candidates: [candidate()] });
+    mockSelect.mockRejectedValueOnce(new ApiError("conflict", 409, "Confirm replacement", false));
+    renderPicker({ workId: "w-1" });
+    fireEvent.click(screen.getByRole("button", { name: "Search for covers" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use this cover" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Confirm replacement");
+    expect(screen.queryByText("Cover saved")).toBeNull();
+  });
+
   it("offers one confident result as a dismissible suggestion", async () => {
     mockSearch.mockResolvedValue({ candidates: [candidate()] });
     const onPick = vi.fn();
@@ -92,6 +140,7 @@ describe("cover picker", () => {
     expect(screen.queryByText("One confident match. Use it only if it is right.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use this cover" }));
     expect(onPick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Cover saved")).toBeNull();
     expect(mockSelect).not.toHaveBeenCalled();
   });
 
@@ -151,6 +200,7 @@ describe("cover picker", () => {
     );
     await vi.waitFor(() => expect(onSelected).toHaveBeenCalledTimes(1));
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole("status")).textContent).toContain("Cover saved");
   });
 });
 

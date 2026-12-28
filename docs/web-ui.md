@@ -17,6 +17,22 @@ Routes: `/`, `/add`, `/works/:id`, `/editions/:id`, `/activity`, `/login`. Relat
 
 Library filter state lives in URL parameters for refresh/back; debounce search without changing semantics, cancel obsolete requests. Counts reflect current filters before pagination. Show missing metadata as “Unknown”/“No rating”, not fabricated covers or source facts. Covers come only from an explicit, user-confirmed provider selection; a missing, cleared or unreadable cover uses a neutral placeholder (an image load failure swaps to it). Only candidates with a locally previewed, selectable image are returned. The “one confident match” label requires a score of at least 0.9; a weaker single result is shown as a possible match. Cancel aborts the in-flight discovery request. Search matches aliases and labels the match.
 
+### Cover searches and confirmations
+
+**Find a cover** starts with the preferred title. Pick a saved alias or edit
+the search field, then press **Search for covers**. A work with multiple
+edition kinds offers those kinds. A work without a medium lets you choose
+anime, manga or book for that lookup. Changing the search clears old choices
+and replacement consent. It leaves titles and editions in the catalog intact.
+The batch panel links to each unsaved work for manual searches.
+
+A successful selection shows **Cover saved** with the work title in the
+signed-in shell for five seconds. The batch row also retains its saved
+state. The shared notification area holds the latest three messages and
+allows dismissal. Quick Add distinguishes a draft pick from a saved cover.
+It reports the attachment result even after navigation. A failed attachment
+does not undo the work and its error has no dismissal timer.
+
 ## Interactions
 
 - Quick add is title-first; optional edition details are inline. A URL-only or ID-only entry asks for a manual title if no local identity exists, without pretending to fetch it. Duplicate candidates appear before committing. An exact reference opens the existing edition; conflicting fields require correction. Creation retries keep the request_id until a definitive result.

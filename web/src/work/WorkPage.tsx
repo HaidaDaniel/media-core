@@ -607,6 +607,7 @@ export function WorkPage(): JSX.Element {
         onClose={() => setPickerOpen(false)}
         title={preferred?.text ?? ""}
         kind={work.editions[0]?.kind ?? ""}
+        editionKinds={work.editions.map((edition) => edition.kind)}
         alternatives={aliases.map((t) => t.text)}
         references={[]}
         workId={work.id}

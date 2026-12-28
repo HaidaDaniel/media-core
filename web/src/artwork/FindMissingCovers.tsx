@@ -5,6 +5,7 @@
 // existing user-selected cover needs the explicit replace checkbox.
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
+import { useNotify } from "../ui/Notifications";
 import { ApiError } from "../api/client";
 import { Badge, Button, Input } from "../ui";
 import {
@@ -49,6 +50,7 @@ function isAbort(err: unknown): boolean {
 }
 
 export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): JSX.Element {
+  const notify = useNotify();
   const [items, setItems] = useState<MissingCoverItem[]>([]);
   const [nextCursor, setNextCursor] = useState("");
   const [timeoutStart, setTimeoutStart] = useState<number | null>(null);
@@ -141,6 +143,7 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
       });
       setSaved((prev) => ({ ...prev, [work.id]: result.artwork }));
       setTotal((prev) => (prev === null ? null : Math.max(0, prev - 1)));
+      notify({ tone: "success", message: "Cover saved", detail: work.title });
       onCoverSelected?.(result.artwork);
     } catch (err) {
       setError(errorMessage(err));
@@ -166,6 +169,7 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
       {started && (
         <p className="artwork-progress" aria-live="polite">
           {items.length} checked · {total ?? "?"} missing now
+          {saving && " · Saving cover…"}
         </p>
       )}
 
@@ -270,6 +274,9 @@ export function FindMissingCovers({ onCoverSelected }: FindMissingCoversProps): 
                       ))}
                     </ul>
                   </>
+                )}
+                {!saved[item.work.id] && (
+                  <a href={`/works/${encodeURIComponent(item.work.id)}`}>Open work for more cover options</a>
                 )}
               </div>
             </li>

@@ -798,3 +798,7 @@ Pushed the candidate and deployed that amd64 binary on vdndisk. SHA-256 `47ccb07
 ```
 
 0189 · Planned. Provider lookups use only the preferred title. Stored aliases affect scoring and cannot be chosen as queries. The picker closes silently after a save and the Quick Add attachment failure is discarded.
+
+0189 · In progress. Keep alternate searches explicit, keep draft picks distinct from confirmed saves and surface any attachment failure after navigation.
+
+0189 · In review. The work picker now accepts a temporary search title, saved aliases and the applicable medium. Shared shell notices confirm only successful saves. Quick Add keeps its draft label, navigates after creation and reports attachment failures. Focused tests cover success, failure, delayed completion, explicit search, stale options and timed dismissal.

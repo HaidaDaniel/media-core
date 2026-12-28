@@ -8,6 +8,7 @@ import type { FormEvent, JSX } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { Notifications } from "../ui/Notifications";
 import { Button, Input } from "../ui";
 
 export function Shell(): JSX.Element {
@@ -77,7 +78,9 @@ export function Shell(): JSX.Element {
           </Button>
         </header>
         <main className="shell-content">
-          <Outlet />
+          <Notifications>
+            <Outlet />
+          </Notifications>
         </main>
       </div>
     </div>

@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { ApiError } from "../api/client";
-import { Badge, Button, Dialog, Input } from "../ui";
+import { useNotify } from "../ui/Notifications";
+import { Badge, Button, Dialog, Input, Select } from "../ui";
 import {
   previewTokenFromImageUrl,
   searchArtwork,
@@ -25,6 +26,7 @@ export interface CoverPickerProps {
   onClose: () => void;
   title: string;
   kind: string;
+  editionKinds?: string[];
   alternatives?: string[];
   references?: string[];
   // When a saved record exists, a selection writes through selectArtwork.
@@ -58,6 +60,7 @@ export function CoverPicker({
   onClose,
   title,
   kind,
+  editionKinds,
   alternatives,
   references,
   workId = null,
@@ -65,6 +68,13 @@ export function CoverPicker({
   onSelected,
   onPick,
 }: CoverPickerProps): JSX.Element {
+  const notify = useNotify();
+  const [query, setQuery] = useState(title);
+  const [medium, setMedium] = useState(kind);
+  const kinds = [...new Set(editionKinds ?? [kind])].filter(Boolean);
+  const searchKinds = kinds.length ? kinds : ["anime", "manga", "book"];
+  const names = [...new Set([title, ...(alternatives ?? [])].map((value) => value.trim()))];
+  const aliases = [...new Set(bounded(names.filter((name) => name !== query.trim()), MAX_TEXT))];
   const [status, setStatus] = useState<Status>("idle");
   const [candidates, setCandidates] = useState<ArtworkCandidate[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -77,18 +87,25 @@ export function CoverPicker({
     abortRef.current?.abort();
     abortRef.current = null;
     if (!open) return;
-    setStatus("idle");
-    setCandidates([]);
-    setError(null);
-    setShowList(false);
-    setReplace(false);
+    setQuery(title.slice(0, MAX_TEXT));
+    setMedium(kind);
+    resetResults();
     setSaving(false);
     return () => {
       abortRef.current?.abort();
     };
-  }, [open]);
+  }, [open, title, kind, workId, editionId]);
+
+  function resetResults(): void {
+    setStatus("idle");
+    setCandidates([]);
+    setShowList(false);
+    setError(null);
+    setReplace(false);
+  }
 
   function search(): void {
+    if (query.trim() === "" || medium === "" || saving || status === "searching") return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -97,12 +114,13 @@ export function CoverPicker({
     setCandidates([]);
     setShowList(false);
     void searchArtwork({
-      title: title.trim().slice(0, MAX_TEXT),
-      kind: kind.trim().slice(0, 64),
-      alternatives: bounded(alternatives, MAX_TEXT),
-      references: bounded(references, MAX_TEXT * 2),
+      title: query.trim().slice(0, MAX_TEXT),
+      kind: medium.trim().slice(0, 64),
+      alternatives: aliases,
+      references: bounded(references, MAX_TEXT),
     }, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return;
         const selectable = (result.candidates ?? []).filter(
           (candidate) => (candidate.preview_token || previewTokenFromImageUrl(candidate.image_url)) !== "",
         );
@@ -110,7 +128,7 @@ export function CoverPicker({
         setStatus("ready");
       })
       .catch((err: unknown) => {
-        if ((err as { name?: string } | null)?.name === "AbortError") return;
+        if (controller.signal.aborted || (err as { name?: string } | null)?.name === "AbortError") return;
         setError(errorMessage(err));
         setStatus("error");
       })
@@ -141,15 +159,17 @@ export function CoverPicker({
         preview_token: token,
         replace,
       });
+      notify({ tone: "success", message: "Cover saved", detail: title });
       onSelected?.(result.artwork);
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err instanceof ApiError ? err.message : "Could not confirm the cover save. Check the record before trying again.");
     } finally {
       setSaving(false);
     }
   }
 
+  const busy = status === "searching" || saving;
   const single = status === "ready" && candidates.length === 1 && !showList;
   const confident = single && (candidates[0]?.score ?? 0) >= 0.9;
 
@@ -184,35 +204,65 @@ export function CoverPicker({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!saving) onClose(); }}
       title="Find a cover"
       footer={
         <>
+          {saving && <span role="status">Saving cover…</span>}
           {workId !== null && (
             <label className="artwork-replace">
               <Input
                 type="checkbox"
+                disabled={busy}
                 checked={replace}
                 onChange={(event) => setReplace(event.target.checked)}
               />
               Replace an existing cover
             </label>
           )}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
         </>
       }
     >
-      <p className="login-hint">
-        Searching {title.trim() === "" ? "this work" : `“${title.trim()}”`}
-        {kind === "" ? "" : ` (${kind})`}. Covers are suggested only; you choose
-        whether to use one.
-      </p>
-
-      <Button variant="primary" onClick={search} disabled={status === "searching" || saving}>
-        {status === "searching" ? "Searching…" : "Search for covers"}
-      </Button>
+      <form onSubmit={(event) => { event.preventDefault(); search(); }}>
+        <div className="cover-search-fields">
+          <label className="library-field">
+            <span>Search title</span>
+            <Input
+              value={query}
+              disabled={busy}
+              maxLength={MAX_TEXT}
+              onChange={(event) => { setQuery(event.target.value); resetResults(); }}
+            />
+          </label>
+          <label className="library-field">
+            <span>Search medium</span>
+            <Select
+              value={medium}
+              disabled={busy || searchKinds.length === 1}
+              onChange={(event) => { setMedium(event.target.value); resetResults(); }}
+            >
+              {kinds.length === 0 && <option value="">Choose a medium</option>}
+              {searchKinds.map((value) => <option key={value} value={value}>{value}</option>)}
+            </Select>
+          </label>
+        </div>
+        {aliases.length > 0 && (
+          <div className="cover-aliases" role="group" aria-label="Other titles">
+            {aliases.map((name) => (
+              <Button key={name} size="sm" disabled={busy} onClick={() => { setQuery(name); resetResults(); }}>
+                {name}
+              </Button>
+            ))}
+          </div>
+        )}
+        <p className="login-hint">These search settings leave the catalog entry unchanged.</p>
+        <Button type="submit" variant="primary" disabled={busy || !query.trim() || !medium}>
+          {status === "searching" ? "Searching…" : "Search for covers"}
+        </Button>
+      </form>
 
       {error !== null && (
         <div className="library-error artwork-picker-error" role="alert">
@@ -225,7 +275,7 @@ export function CoverPicker({
 
       {status === "ready" && candidates.length === 0 && (
         <p className="artwork-notice artwork-picker-empty">
-          No cover candidates found. The record can still be saved without a cover.
+          No cover candidates found. Try a different title or spelling.
         </p>
       )}
 
@@ -246,7 +296,7 @@ export function CoverPicker({
                   <Button variant="ghost" onClick={() => setShowList(true)}>
                     Choose another
                   </Button>
-                  <Button variant="ghost" onClick={onClose}>
+                  <Button variant="ghost" disabled={saving} onClick={onClose}>
                     Cancel
                   </Button>
                 </div>

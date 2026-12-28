@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import type { LibraryListWire, TitleWire, WorkCardWire } from "./libraryApi";
+import { Notifications } from "../ui/Notifications";
 import { LibraryPage } from "./LibraryPage";
 
 const { mockListWorks, mockEditionConsumption, mockFindMissing, mockSelect } = vi.hoisted(() => ({
@@ -66,7 +67,7 @@ function LocationProbe(): JSX.Element {
 function renderPage(path = "/"): void {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <LibraryPage />
+      <Notifications><LibraryPage /></Notifications>
       <LocationProbe />
     </MemoryRouter>,
   );
@@ -179,6 +180,7 @@ describe("library grid and discovery", () => {
     const choices = await within(panel).findAllByRole("button", { name: "Use this cover" });
     fireEvent.click(choices[1]);
     expect(await within(panel).findByText("Cover saved: second")).not.toBeNull();
+    expect(screen.getByText("Cover saved").parentElement?.textContent).toContain("Static Bloom");
     expect(mockSelect).toHaveBeenCalledWith({ work_id: "w-1", preview_token: "second", replace: false });
     expect(within(panel).getByText("1 checked · 1 missing now")).not.toBeNull();
     expect(panel.querySelector("img")?.getAttribute("src")).toBe(image);

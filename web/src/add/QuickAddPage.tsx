@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, newRequestID } from "../api/client";
+import { useNotify } from "../ui/Notifications";
 import { CoverPicker } from "../artwork/CoverPicker";
 import {
   previewTokenFromImageUrl,
@@ -70,6 +71,7 @@ function errorMessage(err: unknown): string {
 export function QuickAddPage(): JSX.Element {
   const navigate = useNavigate();
 
+  const notify = useNotify();
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState("");
   const [kind, setKind] = useState("");
@@ -165,13 +167,20 @@ export function QuickAddPage(): JSX.Element {
         // best-effort follow-up: a failed artwork write never undoes a
         // successful creation or delays navigation.
         const cover = pickedCover;
-        const token = cover === null ? "" : previewTokenFromImageUrl(cover.image_url);
+        const token = cover?.preview_token || previewTokenFromImageUrl(cover?.image_url ?? null);
         if (cover !== null && token !== "") {
           void selectArtwork({
             work_id: workId,
             edition_id: editionId,
             preview_token: token,
-          }).catch(() => undefined);
+          }).then(
+            () => notify({ tone: "success", message: "Cover saved", detail: title }),
+            () => notify({
+              tone: "error",
+              message: "Could not confirm the cover save. Check the record before trying again.",
+              detail: title,
+            }),
+          );
         }
         navigate(path);
       })
@@ -287,7 +296,7 @@ export function QuickAddPage(): JSX.Element {
       <>
         <label className="library-field">
           <span>{hint}</span>
-          <Select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <Select value={kind} onChange={(e) => { setKind(e.target.value); setPickedCover(null); }}>
             <option value="">Not set</option>
             {KINDS.map((k) => (
               <option key={k} value={k}>
@@ -408,7 +417,7 @@ export function QuickAddPage(): JSX.Element {
             <Input
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => { setTitle(e.target.value); setPickedCover(null); }}
               placeholder="The title you want to add"
             />
           </label>
@@ -458,9 +467,8 @@ export function QuickAddPage(): JSX.Element {
           )}
           {phase.name === "creating" && <p className="shell-loading">Saving…</p>}
           {pickedCover !== null && (
-            <p className="cover-pick-note">
-              Cover picked: {pickedCover.title} from {pickedCover.provider}. It is saved
-              only after the work is created, and only if you chose it.
+            <p className="cover-pick-note cover-draft" role="status">
+              Cover selected for this draft. Add the work to save it. ({pickedCover.title} · {pickedCover.provider})
             </p>
           )}
 
