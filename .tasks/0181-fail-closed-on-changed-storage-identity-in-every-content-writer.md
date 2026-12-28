@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,tests,docs,docs,docs,docs,docs,docs
+Scope: internal,tests,docs
 Risk: high
 Parallel: true
 Depends on: 0113,0114
@@ -26,6 +26,16 @@ Add an opt-in expected root and volume identity guard before ensureLayout and at
 
 ## Files allowed to edit
 
+- internal/library/acquisition.go
+- internal/library/import_external.go
+- internal/library/summaries_reader.go
+- internal/acquisition/engine.go
+- internal/acquisition/manifest.go
+- internal/acquisition/mount_test.go
+- internal/app/mutation.go
+- internal/app/reader.go
+- internal/backup/archive.go
+- internal/cli/backup.go
 - internal/library/translations.go
 - internal/library/job_staging.go
 - internal/library/acquisition_helpers.go
@@ -86,7 +96,7 @@ Add an opt-in expected root and volume identity guard before ensureLayout and at
 
 ## Verification
 
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/config ./internal/runtime ./internal/app ./internal/cli ./tests/acceptance ./internal/backup","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/config ./internal/runtime ./internal/app ./internal/cli ./tests/acceptance ./internal/backup ./internal/acquisition","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Add an opt-in expected root and volume identity guard before ensureLayout and at writes under the configured root including CLI, MCP and HTTP. Fail safely across replacement and remount. Keep unconfigured catalog use available. Inject identity in temporary tests. Verify missing before start never calls mkdir on the parent disk, changed mount after start prevents publication and backup, reader reports unavailable without initialization, unconfigured local tests unaffected. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
