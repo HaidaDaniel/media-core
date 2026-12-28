@@ -428,11 +428,18 @@ describe("Confirmed download plans", () => {
     expect(await screen.findByText(/Download failed/)).toBeDefined();
     expect(screen.queryByText(/private/)).toBeNull();
     expect(mocks.download.mock.calls.at(-1)?.[2]).toEqual({ page: 1, jobs_before: "job-10" });
+    fireEvent.click(screen.getByText("Worker attempts"));
+    await click("Older attempts");
     await click("Retry job job-11");
-    mocks.submit.mockResolvedValue(receipt);
+    expect(mocks.download.mock.calls.at(-1)?.[2]).toEqual({ page: 1, jobs_before: "job-10", runs_before: "run-10" });
+    mocks.submit.mockResolvedValue({ ...receipt, jobs: ["job-12"] });
+    mocks.download.mockResolvedValue({ ...plan, jobs: [{ id: "job-12", count: 1, status: "queued",
+      attempts: 0, max_attempts: 3, created_at: "2026-01-02T12:00:00Z" }] });
     await click("Confirm download");
     expect(await screen.findByText(/Queued 1 chapter/)).toBeDefined();
     expect(mocks.submit.mock.calls[0][2]).toMatchObject({ action: "retry", job_id: "job-11", failure_id: "failure" });
+    // The receipt can render before the history request starts.
+    expect(await screen.findByText(/Job job-12 ·/)).toBeDefined();
     expect(mocks.download.mock.calls.at(-1)?.[2]).toEqual({ page: 1 });
   });
 

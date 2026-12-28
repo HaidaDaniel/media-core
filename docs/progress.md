@@ -700,3 +700,7 @@ Both review probes passed after the fix, including inode reuse with the updated 
 ```
 
 0183 · Registered a W1 follow-up to 0130 outside the frozen campaign inventory. The focused web run (content, reader and release screens, three workers) failed one of 60 tests at `content.test.tsx:436`. After the receipt appeared, the latest recorded request still had `jobs_before: "job-10"` instead of page 1 alone. Four unchanged repeats passed. In Downloads the receipt is visible before the download status effect necessarily starts the new GET. Only the component test needs a change.
+
+0183 · In progress. Advance both history cursors before retry, then wait for a distinct row from the refreshed plan before inspecting request arguments.
+
+0183 · In review. The test waits for job-12 in the rendered history, keeps the exact retry identifiers, checks that both cursors were in use and requires page 1 alone on refresh. The focused case passed. Five consecutive three-worker runs of `src/content src/reader src/work/releases` passed 60/60 each. Three isolated Vitest transforms with the filesystem module cache disabled confirmed failure for retaining only jobs_before, retaining only runs_before, and suppressing the reload after a successful receipt. No product files or dependencies changed.
