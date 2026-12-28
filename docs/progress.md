@@ -778,3 +778,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0117 · Resumed after 0187. Operator approved deployment of the tested compatibility fix in this session after independent review and the isolated test with unchanged service hardening. Recheck the Safe identity, all backup digests, schema, settings and every prior catalog table before switching to the exact 5bf0cb0 binary.
 
 0117 · In review. [NAS rollout](unified-media-library/evidence/nas-baseline.md) covers the first automatic rollback, explicit approval of the corrected build, verified restore and migration to schema 24, deployment of 5bf0cb0 with hardening retained, catalog checks across restart and mobile Chromium login by IP. Local resolution of the optional hostname failed. The remount checks used injected mount drift and isolated directory changes, no live remount. No external download or translation.
+
+0117 · Released to todo for the cover hotfix. The deployment remains in place. The separate attribution decision on the shared progress log remains open.
+
+0188 · Planned. On 5bf0cb0 the browser sends a preview token without a work ID from Find missing covers. The response has capitalized work fields. Kitsu returns nested poster metadata and the previous Shikimori endpoint redirects across hosts. Its active GraphQL endpoint requires PositiveInt and serves WebP previews.

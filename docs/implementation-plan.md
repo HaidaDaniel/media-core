@@ -224,6 +224,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0185](../.tasks/0185-stage-the-private-safe-library-and-offline-narou-package.md) | Stage the private Safe library and offline Narou package | 0111, 0184 | high | W1 | todo |
 | [0186](../.tasks/0186-prepare-and-rehearse-the-nas-backup-and-rollback-kit.md) | Prepare and rehearse the NAS backup and rollback kit | 0185 | medium | W1 | todo |
 | [0187](../.tasks/0187-open-guarded-library-paths-under-systemd-hardening.md) | Open guarded library paths under systemd hardening | 0181 | high | W1 | todo |
+| [0188](../.tasks/0188-repair-cover-selection-and-anime-discovery.md) | Repair cover selection and anime discovery | 0080 | high | W1 | todo |
 
 ## Execution path and observable increments
 
@@ -261,7 +262,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |

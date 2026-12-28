@@ -1,7 +1,7 @@
 # Task 0117 - Stage Safe storage and validate the installed catalog rollout
 
-State: review
-Owner: codex-uml-resume
+State: todo
+Owner: none
 Mode: mvp
 Lane: deployment
 Type: deployment
