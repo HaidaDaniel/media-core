@@ -44,7 +44,7 @@ Bind confirmed chapter keys to original hashes. Compare exact digests on replay.
 
 ## Steps
 
-1. Read internal/library/import_external.go at ImportExternalTranslation. Different input for an existing natural key may be returned as the old draft and source hash may be absent.
+1. Read internal/library/import_external.go at ImportExternalTranslation. The legacy identity rejects changed bytes after 0194. New siblings and source alignment are still missing.
 2. Bind confirmed chapter keys to original hashes. Compare exact digests on replay. Offer a distinct origin identity for changed bytes and parent version for manual corrections through an additive session operation. Keep unbound imports unverified.
 3. Pin a failing case before the change. Assert both the public response and resulting state after retry in an isolated integration test. No UI edits for this boundary.
 
@@ -72,7 +72,7 @@ Bind confirmed chapter keys to original hashes. Compare exact digests on replay.
 
 ## Review questions
 
-- Does the change resolve this observable gap? Different input for an existing natural key may be returned as the old draft and source hash may be absent.
+- Does the change resolve this observable gap? The legacy identity rejects changed bytes after 0194. New siblings and source alignment are still missing.
 
 ## Counterexample searches
 
@@ -90,6 +90,7 @@ Bind confirmed chapter keys to original hashes. Compare exact digests on replay.
 
 ## Notes
 
+- The 0194 guard already distinguishes changed text from a replay for the legacy single-version identity. Keep those regressions and add explicit siblings and manual ancestry here.
 - Milestone: W2-A. Unified Media Library · media-core · P1 · complexity medium · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/library/import_external*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.
