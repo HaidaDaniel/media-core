@@ -742,3 +742,9 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0186 · In progress. Preserve both binary pairs in operator storage and check the restore boundary with disposable archives.
 
 0186 · In review. [Backup and rollback preparation](unified-media-library/evidence/predeploy-backup.md) records two verified overnight MC v1 snapshots, the unconfirmed RW backup, private binary pairs and the rehearsal. Separate synthetic copies passed old restore and migration. Both old applications rejected same-size corruption and newer archives without publishing a database. Inherited paths remained untouched. No service change or live database operation. MC 0116, RW 0041 and cutover remain open.
+
+0186 · Done. The committed candidate `1fb784223851248591302ffe7d87cdc050a5c25f` passed the original planning and kit checks and the APK gate. The SHA-256 of the kit index matched the [report](unified-media-library/evidence/predeploy-backup.md) in a separate check. The first verification attempt stopped before execution because an extra index check changed the claimed command. The original command was restored. No independent review was required. This closes preparation only. No fresh production backup, live restore or deployment.
+
+```json
+{"runId":"verify-1798447176876-p3syhe","status":"done","role":"implement","commitIds":["3b8caec","fafe0ff","1fb7842"],"diffId":"candidate:ec2f3b1a4e4f358d251d08010f0769cbd866b99daad0a66f077d9b7de4c81920","provenance":{"owner":"codex-uml-resume","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798447181290-iuk14q","evidence-1798447181295-n6384i"],"reviewFindings":[],"reason":"Both pinned release pairs passed isolated restore, migration and refusal checks. Fresh production snapshots still require a maintenance window and authorized access."}
+```

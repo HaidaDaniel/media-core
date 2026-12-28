@@ -1,6 +1,6 @@
 # Task 0186 - Prepare and rehearse the NAS backup and rollback kit
 
-State: review
+State: done
 Owner: codex-uml-resume
 Mode: mvp
 Lane: testing
