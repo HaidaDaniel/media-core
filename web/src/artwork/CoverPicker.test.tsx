@@ -182,7 +182,10 @@ describe("cover picker", () => {
 
   it("only writes a saved cover with an explicit pick and replace choice", async () => {
     mockSearch.mockResolvedValue({ candidates: [candidate()] });
-    mockSelect.mockResolvedValue({ artwork: { id: "a-1", title: "Static Bloom" } });
+    let finish!: () => void;
+    mockSelect.mockReturnValueOnce(new Promise((resolve) => {
+      finish = () => resolve({ artwork: { id: "a-1", title: "Static Bloom" } });
+    }));
     const onSelected = vi.fn();
     const onClose = vi.fn();
     renderPicker({ workId: "w-1", editionId: "e-1", onSelected, onClose });
@@ -198,7 +201,12 @@ describe("cover picker", () => {
         replace: true,
       }),
     );
-    await vi.waitFor(() => expect(onSelected).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("status").textContent).toContain("Saving cover…");
+    expect(screen.queryByText("Cover saved")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    finish();
+    await screen.findByText("Cover saved");
+    expect(onSelected).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect((await screen.findByRole("status")).textContent).toContain("Cover saved");
   });
