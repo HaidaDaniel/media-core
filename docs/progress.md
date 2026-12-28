@@ -768,3 +768,9 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0187 · In progress. Check each directory component and pin the marker before reading its bytes.
 
 0187 · In review. Each path component is opened under its pinned parent with O_NOFOLLOW and O_DIRECTORY. Only a pinned regular single-link marker on the same statx mount may be opened for reading. Existing mount checks and new ancestor, hard link, FIFO and wrong-mount cases passed. The operator approved a corrected build for 0117 after tests, an independent review and a service-equivalent isolated trial. Unit hardening stays intact.
+
+0187 · Done. Release candidate `5bf0cb0751a0f5b4858c62a1562dd0d003d0c8f8` passed planning, affected Go packages, release packaging, amd64 startup, independent review and gate. Linux amd64 SHA-256 `83e0bd533d203389151a2cf6413955b1157d033f10c0143d704f961145063b7f`. A disposable systemd 255 user service with the installed hardening rejected both 020763f and an incorrect marker before layout creation. The corrected binary started MCP successfully and returned HTTP 200 on two starts. With the same new binary, Watcher 78b0505 and the pinned fe03821 client the loopback Chromium test passed with 5 then 8 chapters, interruption, capability changes, replay and eight distinct episode requests. No production state was used in these checks.
+
+```json
+{"runId":"verify-1798448812567-6u82px","status":"done","role":"implement","commitIds":["6da1614","5bf0cb0"],"diffId":"candidate:a6d85ffd6c63bc40de287f83d3b0fd70661eec8ae9a992d7be53b79ce0f41fc2","provenance":{"owner":"codex-uml-resume","reviewer":"codex-mount-review-a","platform":"codex","model":"gpt-6"},"evidence":["evidence-1798448853907-3zki7o","evidence-1798448853913-zu2uwr","evidence-1798448886562-15vijy","evidence-1798449041127-gq5lqp"],"reviewFindings":[],"reason":"Descriptor checks passed under the relevant systemd restrictions without any unit changes."}
+```
