@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -21,11 +22,15 @@ func TestMountDownloader(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	marker := strings.Repeat("a", 64)
+	if err := os.WriteFile(filepath.Join(root, ".media-core-root"), []byte(marker+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	var stat syscall.Stat_t
 	if err := syscall.Stat(root, &stat); err != nil {
 		t.Fatal(err)
 	}
-	m, err := library.PinMount(root, fmt.Sprintf("%d:%d", stat.Dev, stat.Ino))
+	m, err := library.PinMount(root, fmt.Sprintf("%d:%d:%s", stat.Dev, stat.Ino, marker))
 	if err != nil {
 		t.Fatal(err)
 	}

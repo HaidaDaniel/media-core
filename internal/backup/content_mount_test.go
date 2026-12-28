@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -13,11 +14,15 @@ import (
 func TestMountPairedBackup(t *testing.T) {
 	opts := pairedOptions(t)
 	root := opts.LibraryRoot
+	marker := strings.Repeat("a", 64)
+	if err := os.WriteFile(filepath.Join(root, ".media-core-root"), []byte(marker+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	var st syscall.Stat_t
 	if err := syscall.Stat(root, &st); err != nil {
 		t.Fatal(err)
 	}
-	opts.LibraryIdentity = fmt.Sprintf("%d:%d", st.Dev, st.Ino)
+	opts.LibraryIdentity = fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, marker)
 	old := archivePrePublishHook
 	defer func() { archivePrePublishHook = old }()
 	swapped := false

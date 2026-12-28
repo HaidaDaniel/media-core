@@ -45,10 +45,20 @@ configuration for every process using that library, including `serve`,
 | Variable | Value |
 | --- | --- |
 | `MEDIA_CORE_LIBRARY_EXPECTED_ROOT` | Canonical absolute directory that the effective library root must match, even with a CLI override |
-| `MEDIA_CORE_LIBRARY_IDENTITY` | Decimal device number and directory inode separated by a colon, as printed by GNU `stat -c '%d:%i' -- "$MEDIA_CORE_LIBRARY_ROOT"` |
+| `MEDIA_CORE_LIBRARY_IDENTITY` | `device:inode:marker` with decimal device and directory inode numbers and the separately provisioned random identifier below |
 
-Obtain that value once after independently verifying the intended filesystem
-UUID and mount point. Keep the approved value outside the library. Never
+After independently verifying the intended filesystem UUID and mount
+point, provision a fresh random 32-byte identifier once. Store it as 64
+lowercase hexadecimal characters followed by one LF in a regular file
+`.media-core-root` at the library root. Use a unique value for each root.
+The service needs read access. Symlinks, hard links and submounts are
+rejected for this file. Media Core never creates the marker.
+
+Read the first two fields once with GNU `stat -c '%d:%i' -- "$MEDIA_CORE_LIBRARY_ROOT"`
+and append a colon and the marker without its newline. Keep the approved
+value outside the library. The marker distinguishes a new directory even
+if its device and inode numbers are reused. A paired archive omits this
+operator file. Provision a new identity on a verified recovery target. Never
 compute it automatically at startup. Device numbers can change or be reused
 after reboot. Recheck the filesystem UUID and path before approving any new
 value. This local check supplements the systemd mount checks and requires a

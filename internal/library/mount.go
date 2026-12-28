@@ -23,6 +23,7 @@ type Mount struct {
 
 type mountIdentity struct {
 	device, inode, mountID uint64
+	marker                 string
 }
 
 // PinMount never creates the root or learns the expected identity from a
@@ -41,7 +42,7 @@ func PinMount(root, expected string) (*Mount, error) {
 	}
 	m := &Mount{root: root, dir: dir, identity: id, inspect: inspectMount,
 		anchor: fmt.Sprintf("/proc/%d/fd/%d", os.Getpid(), dir.Fd())}
-	if expected != fmt.Sprintf("%d:%d", id.device, id.inode) || m.Check() != nil {
+	if expected != fmt.Sprintf("%d:%d:%s", id.device, id.inode, id.marker) || m.Check() != nil {
 		m.Close()
 		return nil, ErrMountUnavailable
 	}
@@ -63,6 +64,15 @@ func (m *Mount) Check() error {
 	id, err := m.inspect(m.root)
 	if err != nil || id != m.identity {
 		return ErrMountUnavailable
+	}
+	return m.checkAnchor()
+}
+
+// After detachment only rollback of an uncommitted manifest may still
+// use this descriptor. Never reopen the configured pathname for cleanup.
+func (m *Mount) checkAnchor() error {
+	if m == nil {
+		return nil
 	}
 	pinned, err := m.dir.Stat()
 	if err != nil {

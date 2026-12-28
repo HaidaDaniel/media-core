@@ -4,6 +4,7 @@ package library
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -15,11 +16,14 @@ import (
 func pinnedStore(t *testing.T) (*Store, *Mount, string) {
 	t.Helper()
 	_, db, root := newTestStore(t)
+	if err := os.WriteFile(filepath.Join(root, ".media-core-root"), []byte(strings.Repeat("a", 64)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	id, err := inspectMount(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mount, err := PinMount(root, fmt.Sprintf("%d:%d", id.device, id.inode))
+	mount, err := PinMount(root, fmt.Sprintf("%d:%d:%s", id.device, id.inode, id.marker))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +58,7 @@ func assertEmptyRoot(t *testing.T, root string) {
 
 func TestMountAdmission(t *testing.T) {
 	st, m, root := pinnedStore(t)
-	expected := fmt.Sprintf("%d:%d", m.identity.device, m.identity.inode)
+	expected := fmt.Sprintf("%d:%d:%s", m.identity.device, m.identity.inode, m.identity.marker)
 	link := root + ".alias"
 	if err := os.Symlink(root, link); err != nil {
 		t.Fatal(err)
@@ -78,7 +82,7 @@ func TestMountAdmission(t *testing.T) {
 // an atomic temporary file exists. The next check must stop publication.
 // Even an intervening syscall must operate on the original descriptor.
 func TestMountInterruptedWriters(t *testing.T) {
-	for _, op := range []string{"quarantine", "staging", "upload", "blob", "manifest", "publish"} {
+	for _, op := range []string{"quarantine", "staging", "upload", "blob", "manifest", "renamed", "publish"} {
 		t.Run(op, func(t *testing.T) {
 			st, m, root := pinnedStore(t)
 			ctx := t.Context()
@@ -102,12 +106,27 @@ func TestMountInterruptedWriters(t *testing.T) {
 			if err = os.WriteFile(staged, []byte("bad"), 0600); err != nil {
 				t.Fatal(err)
 			}
+			manifestStatus := func() string {
+				raw, err := os.ReadFile(filepath.Join(root, "translations", "e1", v.ID, "translation.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var data TranslationVersion
+				if err = json.Unmarshal(raw, &data); err != nil {
+					t.Fatal(err)
+				}
+				return data.Status
+			}
 			replaced := false
 			swap := func() { replaceMountRoot(t, root); replaced = true }
 			m.inspect = func(path string) (mountIdentity, error) {
 				id, err := inspectMount(path)
 				if !replaced {
 					switch op {
+					case "renamed":
+						if manifestStatus() == "approved" {
+							swap()
+						}
 					case "quarantine", "staging":
 						// Return the last successful sample. A pure pathname check
 						// would still let a following mkdir reach the replacement.
@@ -146,7 +165,7 @@ func TestMountInterruptedWriters(t *testing.T) {
 					_, err = st.StageJobChapter(ctx, job.ID, 2, []byte("staged"), "")
 				case "blob":
 					_, err = st.StoreBlob([]byte("new bytes"))
-				case "manifest":
+				case "manifest", "renamed":
 					_, err = st.FinalizeTranslationVersion(ctx, "e1", v.ID)
 				case "publish":
 					req.Chapters = []InputChapter{chapter(1, "replacement")}
@@ -177,9 +196,49 @@ func TestMountInterruptedWriters(t *testing.T) {
 			if err := os.Rename(root+".away", root); err != nil {
 				t.Fatal(err)
 			}
+			if status := manifestStatus(); status != "draft" {
+				t.Fatalf("manifest after interrupted operation: %s", status)
+			}
 			if err := attempt(); err != nil {
 				t.Fatalf("retry: %v", err)
 			}
 		})
 	}
+}
+
+func TestMountReusedIdentity(t *testing.T) {
+	_, m, root := pinnedStore(t)
+	id := m.identity
+	expected := fmt.Sprintf("%d:%d:%s", id.device, id.inode, id.marker)
+	marker := filepath.Join(root, ".media-core-root")
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a different root reusing the same device and inode.
+	reject := func() {
+		t.Helper()
+		if got, err := PinMount(root, expected); !errors.Is(err, ErrMountUnavailable) {
+			got.Close()
+			t.Fatalf("reopened replacement: %v", err)
+		}
+		if !errors.Is(m.Check(), ErrMountUnavailable) {
+			t.Fatal("cached store accepted replacement")
+		}
+	}
+	reject()
+	if err := os.WriteFile(marker, []byte(strings.Repeat("b", 64)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "marker")
+	if err := os.WriteFile(other, []byte(id.marker+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, marker); err != nil {
+		t.Fatal(err)
+	}
+	reject()
 }

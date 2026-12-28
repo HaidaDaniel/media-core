@@ -593,16 +593,24 @@ func chapterNumbers(chapters []Chapter) []int {
 }
 
 func (s *Store) writeJSON(path string, value any) error {
+	return writeCheckedJSON(path, value, s.CheckStorage)
+}
+
+func writeCheckedJSON(path string, value any, check func() error) error {
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
 	raw = append(raw, '\n')
-	return s.writeFileAtomic(path, raw)
+	return writeCheckedFile(path, raw, check)
 }
 
 func (s *Store) writeFileAtomic(path string, data []byte) error {
-	if err := s.CheckStorage(); err != nil {
+	return writeCheckedFile(path, data, s.CheckStorage)
+}
+
+func writeCheckedFile(path string, data []byte, check func() error) error {
+	if err := check(); err != nil {
 		return err
 	}
 	dir := filepath.Dir(path)
@@ -627,7 +635,7 @@ func (s *Store) writeFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := s.CheckStorage(); err != nil {
+	if err := check(); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
@@ -636,7 +644,7 @@ func (s *Store) writeFileAtomic(path string, data []byte) error {
 	if err := syncDir(dir); err != nil {
 		return err
 	}
-	return s.CheckStorage()
+	return check()
 }
 
 // syncDir flushes a directory entry after a rename so a crash cannot lose the

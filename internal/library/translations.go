@@ -523,10 +523,13 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 		return TranslationVersion{}, err
 	}
 	if err := s.writeTranslationManifest(dir, approved); err != nil {
+		// The rename can succeed just before a storage check fails.
+		_ = tx.Rollback()
+		s.restoreDraftManifestIfDraft(context.WithoutCancel(ctx), dir, v)
 		return TranslationVersion{}, err
 	}
 	if err := s.commitOnStorage(tx); err != nil {
-		s.restoreDraftManifestIfDraft(ctx, dir, v)
+		s.restoreDraftManifestIfDraft(context.WithoutCancel(ctx), dir, v)
 		return TranslationVersion{}, err
 	}
 	return s.translationVersionByID(ctx, v.ID)
@@ -550,15 +553,25 @@ func (s *Store) restoreDraftManifestIfDraft(ctx context.Context, dir string, v T
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return
 	}
-	if err := s.writeTranslationManifest(dir, v); err != nil {
+	// Restrict compensation to this version on the original directory.
+	// The database write lock prevents replacing a concurrent winner.
+	pinned, err := s.layout.translationDir(v.EditionID, v.ID)
+	if err != nil || pinned != dir {
 		return
 	}
-	_ = s.commitOnStorage(tx)
+	if err := writeCheckedJSON(filepath.Join(pinned, "translation.json"), translationManifest(v), s.layout.mount.checkAnchor); err != nil {
+		return
+	}
+	_ = tx.Commit()
 }
 
 // writeTranslationManifest writes the self-describing version manifest.
 func (s *Store) writeTranslationManifest(dir string, v TranslationVersion) error {
-	manifest := map[string]any{
+	return s.writeJSON(filepath.Join(dir, "translation.json"), translationManifest(v))
+}
+
+func translationManifest(v TranslationVersion) map[string]any {
+	return map[string]any{
 		"version":           1,
 		"id":                v.ID,
 		"edition_id":        v.EditionID,
@@ -571,7 +584,6 @@ func (s *Store) writeTranslationManifest(dir string, v TranslationVersion) error
 		"updated_at":        v.UpdatedAt,
 		"finalized_at":      v.FinalizedAt,
 	}
-	return s.writeJSON(filepath.Join(dir, "translation.json"), manifest)
 }
 
 // ensureTranslationDir securely creates the version directory tree.

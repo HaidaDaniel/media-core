@@ -20,13 +20,17 @@ func TestLibraryMountMissingAndRetry(t *testing.T) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		t.Fatal(err)
 	}
+	marker := strings.Repeat("a", 64)
+	if err := os.WriteFile(filepath.Join(root, ".media-core-root"), []byte(marker+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	var st syscall.Stat_t
 	if err := syscall.Stat(root, &st); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("MEDIA_CORE_LIBRARY_ROOT", root)
 	t.Setenv("MEDIA_CORE_LIBRARY_EXPECTED_ROOT", root)
-	t.Setenv("MEDIA_CORE_LIBRARY_IDENTITY", fmt.Sprintf("%d:%d", st.Dev, st.Ino))
+	t.Setenv("MEDIA_CORE_LIBRARY_IDENTITY", fmt.Sprintf("%d:%d:%s", st.Dev, st.Ino, marker))
 	if err := os.Rename(volume, volume+".away"); err != nil {
 		t.Fatal(err)
 	}
