@@ -1,6 +1,6 @@
 # Task 0183 - Stabilize download history refresh after a retry
 
-State: review
+State: done
 Owner: codex-uml-resume
 Mode: mvp
 Lane: testing
