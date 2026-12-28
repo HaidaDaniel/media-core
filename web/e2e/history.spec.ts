@@ -528,6 +528,7 @@ test("scenario D: a dropped anime keeps its negative opinions and stays findable
   await expect(workCount(page)).toHaveText("1 work");
   await expect(page.locator("article.work-card").first()).toContainText("Dropped");
   await search.fill("");
+  await page.getByRole("button", { name: /^Filters/ }).press("Enter");
   await page.getByLabel("Status").selectOption("dropped");
   await expect(workCount(page)).toHaveText("1 work");
   await page.getByLabel("Status").selectOption("");

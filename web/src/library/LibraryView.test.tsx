@@ -9,16 +9,14 @@ import type { LibraryListWire, TitleWire, WorkCardWire } from "./libraryApi";
 import { Notifications } from "../ui/Notifications";
 import { LibraryPage } from "./LibraryPage";
 
-const { mockListWorks, mockEditionConsumption, mockFindMissing, mockSelect } = vi.hoisted(() => ({
+const { mockListWorks, mockFindMissing, mockSelect } = vi.hoisted(() => ({
   mockListWorks: vi.fn(),
-  mockEditionConsumption: vi.fn(),
   mockFindMissing: vi.fn(),
   mockSelect: vi.fn(),
 }));
 
 vi.mock("./libraryApi", () => ({
   listWorks: (...args: unknown[]) => mockListWorks(...args),
-  editionConsumption: (...args: unknown[]) => mockEditionConsumption(...args),
 }));
 
 vi.mock("../artwork/artworkApi", async (importOriginal) => {
@@ -76,7 +74,6 @@ function renderPage(path = "/"): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mockListWorks.mockResolvedValue(payload([card()]));
-  mockEditionConsumption.mockResolvedValue("completed");
   mockFindMissing.mockResolvedValue({ items: [], next_cursor: "", total_missing: 0 });
 });
 
@@ -132,10 +129,28 @@ describe("library grid and discovery", () => {
     expect(links.getByRole("link", { name: /manga/ }).getAttribute("href")).toBe("/editions/e-1");
     expect(links.getByText("+1")).not.toBeNull();
     const tagLink = links.getByRole("link", { name: "#a & b" });
-    expect(tagLink.getAttribute("href")).toBe("/?tag=a%20%26%20b");
+    const target = new URL(tagLink.getAttribute("href")!, "http://local/");
+    expect(target.searchParams.get("tag")).toBe("a & b");
+    expect(target.searchParams.get("view")).toBe(path === "/" ? null : "list");
     expect(tile.querySelector("a a")).toBeNull();
     fireEvent.click(tagLink);
     await vi.waitFor(() => expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ["a & b"] })));
+  });
+
+  it("keeps draft title, medium, sorting, limit and list view when changing a work tag", async () => {
+    mockListWorks.mockResolvedValue(payload([card({ tags: ["мой тег"] })]));
+    renderPage("/?view=list&kind=manga&sort=rating&limit=10&tag=old");
+    const link = await screen.findByRole("link", { name: "#мой тег" });
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "  Другой мир " } });
+    fireEvent.click(link);
+    await vi.waitFor(() => expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({
+      tags: ["мой тег"], query: "Другой мир", kind: ["manga"], sort: "rating", limit: 10,
+    })));
+    fireEvent.click(screen.getByRole("button", { name: "Remove #мой тег" }));
+    await vi.waitFor(() => expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({
+      tags: undefined, query: "Другой мир", kind: ["manga"], sort: "rating", limit: 10,
+    })));
+    expect(screen.getByTestId("url").textContent).toContain("view=list");
   });
 
   it("renders supplied cover images and a neutral placeholder otherwise", async () => {

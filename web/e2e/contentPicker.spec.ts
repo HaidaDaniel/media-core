@@ -36,6 +36,7 @@ test("pick a local book by label, create an edition, return from Work and update
   await expect(page.getByText("Choose an edition")).toBeVisible();
   await button("New book").tap();
   await page.getByLabel("Book title").fill("Local on mobile");
+  await page.getByLabel("Book language").fill("uk");
   await button("Check for matches").tap();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("add.png"), fullPage: true });
@@ -71,6 +72,9 @@ test("pick a local book by label, create an edition, return from Work and update
   const attach = await link("Attach a staged book").getAttribute("href");
   await open.tap();
   await expect(page.getByLabel("Source id", { exact: true })).toHaveValue(first.sources[0].source.source.id);
+  await expect(link("Choose a staged book")).toHaveAttribute("href", attach!);
+  await link("Choose a staged book").tap();
+  await expect(button("Choose book")).toBeVisible();
   await link("Open edition").tap();
   await expect(open).toHaveAttribute("href", content!);
   await expect(link("Attach a staged book")).toHaveAttribute("href", attach!);
@@ -110,6 +114,7 @@ test("pick a local book by label, create an edition, return from Work and update
   await page.goto(fixture.origin + "/content?inbox=1");
   await button("Choose 追加.txt").tap();
   await button("New book").tap();
+  await page.getByLabel("Book language").fill("uk");
   await button("Check for matches").tap();
   await expect(button("Create a distinct book")).toBeVisible();
   await button("Search this title").tap();
@@ -131,10 +136,67 @@ test("pick a local book by label, create an edition, return from Work and update
   expect(creates).toHaveLength(2);
   expect((await lookup()).sources).toHaveLength(1);
 
+  await page.goto(fixture.origin + "/content");
+  await page.getByLabel("Search book titles").fill("Local on mobile");
+  await button("Search books").tap();
+  await page.getByRole("button", { name: /Choose Local on mobile/ }).tap();
+  await page.getByRole("button", { name: /Open Local on mobile/ }).tap();
+  await page.getByRole("link", { name: /Read original/ }).tap();
+  await expect(page.locator("article")).toContainText("第二章");
+
   await page.goto(fixture.origin + content!.replace(/work=[^&]+/, "work=wrong-work"));
   await expect(page.getByRole("alert")).toContainText("no longer matches");
   await expect(page.getByLabel("Source id", { exact: true })).toHaveValue("");
   await expect(page.getByRole("link", { name: /Read original/ })).toHaveCount(0);
   await page.goto(fixture.origin + content + "&source=wrong");
   await expect(page.getByRole("alert")).toContainText("Invalid content link");
+});
+
+test("search by alias and open the intended edition without pasting IDs", async ({ page }, info) => {
+  await fixture.login(page);
+  const api = fixture.origin + "/api/v1";
+  const csrf = (await (await page.request.get(api + "/session")).json()).data.csrf_token;
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(api + path, { headers: { Origin: fixture.origin, "X-CSRF-Token": csrf }, data });
+    const body = await response.json();
+    expect(body.ok, path + ": " + JSON.stringify(body.error)).toBe(true);
+    return body.data;
+  };
+  const title = { text: "Wind over water", language: "en", kind: "original", preferred: true, provenance: "manual" };
+  const book = await post("/works", { request_id: "picker-origin", kind: "book", language: "en",
+    titles: [title, { text: "Ветер над водой", language: "ru", kind: "alias", preferred: false, provenance: "manual" }] });
+  const second = { titles: [{ ...title, preferred: false }], kind: "web_novel", language: "uk" };
+  const candidate = await post("/additions/resolve", { ...second, request_id: "picker-resolve" });
+  const edition = await post("/works/" + book.work_id + "/editions", {
+    ...second, request_id: "picker-addition", candidate_token: candidate.candidate_token,
+  });
+  const source = { provider: "local", source_id: "wind", edition_id: edition.edition_id, language: "uk", title: "Вітер над водою" };
+  await post("/library-browser/sources", source);
+  await post("/library-browser/sources", { ...source, source_id: "wind-2", title: "Інший текст" });
+  await page.goto(fixture.origin + "/content");
+  const search = page.getByLabel("Search book titles");
+  await expect(search).toBeInViewport({ timeout: 2500 });
+  expect(await search.evaluate(node => node.getBoundingClientRect().top)).toBeLessThan(370);
+  await expect(page.getByRole("searchbox", { name: "Find in library" })).toBeHidden();
+  await expect(page.getByLabel("Source id", { exact: true })).toBeHidden();
+  await page.screenshot({ path: info.outputPath("content-home.png"), fullPage: true });
+  const writes: string[] = [];
+  page.on("request", r => { if (r.method() === "POST") writes.push(r.url()); });
+  await search.fill("Ветер над водой");
+  await search.press("Enter");
+  const button = (name: RegExp) => page.getByRole("button", { name });
+  await expect(button(/Choose Wind over water.*book.*en/)).toBeVisible();
+  await button(/Choose Wind over water.*web novel.*uk/).tap();
+  await expect(page.getByRole("link", { name: "Choose a staged book" })).toHaveAttribute("href", new RegExp("edition=" + edition.edition_id));
+  await button(/Open Вітер над водою/).tap();
+  await expect(page.getByRole("heading", { name: source.title })).toBeVisible();
+  const text = page.getByLabel("Translated text");
+  await text.fill("Unsaved paragraph");
+  await button(/Open Інший текст/).tap();
+  await expect(text).toHaveValue("Unsaved paragraph");
+  await expect(page.getByRole("alert")).toContainText("original changed");
+  await expect(button(/Import external translation/)).toBeDisabled();
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath("choose-source.png"), fullPage: true });
 });

@@ -30,6 +30,7 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 - internal/store/bookmark*.go
 - internal/app/bookmark*.go
 - internal/httpapi/reader*.go
+- internal/httpapi/browser_library.go
 - web/src/reader/**
 - web/e2e/reader*.ts
 - internal/store/migrations_test.go
@@ -95,6 +96,7 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 
 ## Notes
 
+- Use the session route registry in browser_library.go. Do not change the active position while creating a bookmark.
 - Milestone: W4. Unified Media Library · media-core · P2 · complexity medium · lane G, reader and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/store/migrations/*_reader_bookmarks.sql and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

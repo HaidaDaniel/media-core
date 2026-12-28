@@ -13,8 +13,9 @@ import type { FormEvent, JSX } from "react";
 import { isBook, ReadOriginal } from "../reader/OriginalLinks";
 import { Downloads, LocalRefresh } from "./Downloads";
 import { useInRouterContext, useLocation } from "react-router-dom";
+import { EditionSearch } from "./InboxDestination";
 import { InboxPicker } from "./InboxPicker";
-import { contentRoute, inboxLink, matchesEdition, matchesSource, ReturnLinks, type ContentRoute } from "./contentLinks";
+import { contentRoute, inboxLink, matchesEdition, matchesSource, ReturnLinks, type BookTarget, type ContentRoute } from "./contentLinks";
 import { ContentInbox } from "./contentInbox";
 import { ApiError } from "../api/client";
 import { Badge, Button, Card, EmptyState, Input, Skeleton } from "../ui";
@@ -69,7 +70,11 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
   const [importing, setImporting] = useState(false);
   const [translationLanguage, setTranslationLanguage] = useState("ru");
   const [translationText, setTranslationText] = useState("");
+  const [savingText, setSavingText] = useState(false);
+  const [textResult, setTextResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [textTarget, setTextTarget] = useState("");
+  const [target, setTarget] = useState<BookTarget | undefined>(linked);
+  const [bindLanguage, setBindLanguage] = useState("");
   const [bindEditionID, setBindEditionID] = useState("");
   const [editionLookup, setEditionLookup] = useState("");
   const [editionContent, setEditionContent] = useState<EditionContentWire | null>(null);
@@ -109,7 +114,7 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
     return () => { active = false; };
   }, [linked, status]);
 
-  async function loadEdition(editionID: string): Promise<void> {
+  async function loadEdition(editionID: string, expected?: BookTarget): Promise<void> {
     const read = ++editionRead.current;
     displayedEdition.current = editionID.trim();
     setEditionError(null);
@@ -119,21 +124,81 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
     }
     try {
       const next = await libraryEdition(editionID.trim());
-      if (next.edition.id !== editionID.trim()) throw new Error();
+      if (next.edition.id !== editionID.trim() || (expected &&
+          (!matchesEdition(next, expected) || !isBook(next.edition.kind)))) throw new Error();
       if (editionRead.current === read) setEditionContent(next);
     } catch (err) {
       if (editionRead.current !== read) return;
       setEditionContent(null);
-      setEditionError(errorMessage(err));
+      setEditionError(expected ? "This edition is no longer available. Choose another book or try again." : errorMessage(err));
     }
+  }
+
+  function selectSource(next: SourceViewWire | null) {
+    ++sourceRead.current;
+    ++editionRead.current;
+    setView(next);
+    setViewError(null);
+    setActionError(null);
+    setNotice(null);
+    setTextResult(null);
+    setRevisionPending(false);
+    setProvider(next?.source.source.provider ?? "");
+    setSourceID(next?.source.source.id ?? "");
+    setBindLanguage("");
+    setBindEditionID("");
+    // Keep the user's text and original target. Switching sources requires
+    // explicit reattachment before the text can be submitted.
+  }
+
+  async function openSource(book: BookTarget, selected: SourceViewWire) {
+    if (importing || savingText) return;
+    // An edition can change while the user is choosing a copy. Reconfirm
+    // both the external identity and the binding before showing actions.
+    selectSource(null);
+    const read = sourceRead.current;
+    const edition = editionRead.current;
+    setRevisionPending(true);
+    try {
+      const fresh = await libraryEdition(book.edition);
+      if (read !== sourceRead.current || edition !== editionRead.current) return;
+      const original = selected.source;
+      const matches = fresh.sources.filter(item => item.source.source_id === original.source_id &&
+        matchesSource(item, { ...book, provider: original.source.provider, source: original.source.id }));
+      if (!matchesEdition(fresh, book) || !isBook(fresh.edition.kind) || matches.length !== 1) throw new Error();
+      setEditionContent(fresh);
+      selectSource(matches[0]);
+    } catch {
+      if (read !== sourceRead.current || edition !== editionRead.current) return;
+      setRevisionPending(false);
+      setViewError("This source is unavailable or changed. Check the edition and try again.");
+    }
+  }
+
+  function chooseBook(book?: BookTarget) {
+    selectSource(null);
+    setTarget(book);
+    setEditionContent(null);
+    setEditionLookup(book?.edition ?? "");
+    void loadEdition(book?.edition ?? "", book);
+  }
+
+  function editIdentity(nextProvider: string, nextID: string) {
+    // Editing a field is enough to supersede any in-flight request.
+    // Preserve an entered inbox name so the user can preview it again.
+    chooseBook();
+    setProvider(nextProvider);
+    setSourceID(nextID);
   }
 
   async function lookup(event: FormEvent): Promise<void> {
     event.preventDefault();
     setViewError(null);
     setActionError(null);
-    if (sourceID.trim() === "") return;
+    if (importing || savingText || !sourceID.trim()) return;
     const read = ++sourceRead.current;
+    setTarget(undefined);
+    setTextResult(null);
     setNotice(null);
     setRevisionPending(false);
     setView(null);
@@ -159,6 +224,7 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
   async function refreshPublication(revision?: string) {
     if (!view || (view.source.current_revision === revision && !revisionPending)) return;
     const read = ++sourceRead.current;
+    setTextResult(null);
     setRevisionPending(true);
     const { source, edition_id: edition, source_id: row } = view.source;
     try {
@@ -178,11 +244,13 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
   async function run<T>(action: () => Promise<T>, success: string | ((value: T) => string)): Promise<void> {
     setActionError(null);
     setNotice(null);
+    const read = sourceRead.current;
     try {
       const value = await action();
+      if (sourceRead.current !== read) return;
       setNotice(typeof success === "function" ? success(value) : success);
     } catch (err) {
-      setActionError(errorMessage(err));
+      if (sourceRead.current === read) setActionError(errorMessage(err));
     }
   }
 
@@ -203,6 +271,9 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
 
   if (route.inbox) return <InboxPicker initial={route.target} />;
 
+  const busy = importing || savingText;
+  const chosen = target && editionContent && matchesEdition(editionContent, target) ? editionContent : null;
+  const sources = chosen?.sources.filter(item => item.source.edition_id === target?.edition) ?? [];
   const imported = view !== null;
   const currentRevision = imported ? publishedChapters(view) : undefined;
   const currentTarget = imported ? view.source.source_id + "/" + view.source.current_revision : "";
@@ -212,39 +283,39 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
   return (
     <section className="content-page">
       <h1>Content library</h1>
-      {linked && <ReturnLinks target={linked} />}
-      <Card className="monitoring-settings" aria-label="Release Watcher settings">
-        <h2>Release Watcher</h2>
-        <dl>
-          {([
-            ["Watcher connection", status.watcher_configured],
-            ["Watcher event sync", status.watcher_sync_configured],
-            ["Narou Downloader", status.narou_downloader_configured],
-          ] as const).map(([label, enabled]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd><Badge tone={enabled ? "info" : "neutral"}>
-                {enabled == null ? "Unknown" : enabled ? "Configured" : "Not configured"}
-              </Badge></dd>
-            </div>
-          ))}
-        </dl>
-        <p>These settings apply to the web service. A separate download worker can use different settings.</p>
-        <p>For the last and next checks, open a book in <a href="/">Library</a> and expand <strong>Sources and monitoring</strong>.
-          {" "}See <a href="/activity">Activity</a> for imported events.</p>
+      <Card className="book-chooser">
+        {!target ? <>
+          <h2>Find a book</h2>
+          <EditionSearch initial="" onChoose={chooseBook} disabled={busy} />
+        </> : <>
+          <div className="content-form">
+            <h2>{chosen?.edition.titles.find(t => t.preferred)?.text || chosen?.edition.titles[0]?.text || "Book sources"}</h2>
+            <Button disabled={busy} onClick={() => chooseBook()}>Change book</Button>
+          </div>
+          {chosen && <>
+            <ReturnLinks target={target} />
+            {sources.length === 0 && <p>No sources yet. Attach a staged book to this edition.</p>}
+            <div className="source-options">{sources.map((item, index) => {
+              const { source, current_inventory } = item;
+              const sameName = sources.some(other => other !== item && other.source.title === source.title &&
+                other.source.language === source.language && other.source.source.provider === source.source.provider);
+              return <div key={source.source_id}>
+                <Button disabled={busy} aria-pressed={source.source_id === view?.source.source_id}
+                  onClick={() => void openSource(target, item)}>
+                  <span>Open <bdi>{source.title}</bdi>{sameName && " · #" + (index + 1)}</span>
+                  <small>{source.source.provider} · {source.language} · {current_inventory ?
+                    current_inventory.chapters.length + " local chapters" : "Inventory unavailable"}</small>
+                </Button>
+                {sameName && <details><summary>Source details</summary>{source.source.id}</details>}
+              </div>;
+            })}</div>
+            {revisionPending && !view && <p role="status">Checking source…</p>}
+          </>}
+          {!chosen && !viewError && !editionError && <p role="status">Checking edition…</p>}
+        </>}
+        <a className="reader-link" href={inboxLink(chosen ? target : undefined)}>Choose a staged book</a>
       </Card>
-      <a className="reader-link" href={inboxLink(linked && view && matchesSource(view, linked)
-        ? { work: linked.work, edition: linked.edition } : undefined)}>Choose a staged book</a>
-      <p className="content-hint">Sources, immutable revisions and translation progress from the local library root.</p>
-
-      <Card>
-        <form onSubmit={(event) => void lookup(event)} className="content-form">
-          <Input disabled={importing} aria-label="Provider" placeholder="Provider" value={provider} onChange={(event) => { if (linked && !view) sourceRead.current++; setProvider(event.target.value); }} />
-          <Input disabled={importing} aria-label="Source id" placeholder="Source id" value={sourceID} onChange={(event) => { if (linked && !view) sourceRead.current++; setSourceID(event.target.value); }} />
-          <Button size="sm" type="submit" disabled={importing}>Find source</Button>
-        </form>
-      </Card>
-
+      {editionError !== null && <p className="form-error" role="alert">{editionError}</p>}
       {viewError !== null && <p className="form-error" role="alert">{viewError}</p>}
       {actionError !== null && <p className="form-error" role="alert">{actionError}</p>}
       {notice !== null && <p className="content-notice" role="status">{notice}</p>}
@@ -255,12 +326,14 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
           {!revisionPending && editionContent?.edition.id === view.source.edition_id && isBook(editionContent.edition.kind) && (
             <ReadOriginal view={view} />
           )}
-          <p>{view.source.source.provider}/{view.source.source.id} · {view.source.language}</p>
+          <details className="source-details"><summary>Source and revision details</summary>
+            <p>{view.source.source.provider}/{view.source.source.id} · {view.source.language}</p>
+            <p>Revision: {view.source.current_revision ?? "none"} · {view.revisions.length} historical revisions</p>
+          </details>
           <p className="content-hint">
             Local library · Published: {currentRevision !== undefined ? `${currentRevision.chapter_count} chapter(s) (current revision)` : "unknown"} ·{" "}
             Downloaded: {view.current_inventory != null ? `${view.current_inventory.chapters.length} chapter(s) (current inventory)` : "unavailable"}
           </p>
-          <p>Revision: {view.source.current_revision ?? "none"} · {view.revisions.length} historical revisions</p>
           {revisionPending && <p role="status">Waiting for a current local copy…</p>}
           {view.current_inventory && <LocalChapters key={view.source.source_id + "/" + view.source.current_revision}
             inventory={view.current_inventory} />}
@@ -275,148 +348,196 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
         </Card>
       )}
 
-      <ContentInbox
-        key={JSON.stringify([provider, sourceID, bindEditionID, editionLookup, view?.source.source_id,
-          view?.source.edition_id, view?.source.current_revision])}
-        provider={provider.trim()} source={sourceID.trim()} name={importName}
-        setName={name => { setNotice(null); setImportName(name); }}
-        importing={importing} setImporting={busy => {
-          if (busy) { setActionError(null); setNotice(null); }
-          setImporting(busy);
-        }}
-        current={view?.source.source.provider === provider.trim() && view.source.source.id === sourceID.trim()
-          ? view.source : undefined}
-        onImported={(target, result) => {
-          setNotice("Imported revision " + result.revision_id + " (" + result.chapters + " chapter(s))");
-          if (view?.source.source.provider === target.provider && view.source.source.id === target.source_id) {
-            void refreshPublication(result.revision_id);
-          } else if (displayedEdition.current === target.edition_id) {
-            void loadEdition(target.edition_id);
-          }
-        }}
-      />
-
-      <Card>
+      {view && <Card>
         <h2>Translation version</h2>
-        <p className="content-hint">
-          Both forms act on the source loaded above. Machine drafts are recorded with origin "machine"; imported
-          external translations bind to the confirmed existing revision and are recorded with origin "imported",
-          never as a machine run.
-        </p>
+        <p className="content-hint">Save an imported chapter or create an empty machine draft for this revision.</p>
         <div className="content-form">
-          <Input aria-label="Translation language" placeholder="Translation language" value={translationLanguage} onChange={(event) => setTranslationLanguage(event.target.value)} />
+          <label>Target language<Input aria-label="Translation language" placeholder="Translation language" disabled={savingText}
+            value={translationLanguage} onChange={(event) => {
+              setTextResult(null);
+              setTranslationLanguage(event.target.value);
+            }} /></label>
         </div>
-        {!imported && <p className="content-hint">Look up a source first: drafts and imports bind to its confirmed revision.</p>}
-        {imported && (
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            if (!hasRevision) return;
-            void run(() => createTranslation({
-              edition_id: view.source.edition_id, language: translationLanguage,
-              source_id: view.source.source_id,
-              source_revision: view.source.current_revision ?? "",
-              translator_run_id: `web-${Date.now()}`,
-            }), "Translation draft created");
-          }} className="content-form">
-            <Button size="sm" type="submit">Create translation draft</Button>
-          </form>
-        )}
-        {imported && !hasRevision && (
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (!hasRevision || !translationLanguage.trim() || savingText) return;
+          void run(() => createTranslation({
+            edition_id: view.source.edition_id, language: translationLanguage.trim(),
+            source_id: view.source.source_id,
+            source_revision: view.source.current_revision ?? "",
+            translator_run_id: `web-${Date.now()}`,
+          }), "Translation draft created");
+        }} className="content-form">
+          <Button size="sm" type="submit" disabled={!hasRevision || !translationLanguage.trim() || savingText}>Create translation draft</Button>
+        </form>
+        {!hasRevision && (
           <p className="content-hint">A published source revision is required before a draft or an external translation can bind.</p>
         )}
-        {imported && (
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            if (!hasRevision || targetChanged) return;
-            void run(() => importExternalTranslation({
-              edition_id: view.source.edition_id,
+        <form onSubmit={async (event) => {
+          event.preventDefault();
+          if (!hasRevision || targetChanged || savingText || !translationText.trim() || !translationLanguage.trim()) return;
+          const generation = sourceRead.current;
+          const edition = view.source.edition_id;
+          setSavingText(true);
+          setTextResult(null);
+          setNotice(null);
+          setActionError(null);
+          try {
+            await importExternalTranslation({
+              edition_id: edition,
               provider: view.source.source.provider, source_id: view.source.source.id,
               source_revision: view.source.current_revision ?? "",
-              language: translationLanguage,
-              chapters: translationText.trim() === "" ? [] : [{ number: 1, text: translationText }],
-            }), "External translation imported");
-          }} className="content-form">
-            <textarea aria-label="Translated text" value={translationText} onChange={event => {
+              language: translationLanguage.trim(),
+              chapters: [{ number: 1, text: translationText }],
+            });
+            if (generation !== sourceRead.current) return;
+            setTextResult({ ok: true, message: "External translation imported" });
+            if (displayedEdition.current === edition) void loadEdition(edition);
+          } catch (error) {
+            if (generation === sourceRead.current) setTextResult({ ok: false, message: errorMessage(error) });
+          } finally {
+            setSavingText(false);
+          }
+        }} className="content-form">
+          <p id="translation-scope" className="content-hint">
+            This form imports chapter 1 only. A different text cannot replace an existing import.
+          </p>
+          <textarea aria-label="Translated text" aria-describedby="translation-scope" disabled={savingText}
+            value={translationText} onChange={event => {
+              setTextResult(null);
               if (!translationText.trim()) setTextTarget(currentTarget);
               setTranslationText(event.target.value);
             }} />
-            {targetChanged && <>
-              <p role="alert">The original changed. Review the text before attaching it to this revision.</p>
-              <Button size="sm" onClick={() => setTextTarget(currentTarget)}>Use text for this revision</Button>
-            </>}
-            <Button size="sm" type="submit" disabled={targetChanged}>Import external translation</Button>
-          </form>
-        )}
-      </Card>
+          {textResult && <p role={textResult.ok ? "status" : "alert"}
+            className={textResult.ok ? "content-notice" : "form-error"}>{textResult.message}</p>}
+          {targetChanged && <>
+            <p role="alert">The original changed. Review the text before attaching it to this revision.</p>
+            <Button size="sm" onClick={() => setTextTarget(currentTarget)}>Use text for this revision</Button>
+          </>}
+          <Button size="sm" type="submit" disabled={!hasRevision || targetChanged || savingText ||
+            !translationText.trim() || !translationLanguage.trim()}>
+            {savingText ? "Importing…" : "Import external translation"}
+          </Button>
+        </form>
+      </Card>}
 
-      <Card>
+      {editionContent && <Card>
         <h2>Edition content &amp; translations</h2>
-        <p className="content-hint">
-          Chapter counts stay distinct: published comes from the current revision manifest, downloaded from the
-          current inventory, translated from translation progress and read from personal reading progress. Only
-          real translation_versions rows are listed.
-        </p>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          void loadEdition(editionLookup);
-        }} className="content-form">
-          <Input disabled={importing} aria-label="Edition id" placeholder="Edition id" value={editionLookup} onChange={(event) => setEditionLookup(event.target.value)} />
-          <Button size="sm" type="submit">Load edition</Button>
-        </form>
-        {editionError !== null && <p className="form-error" role="alert">{editionError}</p>}
-        {editionContent !== null && (
-          <div>
-            <p>
-              Translated: {editionContent.translation_progress.translated} of {editionContent.translation_progress.total} chapter(s)
-              {" · stale "}{editionContent.translation_progress.stale}
-              {" · approved "}{editionContent.translation_progress.approved}
-            </p>
-            <p>
-              Read (chapter unit): {editionContent.edition.progress.chapter != null
-                ? `${editionContent.edition.progress.chapter.position}${editionContent.edition.progress.chapter.total != null ? ` of ${editionContent.edition.progress.chapter.total}` : ""}`
-                : "no reading progress recorded"}
-            </p>
+        <p className="content-hint">Translation progress includes drafts across languages.</p>
+        <div>
+          <p>
+            Translated: {editionContent.translation_progress.translated} of {editionContent.translation_progress.total} chapter(s)
+            {" · stale "}{editionContent.translation_progress.stale}
+            {" · approved "}{editionContent.translation_progress.approved}
+          </p>
+          <p>
+            Read (chapter unit): {editionContent.edition.progress.chapter != null
+              ? `${editionContent.edition.progress.chapter.position}${editionContent.edition.progress.chapter.total != null ? ` of ${editionContent.edition.progress.chapter.total}` : ""}`
+              : "no reading progress recorded"}
+          </p>
+          <details className="source-details"><summary>Chapter counts by source</summary>
+          <ul>
+            {editionContent.sources.map((src) => {
+              const revision = publishedChapters(src);
+              return (
+                <li key={src.source.source_id}>
+                  {src.source.source.provider}/{src.source.source.id}: published {revision !== undefined ? revision.chapter_count : "—"} ·{" "}
+                  downloaded {src.current_inventory != null ? src.current_inventory.chapters.length : "—"} · {src.revisions.length} revision(s)
+                </li>
+              );
+            })}
+          </ul></details>
+          {editionContent.translations.length === 0 ? (
+            <p className="content-hint">No translation versions recorded for this edition.</p>
+          ) : (
             <ul>
-              {editionContent.sources.map((src) => {
-                const revision = publishedChapters(src);
-                return (
-                  <li key={src.source.source_id}>
-                    {src.source.source.provider}/{src.source.source.id}: published {revision !== undefined ? revision.chapter_count : "—"} ·{" "}
-                    downloaded {src.current_inventory != null ? src.current_inventory.chapters.length : "—"} · {src.revisions.length} revision(s)
-                  </li>
-                );
-              })}
+              {editionContent.translations.map((translation) => (
+                <li key={translation.id}>
+                  {translation.language} · origin {translation.origin} · {translation.status} · revision {translation.source_revision.slice(0, 8)} · created {translation.created_at}
+                </li>
+              ))}
             </ul>
-            {editionContent.translations.length === 0 ? (
-              <p className="content-hint">No translation versions recorded for this edition.</p>
-            ) : (
-              <ul>
-                {editionContent.translations.map((translation) => (
-                  <li key={translation.id}>
-                    {translation.language} · origin {translation.origin} · {translation.status} · revision {translation.source_revision.slice(0, 8)} · created {translation.created_at}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </Card>
+          )}
+        </div>
+      </Card>}
 
-      <Card>
-        <h2>Bind a source</h2>
-        <p className="content-hint">Binding requires an existing edition and uses the provider and source id from the top form. No identity is inferred from a title.</p>
-        <form onSubmit={(event) => {
-          event.preventDefault();
-          if (bindEditionID.trim() === "" || sourceID.trim() === "") return;
-          void run(() => bindLibrarySource({
-            provider: provider.trim(), source_id: sourceID.trim(),
-            edition_id: bindEditionID.trim(), language: "ja", title: sourceID.trim(),
-          }), "Source bound");
-        }} className="content-form">
-          <Input disabled={importing} aria-label="Edition id to bind" placeholder="Edition id" value={bindEditionID} onChange={(event) => setBindEditionID(event.target.value)} />
-          <Button size="sm" type="submit" disabled={importing}>Bind source to edition</Button>
-        </form>
-      </Card>
+      <details className="content-tools">
+        <summary>Advanced tools and connections</summary>
+        <Card>
+          <form onSubmit={(event) => void lookup(event)} className="content-form">
+            <Input disabled={busy} aria-label="Provider" placeholder="Provider" value={provider} onChange={event => editIdentity(event.target.value, sourceID)} />
+            <Input disabled={busy} aria-label="Source id" placeholder="Source id" value={sourceID} onChange={event => editIdentity(provider, event.target.value)} />
+            <Button size="sm" type="submit" disabled={busy}>Find source</Button>
+          </form>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (busy) return;
+            selectSource(null);
+            setTarget(undefined);
+            setEditionContent(null);
+            void loadEdition(editionLookup);
+          }} className="content-form">
+            <Input disabled={busy} aria-label="Edition id" placeholder="Edition id" value={editionLookup} onChange={(event) => setEditionLookup(event.target.value)} />
+            <Button size="sm" type="submit" disabled={busy}>Load edition</Button>
+          </form>
+        </Card>
+        <ContentInbox
+          key={JSON.stringify([provider, sourceID, bindEditionID, editionLookup, view?.source.source_id,
+            view?.source.edition_id, view?.source.current_revision])}
+          provider={provider.trim()} source={sourceID.trim()} name={importName}
+          setName={name => { setNotice(null); setImportName(name); }}
+          importing={importing} setImporting={busy => {
+            if (busy) { setActionError(null); setNotice(null); }
+            setImporting(busy);
+          }}
+          current={view?.source.source.provider === provider.trim() && view.source.source.id === sourceID.trim()
+            ? view.source : undefined}
+          onImported={(target, result) => {
+            setNotice("Imported revision " + result.revision_id + " (" + result.chapters + " chapter(s))");
+            if (view?.source.source.provider === target.provider && view.source.source.id === target.source_id) {
+              void refreshPublication(result.revision_id);
+            } else if (displayedEdition.current === target.edition_id) {
+              void loadEdition(target.edition_id);
+            }
+          }}
+        />
+        <Card>
+          <h2>Bind a source</h2>
+          <p className="content-hint">Binding requires an existing edition and uses the provider and source id from the top form. No identity is inferred from a title.</p>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (!bindLanguage.trim() || !provider.trim() || !bindEditionID.trim() || !sourceID.trim()) return;
+            void run(() => bindLibrarySource({
+              provider: provider.trim(), source_id: sourceID.trim(),
+              edition_id: bindEditionID.trim(), language: bindLanguage.trim(), title: sourceID.trim(),
+            }), "Source bound");
+          }} className="content-form">
+            <Input disabled={busy} aria-label="Edition id to bind" placeholder="Edition id" value={bindEditionID} onChange={(event) => setBindEditionID(event.target.value)} />
+            <Input disabled={busy} aria-label="Source language" placeholder="Language (e.g. uk)" value={bindLanguage} onChange={event => setBindLanguage(event.target.value)} />
+            <Button size="sm" type="submit" disabled={busy || !bindLanguage.trim()}>Bind source to edition</Button>
+          </form>
+        </Card>
+        <Card className="monitoring-settings" aria-label="Release Watcher settings">
+          <h2>Release Watcher</h2>
+          <dl>
+            {([
+              ["Watcher connection", status.watcher_configured],
+              ["Watcher event sync", status.watcher_sync_configured],
+              ["Narou Downloader", status.narou_downloader_configured],
+            ] as const).map(([label, enabled]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd><Badge tone={enabled ? "info" : "neutral"}>
+                  {enabled == null ? "Unknown" : enabled ? "Configured" : "Not configured"}
+                </Badge></dd>
+              </div>
+            ))}
+          </dl>
+          <p>These local settings do not indicate live activity. A separate download worker can use different settings.</p>
+          <p>For the last and next checks, open a book in <a href="/">Library</a> and expand <strong>Sources and monitoring</strong>.
+            {" "}See <a href="/activity">Activity</a> for imported events.</p>
+        </Card>
+      </details>
     </section>
   );
 }

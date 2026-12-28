@@ -44,8 +44,10 @@ test("loopback MCP with fixture books · baseline, interruption, replay and capa
     const source = () => get("/sources/narou/n1234a");
     const openContent = async () => {
       await page.goto(f.origin + "/content");
+      await page.getByText("Advanced tools and connections", { exact: true }).click();
       await page.getByLabel("Source id", { exact: true }).fill("n1234a");
       await button("Find source").click();
+      await page.getByText("Source and revision details", { exact: true }).click();
     };
     const login = async () => {
       await page.goto(f.origin + "/login");

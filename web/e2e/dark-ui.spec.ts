@@ -241,7 +241,8 @@ test("desktop is dark by default with a sidebar, compact header and visible focu
   await expect(nav.getByRole("link", { name: "Library" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Quick add" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Activity" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Find in library" })).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(1);
+  await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add work" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await expect(page.locator("ul.library-cards")).toBeVisible();
@@ -283,7 +284,8 @@ test("grid/list toggle, 360px layout and empty state work in one session", async
 
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-  await expect(page.getByRole("searchbox", { name: "Find in library" })).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveCount(1);
+  await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
   const noOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth <= window.innerWidth + 1,
   );
@@ -292,11 +294,45 @@ test("grid/list toggle, 360px layout and empty state work in one session", async
     const grid = document.querySelector("ul.library-cards");
     return grid === null ? 0 : getComputedStyle(grid).gridTemplateColumns.split(" ").length;
   });
-  expect(columns).toBe(1);
+  expect(columns).toBe(2);
+  const first = page.locator(".work-card-link").first();
+  const edition = page.locator(".work-edition-link").first();
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    const top = await page.locator("article.work-card").first().evaluate(el => el.getBoundingClientRect().top);
+    expect(top).toBeLessThan(370);
+    await expect(first).toBeInViewport();
+    await expect(edition).toBeInViewport();
+  }
   await page.screenshot({ path: screenshotPath("mobile-library-360.png"), fullPage: true });
 
+  for (const link of [first, edition]) {
+    const top = await first.evaluate(el => el.getBoundingClientRect().top);
+    await link.click();
+    await page.waitForURL(/\/(works|editions)\//);
+    await expect(page.getByRole("searchbox", { name: "Find in library" })).toBeVisible();
+    await page.goBack();
+    await expect(link).toBeFocused();
+    await expect.poll(() => first.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+  }
+
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.click();
+  await page.getByLabel("Medium").selectOption("book");
+  await expect(page).toHaveURL(/kind=book/);
+  await filters.click();
+  await expect(page.getByLabel("Medium")).toBeHidden();
+  await page.getByRole("button", { name: "Remove book" }).click();
+  await expect(filters).toBeFocused();
+  await expect(page).toHaveURL(/\/$/);
   await page.getByRole("searchbox", { name: "Search" }).fill("zzz-no-such-work");
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("zzz-no-such-work");
+  await expect(page).toHaveURL(/\?query=zzz-no-such-work$/);
   await expect(page.getByText("No works match the current filters.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
   await page.screenshot({ path: screenshotPath("mobile-empty-360.png"), fullPage: true });
+  await filters.click();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("searchbox", { name: "Search" })).toBeFocused();
 });

@@ -354,7 +354,19 @@ async function signIn(page: Page): Promise<void> {
 }
 
 test("scenario A: a watched anime stays connected to its unread manga source", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "GET") requests.push(new URL(request.url()).pathname);
+  });
   await signIn(page);
+  const first = page.locator("article.work-card").first();
+  await expect(first).toContainText("Completed");
+  expect(requests.filter(path => path === "/api/v1/works")).toHaveLength(1);
+  expect(requests.filter(path => /^\/api\/v1\/editions\/[^/]+$/.test(path))).toEqual([]);
+  const saved = first.locator("li.work-edition").filter({ hasText: "manga" });
+  await expect(saved).toContainText("Saved");
+  await expect(saved).toContainText("Not started");
+  await expect(first.locator("li.work-edition").filter({ hasText: "anime" })).not.toContainText("Saved");
 
   // The seeded work is found by its original title with the alias and both
   // edition states visible on the card.
@@ -371,6 +383,7 @@ test("scenario A: a watched anime stays connected to its unread manga source", a
   await search.fill(ruTitle);
   await expect(page.getByRole("status")).toHaveText("1 work");
   await search.fill("");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByLabel("Tag").fill(tag);
   await expect(page.getByRole("status")).toHaveText("1 work");
   await expect(card).toBeVisible();

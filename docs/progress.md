@@ -870,3 +870,119 @@ evidence separately after the automated run. The final gate passed.
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798473129746-j9d18r","status":"done","role":"implement","commitIds":["5c69ead","465a329"],"diffId":"candidate:9d60de0411de1b1b70323beb12433b2f89ee7f80b0093d5d0e3e43c9f5eb2e1f","provenance":{"owner":"codex-qa191","platform":"codex"},"evidence":["evidence-1798473141368-ilnfg2","evidence-1798473141372-yy0n2k","evidence-1798473245651-4qeywf"],"reviewFindings":[],"reason":"All three required checks passed on the committed candidate."}
 ```
+
+### 0192 · Phone catalog and return navigation
+
+Done. With the same two synthetic books at 360 × 740, the first row moved from about y=651 to y=297 CSS pixels. Both titles and edition links fit the viewport. Chromium 158 covered 360, 390 and desktop, the two forms of Back, filter removal and reset focus. TypeScript, Vitest and the dark UI and library Playwright suites passed. The history scenario needs a separate adjustment to open Filters before selecting Status. No live data or service was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798474775313-h4z44u","status":"done","role":"implement","commitIds":["772ae25d00b96bb36a4c38b4b4fd8a51e8653843"],"diffId":"candidate:185ced384cfd338126c34c5d160197a949002fb1f6011da5f1f9cdf933b718f2","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798474815307-2885ld","evidence-1798474815319-o1nx50","evidence-1798474815327-twil9h"],"reviewFindings":[],"reason":"Required checks and APK gate passed on disposable data."}
+```
+
+### 0193 · History filter regression
+
+Done. Chromium 158 opened Filters with Enter. Both history scenarios passed, including status removal, retained opinions and progress after restart. Planning and the APK gate passed.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798474875564-zhglus","status":"done","role":"implement","commitIds":["8b25623f41540d603f5ffa12e519767991f25cad"],"diffId":"candidate:cbd4438e748cf77971a01ab5e6ea571816d5f0f7ac28e977435233cefa603e82","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798474888044-8ympua","evidence-1798474888068-f0te24"],"reviewFindings":[],"reason":"Required checks and APK gate passed on disposable data."}
+```
+
+### 0194 · Changed external translation replays
+
+Implemented in `06b5d7b`. APK verification remains blocked on this host.
+Before the fix the session endpoint acknowledged changed text with HTTP
+200 and a duplicate implicit number could overwrite a chapter. The focused
+store and HTTP tests now pass, including three repeats with simultaneous
+submissions, changed text returning 409, a subsequent exact retry and
+a missing stored blob. The UI preserves the rejected text and states the
+chapter 1 limit. The 24 focused UI tests and TypeScript passed.
+
+Run `verify-1798475098570-da7k0d` passed plan and ui. The required store
+check failed because TestTrustedLANPrivateInterfaceHTTPSession could not
+enumerate interfaces (netlink permission denied). Reproduction passed
+the full library package. All other HTTP tests passed in a diagnostic run.
+Leave the full check intact for a capable host. Do not count this as a
+gate pass. The separate sibling-version and manual publication work
+remains open in 0138, 0139 and 0148.
+
+### 0195 · Edition status and intention on catalog cards
+
+Done. The original browser trace requested one list plus two edition details. The same fixture now uses one list and zero edition detail GETs. The manga has both Not started and Saved while its anime has Completed. The store uses the same effective values as filtering. The first Go run failed without retained diagnostic output. A resume on unchanged 6b51a2b passed the Go check. APK reused the passing plan, TypeScript, Vitest and seven Chromium checks from verify-1798475283571-h6vcyo. No schema or deployment change.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798475399006-myzcpy","status":"done","role":"implement","commitIds":["6b51a2bfda338f5f9d96f661fe3f7923dafce383"],"diffId":"candidate:04af71b8758426040854b7473ecdb2b8fd86389476696ce1402aac80ccf8f397","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798475360072-ppbi83","evidence-1798475437453-f1e3uo","evidence-1798475360083-4zehvz","evidence-1798475360089-bf3sgd"],"reviewFindings":[],"reason":"Required checks and APK gate passed on disposable data."}
+```
+
+### Daily library · next work
+
+[Execution guide](daily-library.md). Registered 0196–0203 as todo.
+Start with confirmed reading order (0196), durable position (0164)
+and original continuation (0197). Content selection (0200) and the
+stale-source fix (0137) can advance independently. No deployment or
+live translation is implied. The unclaimed reader cards include the
+browser route registry. The manual import cards retain the new replay
+checks. The 0194 full HTTP check still needs a LAN-capable host.
+
+### Daily library · packaged browser check and follow-up
+
+At 106d0ec the Linux amd64 embedded build opened an empty catalog and Quick add.
+A disposable 33-work, 210-chapter fixture exercised grid and list at widths 360,
+390 and 1280. Returning from a work on the next page restored its link with zero
+vertical drift. A manual import, exact replay and changed replay returned 200,
+200 and 409 with the correction retained. No external requests or JS exceptions
+were observed. Opening chapters 1, 51 and 52 and reopening from the work still
+returned to 1. This is baseline evidence for 0164 and 0197, not final acceptance.
+
+A second review added the original resume prerequisite to 0201 and manual
+publication and rollback (0204) before 0203. CI run 52337723540 failed at
+TestScenarioD after a rapid status change. Track the ordering defect in 0205.
+
+### 0205 · Rapid status changes
+
+Done. The fixed-clock repro left Saved visible after clearing it and put two
+consumption changes in the same recording millisecond. For implicit updates
+the write transaction now breaks that tie before a random ID can decide it.
+No schema or historical value changed. Both fixed-clock cases passed three
+times. The original TestScenarioD passed 20 times. An independent read-only
+review of the committed diff and evidence found no blocking issues.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798475963047-plcx79","status":"done","role":"implement","commitIds":["e2d75ed83fa0cdc9fec730d5236ed1d5c846b1ff"],"diffId":"candidate:43185c23fbd86a465478b83730bf5be0eabb9b518f4d4eaa174fda1d8a956cfe","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476006206-jfb904","evidence-1798476006218-hphhhd","evidence-1798476006224-g5vrnp"],"reviewFindings":[],"reason":"Store, application, history and plan checks passed. APK gate passed."}
+```
+
+### 0200 · Choose a book and a copy by name
+
+Done. The previous screen did not expose a title picker. The 360 px browser
+case searches by Cyrillic alias across two editions and opens the selected
+copy without a mutation. The staged-book test reads the updated chapter
+from search and checks that a source link passes only the book and edition
+to the inbox. No implicit Japanese language for unknown files. A changed
+source keeps the draft but requires explicit reattachment. Pending checks
+are disregarded on book or ID changes. Tests cover a replaced source binding.
+TypeScript, Vitest and nine Chromium scenarios passed. A separate opt-in
+two-process Watcher script still needs the new disclosure clicks.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798476534124-o7vkbt","status":"done","role":"implement","commitIds":["ef95740c2da595e5b0d2204771760dc2de101a48"],"diffId":"candidate:b96a4d5d198588418e958b290b411532ca9d1023f1cbd595053476f9f4651a87","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476615533-3h0nrn","evidence-1798476615575-i3rdc5","evidence-1798476615995-7xlmzv"],"reviewFindings":[],"reason":"Web, journey and plan checks passed on disposable data. APK gate passed."}
+```
+
+### 0206 · Watcher recovery on the new Content screen
+
+Done. The embedded Go build and Release Watcher at 78b0505 ran against the local provider and protocol fixture. The browser read chapters 1 and 5, then 1 and 8 after interruption, restart and recovery. Two revisions and two jobs remained after replay. The capability-loss check passed. No external source, deployed service or model was used. The task also corrected dependency spacing in the 0207 inventory row.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798476734270-r7wnc6","status":"done","role":"implement","commitIds":["827bc9330f5debd07c86958025d30a45523d82f4"],"diffId":"candidate:9fce2a624a33658293a6bd29486aa039320f2744e914b2d542c539ada29f8a37","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476755603-dn1o5x","evidence-1798476755614-yemolv"],"reviewFindings":[],"reason":"Both the real two-process offline qualification and the plan check passed. APK gate passed."}
+```
+
+### 0207 · Filter removal and immediate typing
+
+Done. CI run 52339229753 passed Go, race and web checks but missed the
+empty search state after removing a medium filter. The same-turn test
+reproduced the loss of the new title on the pre-fix code. Both title and
+tag now survive unrelated URL changes. Back and Forward still take their
+values from history. TypeScript, Vitest and seven Chromium scenarios passed,
+including the stronger immediate value, URL and empty-state checks.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798476826972-gx0qaf","status":"done","role":"implement","commitIds":["3ee4edba9d8fee24a0a3f97027ed411d6d9e25df"],"diffId":"candidate:572f24ba17b694b13fe985c06ad54c120a65083c26eabb189d0174c24e5a69a5","provenance":{"owner":"codex-daily-library","platform":"codex"},"evidence":["evidence-1798476879621-6q35qw","evidence-1798476879631-x1xbp1","evidence-1798476879639-eq3al1"],"reviewFindings":[],"reason":"Committed-candidate plan, web and browser checks passed. APK gate passed."}
+```

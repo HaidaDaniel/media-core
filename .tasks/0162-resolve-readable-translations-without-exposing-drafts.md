@@ -27,6 +27,7 @@ Read selected or explicit historically published version for the same key via se
 ## Files allowed to edit
 
 - internal/httpapi/reader*.go
+- internal/httpapi/browser_library.go
 - internal/app/reader*.go
 - internal/library/publication*.go
 - .tasks/0162-resolve-readable-translations-without-exposing-drafts.md
@@ -81,6 +82,7 @@ Read selected or explicit historically published version for the same key via se
 
 ## Notes
 
+- Use the session route registry in browser_library.go. Preserve any existing presentation order, labels and stable identifiers from 0196.
 - Milestone: W4. Unified Media Library · media-core · P0 · complexity medium · lane B, Go HTTP and session contracts.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/httpapi/reader*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

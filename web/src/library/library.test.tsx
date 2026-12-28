@@ -15,14 +15,12 @@ import type {
   WorkCardWire,
 } from "./libraryApi";
 
-const { mockListWorks, mockEditionConsumption } = vi.hoisted(() => ({
+const { mockListWorks } = vi.hoisted(() => ({
   mockListWorks: vi.fn(),
-  mockEditionConsumption: vi.fn(),
 }));
 
 vi.mock("./libraryApi", () => ({
   listWorks: (...args: unknown[]) => mockListWorks(...args),
-  editionConsumption: (...args: unknown[]) => mockEditionConsumption(...args),
 }));
 
 function title(text: string, preferred = true, language: string | null = "en"): TitleWire {
@@ -48,7 +46,7 @@ function card(overrides: Partial<WorkCardWire> = {}): WorkCardWire {
     updated_at: "2026-01-01T00:00:00Z",
     archived_at: null,
     titles: [title("Static Bloom")],
-    editions: [edition("e-1", "manga")],
+    editions: [{ ...edition("e-1", "manga"), current_consumption: "completed", current_intention: "none" }],
     matched_edition_ids: ["e-1"],
     ...overrides,
   };
@@ -79,7 +77,6 @@ function renderPage(path = "/"): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mockListWorks.mockReset().mockResolvedValue(payload([card()]));
-  mockEditionConsumption.mockResolvedValue("completed");
 });
 
 afterEach(() => {
@@ -175,6 +172,24 @@ describe("library listing", () => {
     expect(screen.getByText("Second Work")).not.toBeNull();
   });
 
+  it("renders states per edition and accepts an older row with no summary", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([card({
+      editions: [
+        { ...edition("a", "anime"), current_consumption: "completed", current_intention: "none" },
+        { ...edition("b", "manga"), current_consumption: "not_started", current_intention: "saved" },
+        edition("c", "book"),
+      ],
+    })]));
+    renderPage("/");
+    const rows = within(await screen.findByRole("article")).getAllByRole("listitem");
+    expect(rows[0].textContent).toContain("Completed");
+    expect(rows[0].textContent).not.toContain("Saved");
+    expect(rows[1].textContent).toContain("Not started");
+    expect(rows[1].textContent).toContain("Saved");
+    expect(rows[2].textContent).toContain("Unknown");
+    expect(rows[2].textContent).not.toContain("Saved");
+  });
+
   it("renders missing metadata as Unknown without inventing values", async () => {
     mockListWorks.mockResolvedValueOnce(
       payload([
@@ -186,7 +201,6 @@ describe("library listing", () => {
         }),
       ]),
     );
-    mockEditionConsumption.mockRejectedValueOnce(new Error("boom"));
     renderPage("/");
     expect(await screen.findByText("Mystery")).not.toBeNull();
     // Scoped to the card: the toolbar's status filter also offers "Unknown".
@@ -197,9 +211,16 @@ describe("library listing", () => {
 });
 
 describe("library states", () => {
-  it("shows the empty state with a reset action", async () => {
+  it("offers Quick add when the library itself is empty", async () => {
     mockListWorks.mockResolvedValueOnce(payload([]));
-    renderPage("/");
+    renderPage("/?sort=rating&view=list");
+    fireEvent.click(await screen.findByRole("button", { name: "Add your first work" }));
+    expect(screen.getByTestId("url").textContent).toBe("/add");
+  });
+
+  it("shows the filtered empty state with a reset action", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([]));
+    renderPage("/?query=absent");
     expect(await screen.findByText("No works match the current filters.")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Reset filters" })).not.toBeNull();
     expect(screen.getByText("0 works")).not.toBeNull();
@@ -280,6 +301,7 @@ describe("library states", () => {
   it("offers every valid kind and consumption value in the filters", async () => {
     renderPage("/");
     expect(await screen.findByText("Static Bloom")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     const kinds = within(screen.getByLabelText("Medium")).getAllByRole("option");
     expect(kinds.length).toBe(14); // "All" plus the 13 valid kinds
     expect(kinds.some((o) => (o as HTMLOptionElement).value === "unknown")).toBe(true);
@@ -339,6 +361,23 @@ describe("library advanced filters", () => {
 });
 
 describe("catalog search and return navigation", () => {
+  it("keeps edits typed as another filter is being removed", async () => {
+    renderPage("/?kind=book");
+    await screen.findByText("Static Bloom");
+    const query = screen.getByLabelText("Search") as HTMLInputElement;
+    const tag = screen.getByLabelText("Tag") as HTMLInputElement;
+    mockListWorks.mockResolvedValue(payload([]));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Remove book" }));
+      fireEvent.change(query, { target: { value: "zzz-no-such-work" } });
+      fireEvent.change(tag, { target: { value: "new" } });
+    });
+    expect(query.value).toBe("zzz-no-such-work");
+    expect(tag.value).toBe("new");
+    await screen.findByText("No works match the current filters.");
+    expect(screen.getByTestId("url").textContent).toBe("/?query=zzz-no-such-work&tag=new");
+  });
+
   it("preserves spaces in both input drafts and commits both filters together", async () => {
     renderPage("/?kind=web_novel");
     await screen.findByText("Static Bloom");
@@ -400,6 +439,33 @@ describe("catalog search and return navigation", () => {
     expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "new", sort: "updated_at" }));
   });
 
+  it("restores page two even if page three failed", async () => {
+    function Detail() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(-1)}>Back</button>;
+    }
+    const second = card({ work_id: "two", titles: [title("Second")] });
+    mockListWorks.mockResolvedValueOnce(payload([card()], "two", 3))
+      .mockResolvedValueOnce(payload([second], "three", 3))
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(payload([card()], "new", 3))
+      .mockResolvedValueOnce(payload([second], "next", 3));
+    render(<MemoryRouter>
+      <Routes>
+        <Route path="/" element={<LibraryPage />} />
+        <Route path="/works/:id" element={<Detail />} />
+      </Routes>
+    </MemoryRouter>);
+    fireEvent.click(await screen.findByText("Load more"));
+    await screen.findByText("Second");
+    fireEvent.click(screen.getByText("Load more"));
+    await screen.findByText("Retry");
+    fireEvent.click(screen.getByText("Second"));
+    fireEvent.click(await screen.findByText("Back"));
+    expect((await screen.findByText("Second")).closest("a")).toBe(document.activeElement);
+    expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "new" }));
+  });
+
   it("rebuilds the loaded range from fresh cursors on Back and accepts a shorter catalog", async () => {
     function Detail() {
       const navigate = useNavigate();
@@ -423,7 +489,7 @@ describe("catalog search and return navigation", () => {
     fireEvent.click(screen.getByText("Load more"));
     fireEvent.click(await screen.findByText("Third"));
     fireEvent.click(await screen.findByText("Back"));
-    expect(await screen.findByText("Renamed")).not.toBeNull();
+    expect((await screen.findByText("Renamed")).closest("a")).toBe(document.activeElement);
     expect(screen.queryByText("Second")).toBeNull();
     expect(screen.queryByText("Load more")).toBeNull();
     expect(mockListWorks).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "fresh", limit: 10 }));

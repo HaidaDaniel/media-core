@@ -33,9 +33,11 @@ test("inbox confirmation pins bytes and edition, handles replacement and replays
     if (request.url() === path) writes.push(request.postDataJSON());
   });
   await page.goto(fixture.origin + "/content");
+  await page.getByText("Advanced tools and connections", { exact: true }).click();
   await page.getByLabel("Provider", { exact: true }).fill("local");
   await page.getByLabel("Source id", { exact: true }).fill("stage-1");
   await button("Find source").click();
+  await page.getByText("Source and revision details", { exact: true }).click();
   await expect(page.getByText(/Revision: none/)).toBeVisible();
   const name = page.getByLabel("Inbox entry name");
   const inspect = async () => {
@@ -79,6 +81,7 @@ test("inbox confirmation pins bytes and edition, handles replacement and replays
   expect((await replay.json()).data).toMatchObject({ status: "already_present", revision_id: revision });
   expect((await source()).revisions).toHaveLength(1);
   await page.reload();
+  await page.getByText("Advanced tools and connections", { exact: true }).click();
   await page.getByLabel("Provider", { exact: true }).fill("local");
   await page.getByLabel("Source id", { exact: true }).fill("stage-1");
   await button("Find source").click();

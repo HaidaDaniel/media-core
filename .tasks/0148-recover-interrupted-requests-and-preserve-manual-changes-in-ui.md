@@ -86,6 +86,7 @@ Map imported chapters explicitly, preserve parent when saving a correction, and 
 
 ## Notes
 
+- Reuse the manual mapping component from 0202 if present. Keep interrupted worker requests and targeted retranslation separate from manual import.
 - Milestone: W2-A. Unified Media Library · media-core · P1 · complexity medium · lane C, React TypeScript and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to web/src/content/ContentPage* and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

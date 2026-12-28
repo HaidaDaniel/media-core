@@ -14,6 +14,7 @@ import { ContentPage } from "./ContentPage";
 import type { EditionContentWire, LibraryStatusWire, SourceViewWire } from "./contentApi";
 
 const mocks = vi.hoisted(() => ({
+  list: vi.fn(),
   status: vi.fn(),
   download: vi.fn(),
   submit: vi.fn(),
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   edition: vi.fn(),
 }));
 
+vi.mock("../library/libraryApi", () => ({ listWorks: mocks.list }));
 vi.mock("./downloadApi", () => ({ downloadPlan: mocks.download, requestDownloads: mocks.submit }));
 vi.mock("./contentApi", () => ({
   libraryStatus: () => mocks.status(),
@@ -125,17 +127,45 @@ async function renderWithSource(view: SourceViewWire, plan: unknown = catalog(vi
   mocks.source.mockResolvedValue(view);
   mocks.edition.mockResolvedValue(editionContent());
   render(<ContentPage />);
+  fireEvent.click(await screen.findByText("Advanced tools and connections"));
   fireEvent.change(await screen.findByLabelText("Source id"), { target: { value: "n2166fe" } });
   fireEvent.click(screen.getByRole("button", { name: "Find source" }));
   expect(await screen.findByText("作品")).toBeDefined();
 }
 
 describe("ContentPage", () => {
+  it("rejects a replaced source and ignores a pending check after changing books", async () => {
+    mocks.status.mockResolvedValue(configured);
+    mocks.list.mockResolvedValue({ items: [{ work_id: "w1", titles: [{ text: "Wind" }], matched_edition_ids: ["e1"],
+      editions: [editionContent().edition] }], total: 1 });
+    let finish!: (data: EditionContentWire) => void;
+    const other = sourceView();
+    other.source.source_id = "unrelated";
+    mocks.edition.mockResolvedValueOnce(editionContent())
+      .mockResolvedValueOnce({ ...editionContent(), sources: [other] })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<ContentPage />);
+    const click = async (name: RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
+    await click(/Search books/);
+    await click(/Choose Wind/);
+    await click(/Open 作品/);
+    expect((await screen.findByRole("alert")).textContent).toContain("unavailable or changed");
+    expect(screen.queryByLabelText("Translated text")).toBeNull();
+    await click(/Open 作品/);
+    await click(/Change book/);
+    await act(async () => finish(editionContent()));
+    expect(screen.queryByLabelText("Translated text")).toBeNull();
+    expect(screen.getByLabelText("Search book titles")).toBeDefined();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.importTranslation).not.toHaveBeenCalled();
+  });
+
   it("reports local Watcher configuration without claiming remote health", async () => {
     mocks.status.mockResolvedValue({
       ...configured, watcher_configured: true, watcher_sync_configured: false, narou_downloader_configured: false,
     });
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     const panel = within(await screen.findByRole("article", { name: "Release Watcher settings" }));
     expect(panel.getByText("Configured")).not.toBeNull();
     expect(panel.getAllByText("Not configured")).toHaveLength(2);
@@ -162,10 +192,27 @@ describe("ContentPage", () => {
     expect(screen.getByText(/Downloaded: 3 chapter\(s\) \(current inventory\)/)).toBeDefined();
   });
 
+  it("invalidates a pending ID lookup when the user edits the field before resubmitting", async () => {
+    mocks.status.mockResolvedValue(configured);
+    let finish!: (data: SourceViewWire) => void;
+    mocks.source.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
+    const input = screen.getByLabelText("Source id");
+    fireEvent.change(input, { target: { value: "n2166fe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find source" }));
+    fireEvent.change(input, { target: { value: "n1234a" } });
+    await act(async () => finish(sourceView()));
+    expect(screen.queryByLabelText("Translated text")).toBeNull();
+    expect(mocks.edition).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
   it("never invents data when the lookup fails", async () => {
     mocks.status.mockResolvedValue(configured);
     mocks.source.mockRejectedValue(new Error("not found"));
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     expect(await screen.findByText("Find source")).toBeDefined();
     fireEvent.change(screen.getByLabelText("Source id"), { target: { value: "nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Find source" }));
@@ -181,6 +228,7 @@ describe("ContentPage", () => {
       duplicates: [{ where: "library", title: "First" }],
     });
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     const source = await screen.findByLabelText("Source id");
     fireEvent.change(source, { target: { value: "n2166fe" } });
     const inbox = screen.getByLabelText("Inbox entry name");
@@ -213,6 +261,7 @@ describe("ContentPage", () => {
     mocks.previewInbox.mockResolvedValueOnce(entry).mockResolvedValueOnce({ ...entry, ...target });
     mocks.importInbox.mockResolvedValue({ name: "book.epub", status: "imported", chapters: 3, revision_id: "rev9" });
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     fireEvent.change(await screen.findByLabelText("Inbox entry name"), { target: { value: "book.epub" } });
     fireEvent.click(screen.getByRole("button", { name: "Preview entry" }));
     expect(await screen.findByText(/3 chapter/)).toBeDefined();
@@ -241,6 +290,7 @@ describe("ContentPage", () => {
       .mockResolvedValueOnce({ ...target, name: "latest.epub" });
     mocks.importInbox.mockRejectedValue(new ApiError("revision_conflict", 409, "The stored revision changed.", false));
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     fireEvent.change(await screen.findByLabelText("Source id"), { target: { value: "n2166fe" } });
     const name = screen.getByLabelText("Inbox entry name");
     fireEvent.change(name, { target: { value: "old.epub" } });
@@ -271,6 +321,24 @@ describe("ContentPage", () => {
       edition_id: "e1", provider: "narou", source_id: "n2166fe", source_revision: "rev1",
       language: "ru", chapters: [{ number: 1, text: "первая глава" }],
     }));
+  });
+
+  it("retains a rejected correction and clears the previous success", async () => {
+    await renderWithSource(sourceView());
+    const input = screen.getByLabelText("Translated text");
+    expect(screen.getByText(/imports chapter 1 only/)).toBeDefined();
+    const submit = () => fireEvent.click(screen.getByRole("button", { name: "Import external translation" }));
+    mocks.importTranslation.mockResolvedValueOnce({});
+    fireEvent.change(input, { target: { value: "первый вариант" } });
+    submit();
+    await screen.findByText("External translation imported");
+    fireEvent.change(input, { target: { value: "исправление" } });
+    expect(screen.queryByText("External translation imported")).toBeNull();
+    mocks.importTranslation.mockRejectedValueOnce(new ApiError("conflict", 409, "No changes were saved", false));
+    submit();
+    expect(await screen.findByText("No changes were saved")).toBeDefined();
+    expect(screen.getByDisplayValue("исправление")).toBeDefined();
+    expect(screen.queryByText("External translation imported")).toBeNull();
   });
 
   it("creates a machine draft against the internal source id and the entered language", async () => {
@@ -371,12 +439,16 @@ describe("ContentPage", () => {
     mocks.status.mockResolvedValue(configured);
     mocks.bind.mockResolvedValue(sourceView().source);
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     fireEvent.change(await screen.findByLabelText("Source id"), { target: { value: "n2166fe" } });
     fireEvent.change(screen.getByLabelText("Edition id to bind"), { target: { value: "e9" } });
     fireEvent.click(screen.getByRole("button", { name: "Bind source to edition" }));
+    expect(mocks.bind).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Source language"), { target: { value: "uk" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bind source to edition" }));
     expect(await screen.findByText("Source bound")).toBeDefined();
     expect(mocks.bind).toHaveBeenCalledWith(expect.objectContaining({
-      provider: "narou", source_id: "n2166fe", edition_id: "e9", language: "ja",
+      provider: "narou", source_id: "n2166fe", edition_id: "e9", language: "uk",
     }));
     // Without an edition id nothing is posted.
     vi.clearAllMocks();
@@ -465,6 +537,7 @@ describe("Confirmed download plans", () => {
     mocks.edition.mockResolvedValue(editionContent());
     mocks.download.mockResolvedValue(catalog(sourceView()));
     render(<ContentPage />);
+    fireEvent.click(await screen.findByText("Advanced tools and connections"));
     const input = await screen.findByLabelText("Source id");
     fireEvent.change(input, { target: { value: "n1111a" } });
     await click("Find source");

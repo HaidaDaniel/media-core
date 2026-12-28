@@ -19,6 +19,13 @@ Library filter state lives in URL parameters for refresh/back; debounce search w
 
 ### Search and return navigation
 
+The catalog has a single title search. **Filters** reveals the full set
+of fields. The chips remove one condition at a time. A work tag replaces
+the tag while retaining the title, medium, sort, page size and view.
+Reset collapses the filters and focuses Search. A filtered miss offers
+reset. An empty collection leads to Quick add. The phone grid fits two
+covers per row. Unavailable covers use a local title initial.
+
 Search and Tag apply together. Pausing between words keeps the space in
 the input while the URL carries trimmed values. Changing a filter or sort
 during **Load more** starts a fresh list and discards the old response.
@@ -26,9 +33,15 @@ during **Load more** starts a fresh list and discards the old response.
 Open a work or edition from the catalog and use browser Back to return to
 the card. The current tab remembers the loaded range and card position for
 up to 20 recent history entries. It requests fresh pages with the original
-filters and page size. A full reload starts on the first page.
+filters and page size. Focus returns to the original link or to the same
+work if its edition disappeared. A full reload starts on the first page.
 
 ### Cards, tags and release checks
+
+The listing already includes the consumption status and intention of each
+edition. For example, an unread saved manga shows **Not started** and
+**Saved** independently of a completed anime. Cards require no edition
+detail requests. A missing status renders as **Unknown**.
 
 The title link covers the work card in both grid and list views. Edition links,
 source credit and tag filters are separate native links. Cards share a common
@@ -36,7 +49,7 @@ height across rows. Full titles, aliases and the complete set of tags remain
 available on the work page. **Work tags** edits the work itself, including
 works with no edition. **Tags** on an edition still applies to that edition.
 
-Open **Content → Release Watcher** to see the web service configuration for
+Open **Content → Advanced tools and connections → Release Watcher** to see the web service configuration for
 the Watcher connection, MCP event sync and Narou Downloader. The session-only
 status endpoint returns three booleans (`watcher_configured`,
 `watcher_sync_configured`, `narou_downloader_configured`). This view makes no
@@ -89,12 +102,27 @@ translation versions/progress and download-job status are read-only, while
 explicit user actions bind a source, request a download update, set automatic
 policy, create a translation draft and import a named inbox entry.
 
+The first action searches the catalog by title or alias. On phones this picker replaces the global search bar. Choose a book
+edition and a copy by title, provider and language. A fresh edition check
+confirms the source binding before displaying actions. Selecting a book or
+source never starts a scan, download or translation. A staged book link
+carries the confirmed edition. With no language in the file or edition,
+enter the language explicitly. The advanced section retains direct lookups,
+source binding, named inbox import and local connection flags. Switching
+copies keeps unsaved translation text and requires explicit reattachment.
+
 Every browser route requires a live session; unsafe methods additionally
 require the exact Origin and the per-session CSRF token, and bodies are strict
 decoded. The machine Library API remains bearer-key and TLS/loopback scoped:
 no bearer credential is accepted from, stored in or exposed to the browser.
-There is no built-in reader, remote translation execution or arbitrary
-command/path input.
+The reader opens verified original chapters. Remote translation execution
+and arbitrary command or path input remain outside this screen.
+
+**Import external translation** accepts chapter 1 only in the current
+form. For the same edition, source, revision and language, an exact
+repeat returns the existing version. Different text or chapter membership
+returns a conflict. The form keeps the attempted correction. This path
+cannot overwrite a previous import or publish a translation for reading.
 
 The screen preserves the dark-first design system and cover grid, and shows
 an explicit unavailable state when `MEDIA_CORE_LIBRARY_ROOT` is unset rather

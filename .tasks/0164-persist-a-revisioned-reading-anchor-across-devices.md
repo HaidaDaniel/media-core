@@ -31,6 +31,7 @@ Store per-edition current key, version, text digest, paragraph and offset with e
 - internal/app/reading_anchor*.go
 - internal/app/progress*.go
 - internal/httpapi/reader*.go
+- internal/httpapi/browser_library.go
 - internal/store/migrations_test.go
 - internal/app/export.go
 - internal/app/export_test.go
@@ -93,6 +94,7 @@ Store per-edition current key, version, text digest, paragraph and offset with e
 
 ## Notes
 
+- Register session routes in browser_library.go. Use the confirmed order, generation and source key when available. Cover logical offsets and stale text on synthetic originals without waiting for a translation worker.
 - Milestone: W4. Unified Media Library · media-core · P1 · complexity medium · lane G, reader and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/store/migrations/*_reading_anchor.sql and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

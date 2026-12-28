@@ -201,10 +201,14 @@ func (d *Database) SetIntention(ctx context.Context, now time.Time, editionID st
 				return Edition{}, err
 			}
 		}
+		recordedAt := now
+		if in.ObservedAt.IsZero() && current != nil {
+			recordedAt = personalStatusRecordedAt(now, current.ObservedAt, current.RecordedAt)
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO intention_observations (id, edition_id, value, observed_at, recorded_at, actor, reason, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, editionID, in.Value, instantUTC(observedAt), instantUTC(now), string(actorJSON), in.Reason, in.SupersedesID); err != nil {
+			id, editionID, in.Value, instantUTC(observedAt), instantUTC(recordedAt), string(actorJSON), in.Reason, in.SupersedesID); err != nil {
 			return Edition{}, fmt.Errorf("store: insert intention observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {

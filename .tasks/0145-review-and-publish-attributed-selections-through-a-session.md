@@ -83,6 +83,8 @@ Return version differences, provenance, source freshness and quality per key. Ad
 
 ## Notes
 
+- Coordinate with 0204. Reuse the existing publication service and controls for manual selections when extending review to worker receipts. Keep manual reading available with the worker disabled.
+
 - Milestone: W2-A. Unified Media Library · media-core · P0 · complexity medium · lane B, Go HTTP and session contracts.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/app/translation_review*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

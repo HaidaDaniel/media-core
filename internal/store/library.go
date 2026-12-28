@@ -80,10 +80,12 @@ type LibraryQuery struct {
 
 // CardEdition is one edition line summary inside a work card.
 type CardEdition struct {
-	ID       string
-	Kind     domain.EditionKind
-	Language *string
-	Revision int64
+	Consumption string
+	Intention   string
+	ID          string
+	Kind        domain.EditionKind
+	Language    *string
+	Revision    int64
 }
 
 // WorkCard is one search row: the work with its active titles, its edition
@@ -509,7 +511,11 @@ func (d *Database) SearchLibrary(ctx context.Context, q LibraryQuery) ([]WorkCar
 			return nil, 0, err
 		}
 		for _, e := range editions {
-			r.card.Editions = append(r.card.Editions, CardEdition{ID: e.ID, Kind: e.Kind, Language: e.Language, Revision: e.Revision})
+			r.card.Editions = append(r.card.Editions, CardEdition{
+				ID: e.ID, Kind: e.Kind, Language: e.Language, Revision: e.Revision,
+				Consumption: currentConsumptionValue(e.Consumption),
+				Intention:   currentIntentionValue(e.Intention),
+			})
 		}
 		r.card.MatchedEditionIDs = matchedEditionIDs(key, w, editions, q)
 		cards = append(cards, r.card)

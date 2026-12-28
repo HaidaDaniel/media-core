@@ -95,6 +95,7 @@ After reader scope approval persist immutable per-key selection history, snapsho
 
 ## Notes
 
+- Update the 0194 conflict target and replay lookup atomically with the identity index. Retain the existing no-overwrite behavior for legacy clients. Exercise the 0194 simultaneous submissions against the migrated store.
 - Milestone: W2-A. Unified Media Library · media-core · P0 · complexity complex · lane A, Go SQLite and transactional recovery.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/store/migrations/*_chapter_publications.sql and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

@@ -5,7 +5,7 @@
 // shows the server's message.
 import { useState } from "react";
 import type { FormEvent, JSX } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Notifications } from "../ui/Notifications";
@@ -14,6 +14,7 @@ import { Button, Input } from "../ui";
 export function Shell(): JSX.Element {
   const { logout } = useAuth();
   const navigate = useNavigate();
+  const inLibrary = useLocation().pathname === "/";
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [find, setFind] = useState("");
 
@@ -56,27 +57,29 @@ export function Shell(): JSX.Element {
         </div>
       </aside>
       <div className="shell-main">
-        <header className="shell-header">
-          <form className="shell-header-form" role="search" onSubmit={submitFind}>
-            <Input
-              type="search"
-              aria-label="Find in library"
-              placeholder="Find in library"
-              value={find}
-              onChange={(event) => setFind(event.target.value)}
-            />
-            <Button size="sm" type="submit">
-              Find
+        {!inLibrary && (
+          <header className="shell-header">
+            <form className="shell-header-form" role="search" onSubmit={submitFind}>
+              <Input
+                type="search"
+                aria-label="Find in library"
+                placeholder="Find in library"
+                value={find}
+                onChange={(event) => setFind(event.target.value)}
+              />
+              <Button size="sm" type="submit">
+                Find
+              </Button>
+            </form>
+            <Button
+              className="shell-header-action"
+              variant="primary"
+              onClick={() => navigate("/add")}
+            >
+              Add work
             </Button>
-          </form>
-          <Button
-            className="shell-header-action"
-            variant="primary"
-            onClick={() => navigate("/add")}
-          >
-            Add work
-          </Button>
-        </header>
+          </header>
+        )}
         <main className="shell-content">
           <Notifications>
             <Outlet />

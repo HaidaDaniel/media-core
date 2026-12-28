@@ -41,3 +41,73 @@
 @media (min-width: 44rem) {
   .inbox-picker .inbox-fields { grid-template-columns: 2fr 1fr 1fr; }
 }
+
+.content-page { grid-template-columns: minmax(0, 1fr); }
+.content-page .book-chooser,
+.content-page .source-options {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+.content-page .book-chooser {
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.book-chooser :is(h2, p, ul) { margin: 0; }
+.book-chooser .content-form { align-items: end; }
+.book-chooser label { display: grid; flex: 1 1 14rem; min-width: 0; gap: var(--space-2); }
+.book-chooser :is(input, .ui-button) { min-height: 2.75rem; max-width: 100%; }
+.book-chooser .ui-button { white-space: normal; overflow-wrap: anywhere; }
+.book-chooser :is(h2, label) { margin-right: auto; }
+.book-chooser .reader-link { justify-self: start; }
+.content-page .book-chooser ul { padding: 0; list-style: none; }
+.book-chooser li > div { margin-block: var(--space-2); }
+.book-chooser .ui-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.content-tools > summary, .book-chooser summary {
+  cursor: pointer;
+  padding-block: var(--space-3);
+  color: var(--muted-strong);
+}
+.content-tools > .ui-card { padding: var(--space-4); margin-block: var(--space-3); }
+.content-tools .content-form + .content-form { margin-top: var(--space-3); }
+.content-page:not(.inbox-picker) > .ui-card {
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.content-page:not(.inbox-picker) > .ui-card:not(.book-chooser) > * + * { margin-top: var(--space-3); }
+.content-page :is(.content-form, .source-options) > * { min-width: 0; }
+.book-chooser .source-options .ui-button {
+  display: grid;
+  width: 100%;
+  gap: var(--space-1);
+  justify-content: stretch;
+  text-align: left;
+  padding: var(--space-3);
+}
+.source-options small { font-weight: 400; }
+.content-page .source-details summary { cursor: pointer; color: var(--accent); padding-block: var(--space-2); }
+.content-page textarea {
+  display: block;
+  width: 100%;
+  min-height: 7rem;
+  padding: var(--space-3);
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  resize: vertical;
+}
+.content-page .content-form label { display: grid; gap: var(--space-1); }
+.content-page .content-form input { min-width: 0; max-width: 100%; }
+.content-page .content-form .ui-button { white-space: normal; }
+
+@media (max-width: 760px) {
+  /* Keep the picker stationary while search results and details load.
+     The phone navigation already exposes Library and Quick add. */
+  .shell:has(.book-chooser) { grid-template-rows: auto 1fr; }
+  .shell-main:has(.book-chooser) > .shell-header { display: none; }
+}

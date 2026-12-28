@@ -27,6 +27,7 @@ Debounce saves with visible acknowledgement, flush on navigation and visibility 
 
 ## Files allowed to edit
 
+- web/src/styles.css
 - web/src/reader/**
 - web/src/work/WorkPage.tsx
 - web/src/library/*.tsx
@@ -86,6 +87,7 @@ Debounce saves with visible acknowledgement, flush on navigation and visibility 
 
 ## Notes
 
+- Use the original-resume controls from 0197 when present. Extend their behavior to published translations and conflicts. One client and one anchor contract should serve both paths.
 - Milestone: W4. Unified Media Library · media-core · P1 · complexity medium · lane G, reader and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to web/src/reader/** and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

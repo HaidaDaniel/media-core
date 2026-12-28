@@ -97,7 +97,7 @@ export function InboxPicker({ initial }: { initial?: BookTarget }) {
       <InboxAttachment key={JSON.stringify([selection.entry.handle, target.work, target.edition])}
         selection={selection} target={target} busy={writing} setBusy={setWriting} /> :
       <InboxDestination title={selection.preview.title || selection.entry.label}
-        language={selection.preview.language || "ja"} onChoose={setTarget} busy={writing} setBusy={setWriting} />)}
+        language={selection.preview.language || ""} onChoose={setTarget} busy={writing} setBusy={setWriting} />)}
   </section>;
 }
 
@@ -114,7 +114,7 @@ async function destination(target: BookTarget, selection: Selection): Promise<De
       !work.editions.some(e => e.id === target.edition && e.kind === edition.kind)) throw new Error();
   const titles = edition.titles.length ? edition.titles : work.titles;
   const title = titles.find(t => t.preferred)?.text || titles[0]?.text || selection.entry.label;
-  return { view, title, language: selection.preview.language || edition.language || "ja" };
+  return { view, title, language: selection.preview.language || edition.language || "" };
 }
 
 function exactBinding(src: SourceWire, input: BindSourceInput) {

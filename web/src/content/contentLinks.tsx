@@ -15,7 +15,14 @@ export function contentLink(target: SourceTarget) {
 }
 
 export function inboxLink(target?: BookTarget) {
-  return "/content?" + new URLSearchParams({ inbox: "1", ...target });
+  // SourceTarget is assignable to BookTarget. Forward only the two fields
+  // supported by the inbox, even when arriving via an existing source.
+  const params = new URLSearchParams({ inbox: "1" });
+  if (target) {
+    params.set("work", target.work);
+    params.set("edition", target.edition);
+  }
+  return "/content?" + params;
 }
 
 export function ReturnLinks({ target }: { target: BookTarget }) {

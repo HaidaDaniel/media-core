@@ -142,6 +142,7 @@ test("read a sparse original from Work and Content without changing progress", a
   await expect(heading(3)).toBeFocused();
   expect(page.url()).toBe(third);
   await page.goto(origin + "/content");
+  await page.getByText("Advanced tools and connections", { exact: true }).click();
   await page.getByLabel("Source id", { exact: true }).fill("n1234a");
   await page.getByRole("button", { name: "Find source" }).click();
   await page.getByRole("link", { name: /Read original/ }).click();

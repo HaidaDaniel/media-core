@@ -4,6 +4,8 @@ The inventory covers implementation tasks from 0005 onward, including follow-up 
 
 Task Markdown defines context, editable paths, steps, invariants, acceptance, negative cases, focused verification and review questions. Each task records its own evidence against JSON verification entries. Use the pinned APK 0.6.6 build and the [file ownership rules](task-system.md).
 
+For the current reading and catalog sequence, see [Daily library](daily-library.md).
+
 ## Task inventory and explicit dependency summary
 
 Each row lists direct dependencies; numbering is not execution order (0049 is an early M1 task). The Initial state column records the state at registration, not the current lifecycle state; owners and evidence are managed by APK.
@@ -228,6 +230,22 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0189](../.tasks/0189-confirm-cover-saves-and-support-alternate-title-searches.md) | Confirm cover saves and support alternate title searches | 0188 | medium | W1 | todo |
 | [0190](../.tasks/0190-improve-library-cards-and-show-work-tags-and-monitoring-settings.md) | Improve library cards and show work tags and monitoring settings | 0189 | high | W1 | todo |
 | [0191](../.tasks/0191-fix-library-search-and-restore-paged-results-after-navigation.md) | Fix library search and restore paged results after navigation | 0190 | medium | W1 | todo |
+| [0192](../.tasks/0192-open-the-library-on-results-and-preserve-filter-context.md) | Open the library on results and preserve filter context | 0191 | medium | Daily | todo |
+| [0193](../.tasks/0193-exercise-history-through-the-collapsible-status-filter.md) | Exercise history through the collapsible status filter | 0192 | low | Daily | todo |
+| [0194](../.tasks/0194-reject-changed-content-on-repeat-external-translation-imports.md) | Reject changed content on repeat external translation imports | 0100 | medium | Daily | todo |
+| [0195](../.tasks/0195-show-current-edition-states-in-one-catalog-response.md) | Show current edition states in one catalog response | 0192, 0193 | medium | Daily | todo |
+| [0196](../.tasks/0196-navigate-verified-chapters-in-their-confirmed-reading-order.md) | Navigate verified chapters in their confirmed reading order | 0120, 0160, 0161 | medium | Daily | todo |
+| [0197](../.tasks/0197-resume-a-verified-original-at-the-last-saved-paragraph.md) | Resume a verified original at the last saved paragraph | 0164, 0166, 0196 | medium | Daily | todo |
+| [0198](../.tasks/0198-open-recent-reading-or-a-saved-shelf-directly-from-library.md) | Open recent reading or a saved shelf directly from Library | 0195, 0197 | medium | Daily | todo |
+| [0199](../.tasks/0199-read-large-text-chapters-in-verified-bounded-segments.md) | Read large text chapters in verified bounded segments | 0160, 0161, 0196 | high | Daily | todo |
+| [0200](../.tasks/0200-choose-content-by-title-and-edition-without-entering-ids.md) | Choose content by title and edition without entering IDs | 0182, 0190 | medium | Daily | todo |
+| [0201](../.tasks/0201-summarize-readable-chapters-and-source-changes-for-one-book.md) | Summarize readable chapters and source changes for one book | 0138, 0162, 0196, 0197 | medium | Daily | todo |
+| [0202](../.tasks/0202-map-manual-translations-to-selected-chapters-before-import.md) | Map manual translations to selected chapters before import | 0139, 0194, 0196, 0200 | medium | Daily | todo |
+| [0203](../.tasks/0203-prove-the-complete-daily-library-journey-on-disposable-data.md) | Prove the complete daily library journey on disposable data | 0198, 0199, 0200, 0201, 0202, 0165, 0167, 0171, 0204 | medium | Daily | todo |
+| [0204](../.tasks/0204-review-and-publish-manual-chapters-without-a-translation-worker.md) | Review and publish manual chapters without a translation worker | 0138, 0139, 0162, 0163, 0202 | high | Daily | todo |
+| [0205](../.tasks/0205-keep-rapid-personal-status-changes-in-write-order.md) | Keep rapid personal status changes in write order | 0195 | medium | Daily | todo |
+| [0206](../.tasks/0206-exercise-advanced-source-details-during-offline-watcher-qualification.md) | Exercise advanced source details during offline Watcher qualification | 0200 | low | Daily | todo |
+| [0207](../.tasks/0207-keep-a-search-started-while-a-filter-removal-is-rendering.md) | Keep a search started while a filter removal is rendering | 0192, 0193 | medium | Daily | todo |
 
 ## Execution path and observable increments
 
@@ -259,21 +277,21 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082, 0083, 0090, 0091, 0097 | G |
 | R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084, 0096 | A, C |
 | R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038 | A, C |
-| R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040, 0106 | A, D, E |
-| R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054, 0161, 0163, 0164, 0165, 0166, 0167, 0169, 0170 | B |
+| R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040, 0106, 0205 | A, D, E |
+| R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054, 0161, 0163, 0164, 0165, 0166, 0167, 0169, 0170, 0196, 0197, 0199 | B |
 | R06 | [Domain](domain-model.md), [Web](web-ui.md) | 0016, 0017, 0018, 0021, 0028, 0035, 0036, 0041, 0046 | A, D |
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0195, 0198, 0200, 0203, 0206, 0207 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
-| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
+| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171, 0201 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181, 0184 | E |
 | R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174, 0180, 0185, 0186, 0187 | F, G |
-| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
+| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145, 0194, 0202, 0204 | A, C, G |
 
 ## Planning verification boundary
 
