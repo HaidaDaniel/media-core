@@ -70,7 +70,7 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
             aria-label="Cover source"
             title={artwork?.provider}
           >
-            {artwork?.provider} ↗
+            {view === "grid" && artwork?.provider} ↗
           </a>
         )}
       </div>

@@ -751,6 +751,17 @@ legend {
 }
 
 .work-card a.work-card-provider { z-index: 2; }
+.work-card-list a.work-card-provider {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  font-size: 1.05rem;
+  right: 0.25rem;
+  bottom: 0.25rem;
+}
+.work-card-tags > span { flex: none; }
+.work-card a { scroll-margin-block-start: 5rem; }
 .work-card .work-edition-link { min-height: 1.75rem; align-items: center; }
 .work-card .work-edition { gap: var(--space-1) var(--space-2); }
 .work-card .work-edition .ui-badge { margin-left: auto; }

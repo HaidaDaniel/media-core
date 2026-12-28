@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -336,5 +337,9 @@ func TestWorkTagOnTitleOnlyCard(t *testing.T) {
 	page, err := s.SearchLibrary(t.Context(), LibraryFilter{Tags: []string{"to read"}})
 	if err != nil || page.Total != 0 || view.Tags == nil || len(view.Tags) != 0 {
 		t.Fatalf("removed tag = %v / %v, %v", view.Tags, page, err)
+	}
+	encoded, err := json.Marshal(view)
+	if err != nil || !strings.Contains(string(encoded), `"tags":[]`) {
+		t.Fatalf("missing explicit empty tag list: %s, %v", encoded, err)
 	}
 }
