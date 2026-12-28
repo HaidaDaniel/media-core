@@ -451,25 +451,12 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 			return TranslationVersion{}, fmt.Errorf("library: store imported translation chapter: %w", err)
 		}
 	}
-	if err := s.commitOnStorage(tx); err != nil {
-		return TranslationVersion{}, err
-	}
-	dir, err := s.layout.ensureTranslationDir(req.EditionID, id)
-	if err != nil {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
-		return TranslationVersion{}, err
-	}
 	v := TranslationVersion{
 		ID: id, EditionID: req.EditionID, Language: req.Language, SourceID: src.SourceID,
 		SourceRevision: req.SourceRevision, Origin: "imported",
 		Status: "draft", CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.writeTranslationManifest(dir, v); err != nil {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
-		_ = os.RemoveAll(dir)
-		return TranslationVersion{}, err
-	}
-	return v, nil
+	return s.commitNewDraft(tx, v)
 }
 
 // epubContent is one EPUB's extracted metadata and spine chapters.

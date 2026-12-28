@@ -242,3 +242,63 @@ func TestMountReusedIdentity(t *testing.T) {
 	}
 	reject()
 }
+
+func TestMountInterruptedDraftCreation(t *testing.T) {
+	for _, origin := range []string{"imported", "machine"} {
+		t.Run(origin, func(t *testing.T) {
+			st, m, root := pinnedStore(t)
+			ctx := t.Context()
+			initial, err := st.PublishRevision(ctx, PublishRequest{Provider: "narou", SourceID: "n1", Title: "Book", Language: "ja", Chapters: []InputChapter{chapter(1, "first")}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			create := func() (TranslationVersion, error) {
+				if origin == "machine" {
+					return st.CreateTranslationVersion(ctx, CreateTranslationRequest{EditionID: "e1", Language: "ru", SourceRevision: initial.RevisionID})
+				}
+				return st.ImportExternalTranslation(ctx, ImportExternalTranslationRequest{EditionID: "e1", Provider: "narou", SourceID: "n1", Language: "ru", SourceRevision: initial.RevisionID, Chapters: []InputChapter{chapter(1, "sample")}})
+			}
+			swapped := false
+			m.inspect = func(path string) (mountIdentity, error) {
+				if !swapped {
+					files, err := filepath.Glob(filepath.Join(root, "translations", "e1", "*", ".tmp-*"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(files) > 0 {
+						replaceMountRoot(t, root)
+						swapped = true
+					}
+				}
+				return inspectMount(path)
+			}
+			if _, err = create(); !swapped || !errors.Is(err, ErrMountUnavailable) {
+				t.Fatalf("swap=%v err=%v", swapped, err)
+			}
+			assertEmptyRoot(t, root)
+			if err = os.Remove(root); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.Rename(root+".away", root); err != nil {
+				t.Fatal(err)
+			}
+			var count int
+			if err := st.db.QueryRow("SELECT (SELECT count(*) FROM translation_versions)+(SELECT count(*) FROM translation_chapters)").Scan(&count); err != nil || count != 0 {
+				t.Fatalf("rows=%d err=%v", count, err)
+			}
+			assertEmptyRoot(t, filepath.Join(root, "translations", "e1"))
+			v, err := create()
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(root, "translations", "e1", v.ID, "translation.json"))
+			var disk TranslationVersion
+			if err != nil || json.Unmarshal(raw, &disk) != nil || disk.ID != v.ID || disk.Status != "draft" {
+				t.Fatalf("draft missing after retry: %v", err)
+			}
+			if again, err := create(); err != nil || again.ID != v.ID {
+				t.Fatalf("replay %v %v", again, err)
+			}
+		})
+	}
+}

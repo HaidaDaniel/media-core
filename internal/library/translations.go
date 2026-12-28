@@ -131,22 +131,34 @@ func (s *Store) CreateTranslationVersion(ctx context.Context, req CreateTranslat
 		}
 		return TranslationVersion{}, fmt.Errorf("library: insert translation version: %w", err)
 	}
-	if err := s.commitOnStorage(tx); err != nil {
-		return TranslationVersion{}, err
-	}
-	dir, err := s.layout.ensureTranslationDir(req.EditionID, id)
-	if err != nil {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
-		return TranslationVersion{}, err
-	}
 	v := TranslationVersion{
 		ID: id, EditionID: req.EditionID, Language: req.Language, SourceID: src.SourceID,
 		SourceRevision: req.SourceRevision, TranslatorRunID: req.TranslatorRunID,
 		Origin: "machine", Status: "draft", CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.writeTranslationManifest(dir, v); err != nil {
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM translation_versions WHERE id = ?`, id)
-		_ = os.RemoveAll(dir)
+	return s.commitNewDraft(tx, v)
+}
+
+// Keep the draft and any imported chapters invisible until the manifest
+// is durable. A retry must never find committed rows with no manifest.
+func (s *Store) commitNewDraft(tx *sql.Tx, v TranslationVersion) (TranslationVersion, error) {
+	dir, err := s.layout.ensureTranslationDir(v.EditionID, v.ID)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	if err = s.writeTranslationManifest(dir, v); err == nil {
+		err = s.CheckStorage()
+	}
+	if err != nil {
+		// This UUID belongs to the uncommitted insert. Cleanup stays on the
+		// pinned volume even if the configured path has been replaced.
+		if s.layout.mount.checkAnchor() == nil {
+			_ = os.RemoveAll(dir)
+		}
+		return TranslationVersion{}, err
+	}
+	// Preserve the manifest if the database commit outcome is uncertain.
+	if err := tx.Commit(); err != nil {
 		return TranslationVersion{}, err
 	}
 	return v, nil
