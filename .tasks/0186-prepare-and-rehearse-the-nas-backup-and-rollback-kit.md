@@ -1,7 +1,7 @@
 # Task 0186 - Prepare and rehearse the NAS backup and rollback kit
 
-State: todo
-Owner: none
+State: review
+Owner: codex-uml-resume
 Mode: mvp
 Lane: testing
 Type: docs
@@ -81,7 +81,7 @@ Prepare for backup before rollout on vdndisk without stopping services. Keep a p
 ## Verification
 
 - `{"id":"plan","type":"automated","required":true,"environment":"local","profile":"report","command":"test -s docs/unified-media-library/evidence/predeploy-backup.md && git diff --check HEAD~1 HEAD && python3 scripts/check-planning.py","evidenceRef":"docs/unified-media-library/evidence/predeploy-backup.md"}`
-- `{"id":"kit","type":"automated","required":true,"environment":"local","profile":"integration","command":"cd \"$HOME/.local/share/media-core-staging/predeploy-cb38b0a\" && sha256sum --strict -c SHA256SUMS && python3 -I -B rehearse.py","evidenceRef":"docs/unified-media-library/evidence/predeploy-backup.md"}`
+- `{"id":"kit","type":"automated","required":true,"environment":"local","profile":"integration","command":"cd \"$HOME/.local/share/media-core-staging/predeploy-cb38b0a\" && echo '67ccfd1289ba052d4dfecf2f1dbcbb3acc792800f41457deb91c1230b4b0179a  SHA256SUMS' | sha256sum --strict -c - && sha256sum --strict -c SHA256SUMS && python3 -I -B rehearse.py","evidenceRef":"docs/unified-media-library/evidence/predeploy-backup.md"}`
 
 ## Documentation updates
 

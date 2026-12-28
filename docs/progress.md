@@ -738,3 +738,7 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 ```
 
 0186 · Registered after verifying publication of MC `cb38b0a` and RW `78b0505` on their integration branches. The operator requested deployment and backup preparation. Keep all existing services running. Rehearse migration and rollback with synthetic data only.
+
+0186 · In progress. Preserve both binary pairs in operator storage and check the restore boundary with disposable archives.
+
+0186 · In review. [Backup and rollback preparation](unified-media-library/evidence/predeploy-backup.md) records two verified overnight MC v1 snapshots, the unconfirmed RW backup, private binary pairs and the rehearsal. Separate synthetic copies passed old restore and migration. Both old applications rejected same-size corruption and newer archives without publishing a database. Inherited paths remained untouched. No service change or live database operation. MC 0116, RW 0041 and cutover remain open.
