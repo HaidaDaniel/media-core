@@ -241,7 +241,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0200](../.tasks/0200-choose-content-by-title-and-edition-without-entering-ids.md) | Choose content by title and edition without entering IDs | 0182, 0190 | medium | Daily | todo |
 | [0201](../.tasks/0201-summarize-readable-chapters-and-source-changes-for-one-book.md) | Summarize readable chapters and source changes for one book | 0138, 0162, 0196, 0197 | medium | Daily | todo |
 | [0202](../.tasks/0202-map-manual-translations-to-selected-chapters-before-import.md) | Map manual translations to selected chapters before import | 0139, 0194, 0196, 0200 | medium | Daily | todo |
-| [0203](../.tasks/0203-prove-the-complete-daily-library-journey-on-disposable-data.md) | Prove the complete daily library journey on disposable data | 0198, 0199, 0200, 0201, 0202, 0165, 0171, 0204 | medium | Daily | todo |
+| [0203](../.tasks/0203-prove-the-complete-daily-library-journey-on-disposable-data.md) | Prove the complete daily library journey on disposable data | 0198, 0199, 0200, 0201, 0202, 0165, 0167, 0171, 0204 | medium | Daily | todo |
 | [0204](../.tasks/0204-review-and-publish-manual-chapters-without-a-translation-worker.md) | Review and publish manual chapters without a translation worker | 0138, 0139, 0162, 0163, 0202 | high | Daily | todo |
 | [0205](../.tasks/0205-keep-rapid-personal-status-changes-in-write-order.md) | Keep rapid personal status changes in write order | 0195 | medium | Daily | todo |
 | [0206](../.tasks/0206-exercise-advanced-source-details-during-offline-watcher-qualification.md) | Exercise advanced source details during offline Watcher qualification | 0200 | low | Daily | todo |

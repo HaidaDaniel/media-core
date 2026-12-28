@@ -8,7 +8,7 @@ Type: test
 Scope: web,docs
 Risk: medium
 Parallel: false
-Depends on: 0198,0199,0200,0201,0202,0165,0171,0204
+Depends on: 0198,0199,0200,0201,0202,0165,0167,0171,0204
 Tags: daily,library
 
 ## Goal
@@ -54,7 +54,7 @@ Run a packaged Go binary with embedded assets against disposable state. Exercise
 
 ## Acceptance criteria
 
-- Create a book, reject a duplicate, attach a staged file, load a source, pick a chapter, save a paragraph, resume on a second device and return to the same filtered result.
+- Create a book, reject a duplicate, attach a staged file, load a source, pick a chapter, save a paragraph, bookmark a different passage without changing the resume anchor, resume on a second device and return to the same filtered result.
 - Import a manual draft, verify it is still hidden from ordinary reading, explicitly publish a subset, read it, switch versions and roll back with the worker disabled.
 - Exercise empty and 33-work catalogs, multilingual aliases, 3000 chapters, a large chapter, a selection gap, an outdated revision, network failure, logout and restart.
 - Record CSS positions, request counts, failures, console errors, bytes, keyboard focus and screenshots on 360, 390 and 1280 px plus 200 percent zoom. Keep screenshots local and synthetic.
@@ -76,7 +76,7 @@ Run a packaged Go binary with embedded assets against disposable state. Exercise
 ## Review questions
 
 - What happens when the data changes while this screen or operation is open?
-- Does the change keep the following guarantee? Create a book, reject a duplicate, attach a staged file, load a source, pick a chapter, save a paragraph, resume on a second device and return to the same filtered result.
+- Does the change keep the following guarantee? Create a book, reject a duplicate, attach a staged file, load a source, pick a chapter, save a paragraph, bookmark a different passage without changing the resume anchor, resume on a second device and return to the same filtered result.
 
 ## Counterexample searches
 
