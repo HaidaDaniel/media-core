@@ -1,6 +1,6 @@
 # Task 0193 - Exercise history through the collapsible status filter
 
-State: doing
+State: done
 Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
