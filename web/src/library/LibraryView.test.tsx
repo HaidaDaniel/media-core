@@ -1,7 +1,7 @@
 // The rediscovered library surface: poster grid by default, a persisted
 // grid/list URL toggle, media-type quick tabs, optional cover rendering with
 // a neutral placeholder, and an explicit (never automatic) cover lookup.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
@@ -185,6 +185,48 @@ describe("library grid and discovery", () => {
     const cards = document.querySelectorAll("article.work-card");
     expect(cards[0]?.querySelector("img")?.getAttribute("src")).toBe(image);
     expect(cards[1]?.querySelector("img")).toBeNull();
+  });
+
+  it.each(["filter", "page"])("preserves a selection across an older %s response only", async (action) => {
+    if (action === "page") {
+      mockListWorks.mockResolvedValueOnce({
+        ...payload([card({ work_id: "w-2", titles: [title("Other")] })]),
+        total: 2,
+        next_cursor: "more",
+      });
+    }
+    mockFindMissing.mockResolvedValueOnce({
+      items: [{
+        work: { id: "w-1", title: "Static Bloom", kind: "manga" },
+        status: "suggested",
+        candidates: [{ title: "Volume", provider: "kitsu", preview_token: "pick" }],
+      }],
+      next_cursor: "",
+      total_missing: 1,
+    });
+    const image = "/api/v1/artwork/a-1/image";
+    mockSelect.mockResolvedValueOnce({
+      artwork: { id: "a-1", work_id: "w-1", title: "Volume", provider: "kitsu", image_url: image },
+    });
+    renderPage("/");
+    await screen.findByText(action === "page" ? "Other" : "Static Bloom");
+    const panel = within(screen.getByRole("region", { name: "Cover discovery" }));
+    fireEvent.click(panel.getByRole("button", { name: "Find missing covers" }));
+    const choose = await panel.findByRole("button", { name: "Use this cover" });
+    let finish!: (page: LibraryListWire) => void;
+    mockListWorks.mockReturnValueOnce(new Promise<LibraryListWire>((resolve) => { finish = resolve; }));
+    const more = action === "page";
+    fireEvent.click(screen.getByRole("button", { name: more ? "Load more" : "manga" }));
+    await screen.findByText(more ? "Loading more…" : "Updating…");
+    fireEvent.click(choose);
+    await panel.findByText("Cover saved: Volume");
+    const src = () => document.querySelector("article.work-card img")?.getAttribute("src");
+    expect(src()).toBe(more ? undefined : image);
+    await act(async () => finish(payload([card()])));
+    expect(screen.queryByText(more ? "Loading more…" : "Updating…")).toBeNull();
+    expect(src()).toBe(image);
+    fireEvent.click(screen.getByRole("button", { name: "manga" }));
+    await vi.waitFor(() => expect(src()).toBeUndefined());
   });
 
   it("keeps failed picks available without carrying replacement consent into a fresh search", async () => {

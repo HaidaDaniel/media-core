@@ -786,3 +786,5 @@ Registered after the operator supplied the offline archive. Earlier W1 checks us
 0188 · In progress. Reproduce the API and provider failures in regression tests, then check the compiled UI with a disposable catalog.
 
 0188 · In review. The pre-fix HTTP test returned capitalized storage fields, the provider fixtures failed on metadata, GraphQL limits and HTTP 200 errors, and the library did not refresh after a pick. Focused regressions now pass. Both updated anime adapters returned five Cowboy Bebop matches and valid JPEGs (48,706 bytes from Kitsu and 214,876 from Shikimori) through the existing fetch and image checks. Saved a hash-verified rollback binary from the active installation before packaging.
+
+0188 · Review requested changes to e2ca1fe. The isolated release passed the primary browser path, but an older filter response could clear the image from a just-updated card. Reproduced with a deferred list response. Both filter and pagination tests now preserve a concurrent pick and accept the next fresh server result. Rebuild and repeat candidate verification and independent review before the first push.

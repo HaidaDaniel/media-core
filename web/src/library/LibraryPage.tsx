@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
+import type { ArtworkView } from "../artwork/artworkApi";
 import { FindMissingCovers } from "../artwork/FindMissingCovers";
 import { Button, EmptyState, Input, Select, Skeleton } from "../ui";
 import { editionConsumption, listWorks, type WorkCardWire } from "./libraryApi";
@@ -51,6 +52,14 @@ function errorMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "the library could not be loaded";
 }
 
+function applyCoverPicks(cards: WorkCardWire[], picks: ReadonlyMap<string, ArtworkView>): WorkCardWire[] {
+  if (picks.size === 0) return cards;
+  return cards.map((card) => {
+    const artwork = picks.get(card.work_id);
+    return artwork ? { ...card, artwork } : card;
+  });
+}
+
 export function LibraryPage(): JSX.Element {
   const [params, setParams] = useSearchParams();
   const query = params.get("query") ?? "";
@@ -82,6 +91,9 @@ export function LibraryPage(): JSX.Element {
   const [states, setStates] = useState<Record<string, string>>({});
   const [retryTick, setRetryTick] = useState(0);
   const generation = useRef(0);
+  // Each pending list request may have read its rows before a selection
+  // committed. Only replay picks made during that request, never on later reads.
+  const pendingPicks = useRef(new Set<Map<string, ArtworkView>>());
   const knownStates = useRef(new Set<string>());
 
   // Keep the inputs in sync with the URL (back/forward and resets).
@@ -139,6 +151,8 @@ export function LibraryPage(): JSX.Element {
     } else {
       setRefreshing(true);
     }
+    const picks = new Map<string, ArtworkView>();
+    pendingPicks.current.add(picks);
     listWorks({
       query: query || undefined,
       kind: kind ? [kind] : undefined,
@@ -153,7 +167,7 @@ export function LibraryPage(): JSX.Element {
         if (gen !== generation.current) {
           return;
         }
-        setItems(payload.items);
+        setItems(applyCoverPicks(payload.items, picks));
         setTotal(payload.total);
         setNextCursor(payload.next_cursor);
       })
@@ -166,6 +180,7 @@ export function LibraryPage(): JSX.Element {
         }
       })
       .finally(() => {
+        pendingPicks.current.delete(picks);
         if (gen === generation.current) {
           setLoading(false);
           setRefreshing(false);
@@ -211,6 +226,8 @@ export function LibraryPage(): JSX.Element {
     const gen = generation.current;
     const cursor = nextCursor;
     setPageLoading(true);
+    const picks = new Map<string, ArtworkView>();
+    pendingPicks.current.add(picks);
     listWorks({
       query: query || undefined,
       kind: kind ? [kind] : undefined,
@@ -226,7 +243,8 @@ export function LibraryPage(): JSX.Element {
         if (gen !== generation.current) {
           return;
         }
-        setItems((prev) => [...prev, ...payload.items]);
+        const page = applyCoverPicks(payload.items, picks);
+        setItems((prev) => [...prev, ...page]);
         setNextCursor(payload.next_cursor);
       })
       .catch((err: unknown) => {
@@ -235,6 +253,7 @@ export function LibraryPage(): JSX.Element {
         }
       })
       .finally(() => {
+        pendingPicks.current.delete(picks);
         if (gen === generation.current) {
           setPageLoading(false);
         }
@@ -471,9 +490,8 @@ export function LibraryPage(): JSX.Element {
 
       <FindMissingCovers
         onCoverSelected={(artwork) => {
-          setItems((prev) => prev.map((card) =>
-            card.work_id === artwork.work_id ? { ...card, artwork } : card,
-          ));
+          for (const picks of pendingPicks.current) picks.set(artwork.work_id, artwork);
+          setItems((prev) => applyCoverPicks(prev, new Map([[artwork.work_id, artwork]])));
         }}
       />
     </section>
