@@ -1,7 +1,7 @@
 # Task 0195 - Show current edition states in one catalog response
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-daily-library
 Mode: mvp
 Lane: implementation
 Type: feature

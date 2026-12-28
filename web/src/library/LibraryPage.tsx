@@ -12,7 +12,7 @@ import { ApiError } from "../api/client";
 import type { ArtworkView } from "../artwork/artworkApi";
 import { FindMissingCovers } from "../artwork/FindMissingCovers";
 import { Button, EmptyState, Input, Select, Skeleton } from "../ui";
-import { editionConsumption, listWorks, type WorkCardWire } from "./libraryApi";
+import { listWorks, type WorkCardWire } from "./libraryApi";
 import { WorkCardView } from "./WorkCardView";
 
 // Only remember the viewport and loaded range for recent history entries.
@@ -105,13 +105,11 @@ export function LibraryPage(): JSX.Element {
   const [refreshing, setRefreshing] = useState(false);
   const [pageLoading, setPageLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [states, setStates] = useState<Record<string, string>>({});
   const [retryTick, setRetryTick] = useState(0);
   const generation = useRef(0);
   // Each pending list request may have read its rows before a selection
   // committed. Only replay picks made during that request, never on later reads.
   const pendingPicks = useRef(new Set<Map<string, ArtworkView>>());
-  const knownStates = useRef(new Set<string>());
 
   // A pause after a space commits the trimmed search to the URL, but the
   // next word still needs the separator in the editable draft.
@@ -220,37 +218,6 @@ export function LibraryPage(): JSX.Element {
       });
     return () => { generation.current++; };
   }, [filters, retryTick]);
-
-  // Resolve the per-edition consumption badges for the visible cards. The
-  // list payload carries no per-edition state, so the values come from the
-  // edition details; a failed detail never fabricates a state.
-  useEffect(() => {
-    const gen = generation.current;
-    const ids = [...new Set(items.flatMap((c) => c.editions.map((e) => e.id)))];
-    const missing = ids.filter((id) => !knownStates.current.has(id));
-    if (missing.length === 0) {
-      return;
-    }
-    let cancelled = false;
-    void Promise.allSettled(missing.map((id) => editionConsumption(id))).then((results) => {
-      if (cancelled || gen !== generation.current) {
-        return;
-      }
-      const patch: Record<string, string> = {};
-      results.forEach((result, i) => {
-        if (result.status === "fulfilled") {
-          patch[missing[i]] = result.value;
-          knownStates.current.add(missing[i]);
-        }
-      });
-      if (Object.keys(patch).length > 0) {
-        setStates((prev) => ({ ...prev, ...patch }));
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [items]);
 
   function loadMore() {
     if (nextCursor === null) {
@@ -538,7 +505,6 @@ export function LibraryPage(): JSX.Element {
               }}>
                 <WorkCardView
                   card={card}
-                  states={states}
                   view={view}
                   activeFilter={activeFilter}
                   tagLink={name => "/?" + withParam("tag", name).toString()}

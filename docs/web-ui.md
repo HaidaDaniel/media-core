@@ -38,6 +38,11 @@ work if its edition disappeared. A full reload starts on the first page.
 
 ### Cards, tags and release checks
 
+The listing already includes the consumption status and intention of each
+edition. For example, an unread saved manga shows **Not started** and
+**Saved** independently of a completed anime. Cards require no edition
+detail requests. A missing status renders as **Unknown**.
+
 The title link covers the work card in both grid and list views. Edition links,
 source credit and tag filters are separate native links. Cards share a common
 height across rows. Full titles, aliases and the complete set of tags remain

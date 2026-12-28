@@ -240,12 +240,15 @@ func ArtworkViewFromStore(r store.ArtworkRecord) ArtworkView {
 	}
 }
 
-// EditionSummary is one edition line inside a work view.
+// EditionSummary is one edition line. Only catalog searches include the
+// effective filter values. Detail routes retain their original wire shape.
 type EditionSummary struct {
-	ID       string             `json:"id"`
-	Kind     domain.EditionKind `json:"kind"`
-	Language *string            `json:"language"`
-	Revision int64              `json:"revision"`
+	CurrentConsumption string             `json:"current_consumption,omitempty"`
+	CurrentIntention   string             `json:"current_intention,omitempty"`
+	ID                 string             `json:"id"`
+	Kind               domain.EditionKind `json:"kind"`
+	Language           *string            `json:"language"`
+	Revision           int64              `json:"revision"`
 }
 
 // WorkView is the work detail payload: identity, active titles and

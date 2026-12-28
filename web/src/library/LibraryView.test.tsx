@@ -9,16 +9,14 @@ import type { LibraryListWire, TitleWire, WorkCardWire } from "./libraryApi";
 import { Notifications } from "../ui/Notifications";
 import { LibraryPage } from "./LibraryPage";
 
-const { mockListWorks, mockEditionConsumption, mockFindMissing, mockSelect } = vi.hoisted(() => ({
+const { mockListWorks, mockFindMissing, mockSelect } = vi.hoisted(() => ({
   mockListWorks: vi.fn(),
-  mockEditionConsumption: vi.fn(),
   mockFindMissing: vi.fn(),
   mockSelect: vi.fn(),
 }));
 
 vi.mock("./libraryApi", () => ({
   listWorks: (...args: unknown[]) => mockListWorks(...args),
-  editionConsumption: (...args: unknown[]) => mockEditionConsumption(...args),
 }));
 
 vi.mock("../artwork/artworkApi", async (importOriginal) => {
@@ -76,7 +74,6 @@ function renderPage(path = "/"): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mockListWorks.mockResolvedValue(payload([card()]));
-  mockEditionConsumption.mockResolvedValue("completed");
   mockFindMissing.mockResolvedValue({ items: [], next_cursor: "", total_missing: 0 });
 });
 

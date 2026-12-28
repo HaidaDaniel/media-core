@@ -14,6 +14,8 @@ export interface TitleWire {
 }
 
 export interface EditionSummaryWire {
+  current_consumption?: string;
+  current_intention?: string;
   id: string;
   kind: string;
   language: string | null;
@@ -51,16 +53,6 @@ export interface LibraryListWire {
   items: WorkCardWire[];
   next_cursor: string | null;
   total: number;
-}
-
-// The current personal consumption of one edition; null when no live
-// observation exists (the explicit unknown state).
-interface ConsumptionStateWire {
-  value: string;
-}
-
-interface EditionStateWire {
-  consumption: ConsumptionStateWire | null;
 }
 
 export interface ListWorksParams {
@@ -114,13 +106,4 @@ export function listWorks(params: ListWorksParams): Promise<LibraryListWire> {
   }
   const encoded = qs.toString();
   return get<LibraryListWire>(encoded === "" ? "/works" : `/works?${encoded}`);
-}
-
-// editionConsumption reports one edition's current consumption value. The
-// list payload carries no per-edition state, so the badges resolve it from
-// the edition detail; an absent state is "unknown", never a guess.
-export function editionConsumption(editionId: string): Promise<string> {
-  return get<EditionStateWire>(`/editions/${encodeURIComponent(editionId)}`).then(
-    (view) => view.consumption?.value ?? "unknown",
-  );
 }

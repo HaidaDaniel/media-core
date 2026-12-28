@@ -15,14 +15,12 @@ import type {
   WorkCardWire,
 } from "./libraryApi";
 
-const { mockListWorks, mockEditionConsumption } = vi.hoisted(() => ({
+const { mockListWorks } = vi.hoisted(() => ({
   mockListWorks: vi.fn(),
-  mockEditionConsumption: vi.fn(),
 }));
 
 vi.mock("./libraryApi", () => ({
   listWorks: (...args: unknown[]) => mockListWorks(...args),
-  editionConsumption: (...args: unknown[]) => mockEditionConsumption(...args),
 }));
 
 function title(text: string, preferred = true, language: string | null = "en"): TitleWire {
@@ -48,7 +46,7 @@ function card(overrides: Partial<WorkCardWire> = {}): WorkCardWire {
     updated_at: "2026-01-01T00:00:00Z",
     archived_at: null,
     titles: [title("Static Bloom")],
-    editions: [edition("e-1", "manga")],
+    editions: [{ ...edition("e-1", "manga"), current_consumption: "completed", current_intention: "none" }],
     matched_edition_ids: ["e-1"],
     ...overrides,
   };
@@ -79,7 +77,6 @@ function renderPage(path = "/"): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mockListWorks.mockReset().mockResolvedValue(payload([card()]));
-  mockEditionConsumption.mockResolvedValue("completed");
 });
 
 afterEach(() => {
@@ -175,6 +172,24 @@ describe("library listing", () => {
     expect(screen.getByText("Second Work")).not.toBeNull();
   });
 
+  it("renders states per edition and accepts an older row with no summary", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([card({
+      editions: [
+        { ...edition("a", "anime"), current_consumption: "completed", current_intention: "none" },
+        { ...edition("b", "manga"), current_consumption: "not_started", current_intention: "saved" },
+        edition("c", "book"),
+      ],
+    })]));
+    renderPage("/");
+    const rows = within(await screen.findByRole("article")).getAllByRole("listitem");
+    expect(rows[0].textContent).toContain("Completed");
+    expect(rows[0].textContent).not.toContain("Saved");
+    expect(rows[1].textContent).toContain("Not started");
+    expect(rows[1].textContent).toContain("Saved");
+    expect(rows[2].textContent).toContain("Unknown");
+    expect(rows[2].textContent).not.toContain("Saved");
+  });
+
   it("renders missing metadata as Unknown without inventing values", async () => {
     mockListWorks.mockResolvedValueOnce(
       payload([
@@ -186,7 +201,6 @@ describe("library listing", () => {
         }),
       ]),
     );
-    mockEditionConsumption.mockRejectedValueOnce(new Error("boom"));
     renderPage("/");
     expect(await screen.findByText("Mystery")).not.toBeNull();
     // Scoped to the card: the toolbar's status filter also offers "Unknown".

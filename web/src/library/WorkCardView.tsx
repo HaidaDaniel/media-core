@@ -19,6 +19,13 @@ const CONSUMPTION_LABELS: Record<string, string> = {
   unknown: "Unknown",
 };
 
+const INTENTION_LABELS: Record<string, string> = {
+  interested: "Interested",
+  saved: "Saved",
+  planned: "Planned",
+  not_interested: "Not interested",
+};
+
 const CONSUMPTION_TONES: Record<string, "neutral" | "success" | "info" | "warning" | "danger"> = {
   completed: "success",
   in_progress: "info",
@@ -36,16 +43,13 @@ function safeSource(url: string): string | null {
 
 interface WorkCardViewProps {
   card: WorkCardWire;
-  // The per-edition consumption values resolved from the edition details;
-  // an absent entry is the explicit unknown state.
-  states: Record<string, string>;
   view: "grid" | "list";
   // Marks the server-matched editions when a search or filter is active.
   activeFilter: boolean;
   tagLink: (tag: string) => string;
 }
 
-export function WorkCardView({ card, states, view, activeFilter, tagLink }: WorkCardViewProps): JSX.Element {
+export function WorkCardView({ card, view, activeFilter, tagLink }: WorkCardViewProps): JSX.Element {
   const preferred = card.titles.find((t) => t.preferred) ?? card.titles[0];
   const aliases = card.titles.filter((t) => t.id !== preferred?.id);
   const matched = new Set(card.matched_edition_ids);
@@ -114,11 +118,14 @@ export function WorkCardView({ card, states, view, activeFilter, tagLink }: Work
               </Link>
               {showMatch && matched.has(e.id) && <span className="work-edition-match">match</span>}
               <Badge
-                tone={CONSUMPTION_TONES[states[e.id] ?? "unknown"] ?? "neutral"}
-                className={`work-badge work-badge-${states[e.id] ?? "unknown"}`}
+                tone={CONSUMPTION_TONES[e.current_consumption ?? "unknown"] ?? "neutral"}
+                className={`work-badge work-badge-${e.current_consumption ?? "unknown"}`}
               >
-                {consumptionLabel(states[e.id])}
+                {consumptionLabel(e.current_consumption)}
               </Badge>
+              {e.current_intention && Object.hasOwn(INTENTION_LABELS, e.current_intention) && (
+                <Badge tone="info">{INTENTION_LABELS[e.current_intention]}</Badge>
+              )}
             </li>
           ))}
           {card.editions.length === 0 && <li className="work-edition">No editions yet</li>}

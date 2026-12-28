@@ -576,3 +576,39 @@ func TestLibraryMutationBaseValidation(t *testing.T) {
 		t.Fatalf("empty mutation: got %v, want invalid_argument", err)
 	}
 }
+
+func TestCatalogEditionStatesRemainIndependent(t *testing.T) {
+	s := newTestService(t)
+	w := mustCreateWork(t, s, "Shared story")
+	a := addEdition(t, s, w.ID, domain.KindAnime, "Screen")
+	m := addEdition(t, s, w.ID, domain.KindManga, "Paper")
+	mustSetConsumptionView(t, s, SetConsumptionRequest{
+		MutationBase: mustBase(t, "catalog-completed", a.Revision),
+		EditionID:    a.ID, Value: "completed",
+	})
+	v := mustSetIntentionView(t, s, SetIntentionRequest{
+		MutationBase: mustBase(t, "catalog-saved", m.Revision),
+		EditionID:    m.ID, Value: "saved",
+	})
+	check := func(want string) {
+		t.Helper()
+		cards := listCards(t, s, LibraryFilter{})
+		if len(cards) != 1 || len(cards[0].Editions) != 2 {
+			t.Fatalf("unexpected catalog: %+v", cards)
+		}
+		got := map[string]EditionSummary{}
+		for _, e := range cards[0].Editions {
+			got[e.ID] = e
+		}
+		if got[a.ID].CurrentConsumption != "completed" || got[a.ID].CurrentIntention != "none" ||
+			got[m.ID].CurrentConsumption != "unknown" || got[m.ID].CurrentIntention != want {
+			t.Fatalf("catalog state mixed between editions or stale: %+v", got)
+		}
+	}
+	check("saved")
+	mustSetIntentionView(t, s, SetIntentionRequest{
+		MutationBase: mustBase(t, "catalog-retracted", v.Revision),
+		EditionID:    m.ID, Value: "none", Reason: strPtr("no longer saving"),
+	})
+	check("none")
+}

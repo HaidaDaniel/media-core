@@ -298,7 +298,10 @@ func toAppCard(c store.WorkCard) WorkCard {
 	}
 	editions := make([]EditionSummary, 0, len(c.Editions))
 	for _, e := range c.Editions {
-		editions = append(editions, EditionSummary{ID: e.ID, Kind: e.Kind, Language: e.Language, Revision: e.Revision})
+		editions = append(editions, EditionSummary{
+			ID: e.ID, Kind: e.Kind, Language: e.Language, Revision: e.Revision,
+			CurrentConsumption: e.Consumption, CurrentIntention: e.Intention,
+		})
 	}
 	matched := c.MatchedEditionIDs
 	if matched == nil {
