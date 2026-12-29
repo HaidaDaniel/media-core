@@ -2,9 +2,19 @@
 
 ### 0194 · MCP parity, history, recovery and reading plan
 
-In progress. The owner requests equivalent web and MCP capabilities for
-every model, with restrictions only by explicit choice. Scope is local
-planning and worker handoff. No runtime or rollout change.
+Done. The [worker handoff](engineering/agent-work-plan.md) and 50 unclaimed
+tasks (0195–0244) cover equal web and MCP access for every model, timeline
+and undo, paired recovery and a replaceable reader. Of these, 22 have
+literal supervised scopes. Optional profiles, locks and proposals are
+independent of baseline parity. Entry points are 0195, 0214 and 0233.
+Checked context, test targets, dependency closure and supervision boundaries.
+APK verification and gate passed on `30b9663`. Independent review was not
+required for this low-risk planning task. No runtime, dependency, publication
+or deployment changes. Implementation checks are future work.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798547268879-ce7qsf","role":"implement","status":"done","reason":"Planning only. Committed task contracts passed structure, file scope, lint and gate.","commitIds":["30b9663cac5ca778e8d25c3570040aa036b66d11"],"diffId":"candidate:13a3eaa166895c70b21ce0ddc246c0df4f25fddf36ab9914f785c9484a154f62","evidence":["evidence-1798547271351-jxu39k","docs/engineering/agent-work-plan.md"],"provenance":{"owner":"codex-plan194"},"reviewFindings":[]}
+```
 
 ### 0193 · Localized cards and Release Watcher history
 

@@ -1,6 +1,6 @@
 # Task 0194 - Plan MCP parity, history, recovery and reading
 
-State: doing
+State: done
 Owner: codex-plan194
 Mode: mvp
 Lane: planning
