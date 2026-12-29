@@ -93,6 +93,21 @@ func TestArtworkRoutesRequireSessionAndRespectOptOut(t *testing.T) {
 	expectFailure(t, resp, raw, http.StatusConflict, "config_error")
 }
 
+func TestDiscoverBookBoundary(t *testing.T) {
+	srv, cookie, csrf := artworkTestServer(t, true)
+	path := "/api/v1/artwork/discover-book"
+	headers := map[string]string{"Cookie": cookie.String()}
+	in := map[string]any{"work_id": "absent"}
+	resp, raw := doJSON(t, srv, http.MethodPost, path, headers, in)
+	expectFailure(t, resp, raw, http.StatusForbidden, "forbidden")
+	headers["X-CSRF-Token"] = csrf
+	resp, raw = doJSON(t, srv, http.MethodPost, path, headers, in)
+	expectFailure(t, resp, raw, http.StatusNotFound, "not_found")
+	in["title"] = "arbitrary"
+	resp, raw = doJSON(t, srv, http.MethodPost, path, headers, in)
+	expectFailure(t, resp, raw, http.StatusBadRequest, "invalid_argument")
+}
+
 func TestArtworkSearchCanonicalizesDomainKinds(t *testing.T) {
 	srv, cookie, csrf := artworkTestServer(t, true)
 	headers := map[string]string{"Cookie": cookie.String(), "X-CSRF-Token": csrf}

@@ -36,6 +36,7 @@ All paths below are relative to `/api/v1`. JSON-only request bodies, unknown mut
 | --- | --- | --- |
 | 0024 | POST/GET/DELETE `/session` | Owner login/session/logout; transport only |
 | 0025 | GET `/works`, `/works/{id}`, `/editions/{id}` | SearchLibrary, GetWork, GetEdition |
+| 0192 | POST `/artwork/discover-book` | Session and CSRF. Takes `work_id` and optional `skip_cover` for a saved active book. Returns `status` (matched, not_found or ambiguous), `titles_added`, `links_added` and `cover_saved`. GetWork includes optional `catalog_links` with kind, external_id, title, url and anchor. Stale revision or conflicting anchor returns 409. |
 | 0026 | POST `/additions/resolve`, `/works`, `/works/{id}/editions`; PATCH `/works/{id}/titles`, `/editions/{id}` | ResolveAddition, CreateLibraryEntry, AddEdition, CorrectTitles, UpdateEdition metadata |
 | 0027 | POST `/editions/{id}/progress`, `/editions/{id}/consumption`; GET `/editions/{id}/history` | RecordProgress, SetConsumption, GetHistory (history evolves as dimensions land) |
 | 0028 | POST `/editions/{id}/intention`, `/editions/{id}/ratings`, `/editions/{id}/references`; POST/PATCH `/notes[/{id}]`; POST/DELETE `/tags/assignments` | SetIntention, RecordRating, Add/RetireReference, Add/ReviseNote, SetTag |

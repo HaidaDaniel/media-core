@@ -333,6 +333,10 @@ func (s *Service) GetWork(ctx context.Context, workID string) (WorkView, error) 
 		return WorkView{}, mapStoreError(err, base)
 	}
 	view := workViewFrom(w, editions)
+	view.CatalogLinks, err = s.db.CatalogLinks(ctx, workID)
+	if err != nil {
+		return WorkView{}, mapStoreError(err, base)
+	}
 	if s.artworkServing {
 		artwork, err := s.db.ArtworkForWorks(ctx, []string{workID})
 		if err != nil {

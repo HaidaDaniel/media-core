@@ -11,6 +11,7 @@ import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { TagsPanel } from "../annotations/TagsPanel";
 import { CoverImage } from "../artwork/CoverImage";
+import { BookCatalog } from "../artwork/BookCatalog";
 import { CoverPicker } from "../artwork/CoverPicker";
 import type { ArtworkView } from "../artwork/artworkApi";
 import { Button } from "../ui";
@@ -368,6 +369,8 @@ export function WorkPage(): JSX.Element {
         </div>
       </div>
 
+      {!work.archived_at && work.editions.some(e => isBook(e.kind)) &&
+        <BookCatalog key={work.id} work={work} update={setWork} />}
       {workError !== null && (
         <div className="library-error">
           <p role="alert">The work could not be refreshed: {workError}</p>

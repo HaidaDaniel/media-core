@@ -66,6 +66,7 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 	if s.artwork != nil {
 		mux.Handle("GET /api/v1/artwork/providers", read(s.handleArtworkProviders))
 		mux.Handle("POST /api/v1/artwork/search", write(s.handleArtworkSearch))
+		mux.Handle("POST /api/v1/artwork/discover-book", write(s.handleDiscoverBook))
 		mux.Handle("POST /api/v1/artwork/select", write(s.handleArtworkSelect))
 		mux.Handle("POST /api/v1/artwork/find-missing", write(s.handleArtworkFindMissing))
 		mux.Handle("GET /api/v1/artwork/preview/{token}/image", read(s.handleArtworkPreviewImage))

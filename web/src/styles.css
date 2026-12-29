@@ -1026,8 +1026,29 @@ legend {
 
 .detail-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.catalog-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: .9rem;
+}
+
+.book-catalog {
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.book-catalog .reader-link, .read-book {
+  font-weight: 600;
+  padding-inline: var(--space-2);
 }
 
 .quick-add-result {

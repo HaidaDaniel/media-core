@@ -870,3 +870,11 @@ evidence separately after the automated run. The final gate passed.
 ```json
 {"protocol":"apk-worker-v1","runId":"verify-1798473129746-j9d18r","status":"done","role":"implement","commitIds":["5c69ead","465a329"],"diffId":"candidate:9d60de0411de1b1b70323beb12433b2f89ee7f80b0093d5d0e3e43c9f5eb2e1f","provenance":{"owner":"codex-qa191","platform":"codex"},"evidence":["evidence-1798473141368-ilnfg2","evidence-1798473141372-yy0n2k","evidence-1798473245651-4qeywf"],"reviewFindings":[],"reason":"All three required checks passed on the committed candidate."}
 ```
+
+### 0192 · Book discovery
+
+In progress. On the installed 0191 build, Chromium followed all 33 reader
+links across 28 imported works and verified the opening text hashes and
+the inventory of 13,941 segments. The cover picker returned no web novel
+covers for the same book in Russian, Japanese and English. Shikimori
+returned the exact novel, two translations of its title and two adaptations.

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JSX } from "react";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
-import { ApiError } from "../api/client";
+import { ApiError, post } from "../api/client";
 import type { AdditionResultWire, ResolveWire } from "./addApi";
 import { Notifications } from "../ui/Notifications";
 import { QuickAddPage } from "./QuickAddPage";
@@ -14,6 +14,11 @@ const { mockResolve, mockCreate, mockSearch, mockSelect } = vi.hoisted(() => ({
   mockCreate: vi.fn(),
   mockSearch: vi.fn(),
   mockSelect: vi.fn(),
+}));
+
+vi.mock("../api/client", async (original) => ({
+  ...await original<typeof import("../api/client")>(),
+  post: vi.fn(),
 }));
 
 vi.mock("./addApi", () => ({
@@ -75,6 +80,20 @@ afterEach(() => {
 });
 
 describe("quick add with cover discovery", () => {
+  it.each([true, false])("discovers a new book only when enabled (%s)", async (enabled) => {
+    vi.mocked(post).mockRejectedValue(new Error("offline"));
+    renderAdd();
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "花" } });
+    fireEvent.change(screen.getByLabelText("Medium (optional)"), { target: { value: "web_novel" } });
+    if (!enabled) fireEvent.click(screen.getByLabelText(/Send book titles/));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect((await screen.findByTestId("probe")).textContent).toBe("e-7");
+    if (enabled) {
+      expect(post).toHaveBeenCalledWith("/artwork/discover-book", { work_id: "w-7", skip_cover: false });
+      await screen.findByText("Could not update book details");
+    } else expect(post).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("reports the actual attachment result after navigation (saved=%s)", async (saved) => {
     let finish!: () => void;
     mockSelect.mockReturnValueOnce(new Promise((resolve, reject) => {

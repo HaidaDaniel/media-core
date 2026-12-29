@@ -311,3 +311,21 @@ with Git 2.43.0 and `python3 scripts/check-planning.py` passed with
 Python 3.12.3. These check the record and planning consistency. The
 three operator replies above supply the separate manual evidence.
 No application behaviour or deployment was tested by these checks.
+
+## ADR-0029 — Book titles, posters and adaptations
+
+On 2026-12-29 the operator requested automatic title and cover lookup for
+new books and approved applying it to existing books after a backup.
+This extends the earlier manual-only artwork scope. Web creation offers an
+enabled-by-default option to query Shikimori with titles. Existing work
+and edition pages make the same operation available on demand. Viewing a
+record, ordinary edits, scans and reading never request remote metadata.
+
+The session endpoint runs separately after a successful create. Require an
+unambiguous exact novel and use its catalog ID as an immutable anchor.
+Migration 0025 stores bounded evidence links independently from personal
+editions and relations. Add sourced aliases without replacing preferred
+or retired titles. Commit changes under a work revision check and only fill
+an empty cover slot with a validated cached image. Preserve manual choices,
+reading state, monitoring and source bindings. A lookup failure leaves
+the saved book available for immediate use and retry.

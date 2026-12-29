@@ -141,6 +141,23 @@ func (s *Service) Search(ctx context.Context, in SearchInput) ([]ScoredCandidate
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			found, err := p.Search(ctx, in.Title, in.Kind, searchLimit)
+			if shiki, ok := p.(*shikimoriProvider); ok && err == nil {
+				// Scoring alone cannot recover a record the first query missed.
+				names := catalogQueries(append([]string{in.Title}, in.Alternatives...))
+				for _, name := range names {
+					if name == in.Title {
+						continue
+					}
+					if matches := Match(in, found); len(matches) > 0 && matches[0].Score == 1 && matches[0].ImageURL != "" {
+						break
+					}
+					more, e := shiki.Search(ctx, name, in.Kind, searchLimit)
+					if e != nil {
+						break
+					}
+					found = append(found, more...)
+				}
+			}
 			results[index] = providerResult{found: found, err: err}
 		}(i, provider)
 	}
@@ -369,7 +386,15 @@ func (s *Service) FindMissing(ctx context.Context, cursor string, limit int) (Mi
 			items = append(items, item)
 			continue
 		}
-		candidates, err := s.Search(ctx, SearchInput{Title: w.Title, Kind: kind})
+		input := SearchInput{Title: w.Title, Kind: kind}
+		if work, e := s.db.GetWork(ctx, w.ID); e == nil {
+			for _, t := range work.Titles {
+				if t.Text != w.Title && len([]rune(t.Text)) <= 200 && len(input.Alternatives) < 5 {
+					input.Alternatives = append(input.Alternatives, t.Text)
+				}
+			}
+		}
+		candidates, err := s.Search(ctx, input)
 		if err != nil {
 			item.Status = "error"
 			if ctx.Err() != nil {

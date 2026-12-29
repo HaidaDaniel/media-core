@@ -58,6 +58,7 @@ var exportTableRegistry = []struct {
 }{
 	{"works", "id"},
 	{"work_titles", "id"},
+	{"work_catalog_links", "work_id, kind, external_id"},
 	{"editions", "id"},
 	{"edition_titles", "id"},
 	{"publication_observations", "observed_at, recorded_at, id"},

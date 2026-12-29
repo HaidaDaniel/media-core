@@ -91,11 +91,6 @@ func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Ti
 	if err := validateArtworkInput(in); err != nil {
 		return ArtworkRecord{}, err
 	}
-	id, err := domain.NewUUID()
-	if err != nil {
-		return ArtworkRecord{}, err
-	}
-	stamp := instantUTC(now)
 	tx, err := d.beginImmediate(ctx)
 	if err != nil {
 		return ArtworkRecord{}, fmt.Errorf("store: begin artwork save: %w", err)
@@ -120,6 +115,7 @@ func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Ti
 			return ArtworkRecord{}, fmt.Errorf("store: artwork edition belongs to another work")
 		}
 	}
+	stamp := instantUTC(now)
 	var existing int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM work_artwork
 		WHERE work_id = ? AND COALESCE(edition_id, '') = COALESCE(?, '') AND retired_at IS NULL`,
@@ -136,25 +132,38 @@ func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Ti
 			return ArtworkRecord{}, fmt.Errorf("store: retire replaced artwork: %w", err)
 		}
 	}
+	record, err := insertArtwork(ctx, tx, in, now, true)
+	if err != nil {
+		return ArtworkRecord{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ArtworkRecord{}, fmt.Errorf("store: commit artwork: %w", err)
+	}
+	return record, nil
+}
+
+func insertArtwork(ctx context.Context, tx *sql.Tx, in ArtworkInput, now time.Time, selected bool) (ArtworkRecord, error) {
+	id, err := domain.NewUUID()
+	if err != nil {
+		return ArtworkRecord{}, err
+	}
+	stamp := instantUTC(now)
 	_, err = tx.ExecContext(ctx, `INSERT INTO work_artwork
 		(id, work_id, edition_id, provider, external_id, title, source_url,
 		 attribution_url, kind, local_ref, mime_type, byte_size,
 		 selected_by_user, provenance, created_at, updated_at, retired_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, NULL)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
 		id, in.WorkID, in.EditionID, in.Provider, in.ExternalID, in.Title,
 		in.SourceURL, in.AttributionURL, in.Kind, in.LocalRef, in.MIMEType,
-		in.ByteSize, in.Provenance, stamp, stamp)
+		in.ByteSize, selected, in.Provenance, stamp, stamp)
 	if err != nil {
 		return ArtworkRecord{}, fmt.Errorf("store: insert artwork: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return ArtworkRecord{}, fmt.Errorf("store: commit artwork: %w", err)
 	}
 	return ArtworkRecord{
 		ID: id, WorkID: in.WorkID, EditionID: in.EditionID, Provider: in.Provider,
 		ExternalID: in.ExternalID, Title: in.Title, SourceURL: in.SourceURL,
 		AttributionURL: in.AttributionURL, Kind: in.Kind, LocalRef: in.LocalRef,
-		MIMEType: in.MIMEType, ByteSize: in.ByteSize, SelectedByUser: true,
+		MIMEType: in.MIMEType, ByteSize: in.ByteSize, SelectedByUser: selected,
 		Provenance: in.Provenance, CreatedAt: now, UpdatedAt: now,
 	}, nil
 }

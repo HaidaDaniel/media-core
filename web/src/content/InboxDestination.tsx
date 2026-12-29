@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBookDiscovery } from "../artwork/BookCatalog";
 import { createWork, resolveAddition, type AdditionPayload, type CreateOptions } from "../add/addApi";
 import { ApiError, newRequestID } from "../api/client";
 import { listWorks, type LibraryListWire } from "../library/libraryApi";
@@ -96,6 +97,7 @@ function NewBook({ title: initialTitle, language: initialLanguage, onChoose, bus
   const [title, setTitle] = useState(initialTitle);
   const [language, setLanguage] = useState(initialLanguage);
   const [kind, setKind] = useState("book");
+  const discovery = useBookDiscovery();
   const [choice, setChoice] = useState<Creation>();
   const [candidates, setCandidates] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -146,6 +148,7 @@ function NewBook({ title: initialTitle, language: initialLanguage, onChoose, bus
     try {
       const result = await createWork(choice.payload, choice.options);
       if (!result.work_id || !result.edition_id || !result.created) throw new Error();
+      discovery.start(result.work_id);
       onChoose({ work: result.work_id, edition: result.edition_id });
     } catch (err) {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500 && !err.retryable) {
@@ -177,6 +180,7 @@ function NewBook({ title: initialTitle, language: initialLanguage, onChoose, bus
       {candidates.map(id => <div key={id}><a className="reader-link" href={"/works/" + encodeURIComponent(id)}>Review work {id}</a></div>)}
       <Button disabled={busy} onClick={() => find(title.trim())}>Search this title</Button>
     </>}
+    {choice && discovery.option}
     {choice && <Button variant="primary" disabled={busy} onClick={() => void create()}>
       {uncertain ? "Retry book creation" : choice.options.choice ? "Create a distinct book" : "Create book"}
     </Button>}

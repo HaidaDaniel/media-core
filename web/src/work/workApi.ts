@@ -24,6 +24,7 @@ export interface EditionSummaryWire {
 // frozen work view carries no notes field, so notes arrive with each edition
 // detail rather than here.
 export interface WorkViewWire {
+  catalog_links?: { kind: string; external_id: string; title: string; url: string; anchor: boolean }[];
   tags?: string[];
   id: string;
   revision: number;

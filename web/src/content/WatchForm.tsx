@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useBookDiscovery } from "../artwork/BookCatalog";
 import { ApiError, newRequestID } from "../api/client";
 import { Button, Input } from "../ui";
 import { getWork, type WorkViewWire } from "../work/workApi";
@@ -70,6 +71,7 @@ interface Props {
 export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved }: Props) {
   const pinned = !!edition && !!initialURL;
   const [url, setUrl] = useState(initialURL);
+  const discovery = useBookDiscovery();
   // Only typed metadata or the current edition can supply a fallback.
   // A discovered title belongs to the preview that returned it.
   const [title, setTitle] = useState(initialTitle);
@@ -127,6 +129,7 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
       // An unbound monitoring failure carries no catalog decision. Keep
       // the preview token for explicit local fallback on the same book.
       setView(next.issue && !next.bound ? { ...view, issue: next.issue } : next);
+      if (!view.bound && request.expect_new && next.bound && next.work_id) discovery.start(next.work_id);
       if (optionalID.current && next.issue === "watcher_reconciliation_required") optionalID.current.open = true;
       if (next.bound && next.issue && !view.bound) {
         // Local binding commits before watch creation. Refresh the edition
@@ -181,6 +184,7 @@ export function WatchForm({ edition, initialURL = "", initialTitle = "", onSaved
         </>}
         {!saved && !candidates && !!view.title && !view.link && <>
           <span>{distinct ? "Create a separate work" : view.edition_id ? "Use the selected edition" : "Create a new web novel"}</span>
+          {!view.bound && !view.edition_id && discovery.option}
           {!view.bound && <Button onClick={() => void save(false)}>Save locally</Button>}
           {!view.issue && <Button variant="primary" onClick={() => void save(true)}>
             {view.remote ? "Connect existing watch" : view.bound ? "Start monitoring" : "Save and monitor"}

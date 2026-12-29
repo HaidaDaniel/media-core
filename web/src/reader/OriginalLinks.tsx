@@ -14,7 +14,9 @@ export function ReadOriginal({ view }: { view: SourceViewWire }) {
   if (!inventory || inventory.inventory_sha256 !== source.current_revision || !first) return null;
   const path = [source.edition_id, source.source.provider, source.source.id, source.current_revision, first]
     .map(encodeURIComponent).join("/");
-  return <a className="reader-link" href={"/read/" + path}>Read original · {source.title} ({source.language})</a>;
+  const label = source.language === "ru" ? "Читать на русском" :
+    source.language === "ja" ? "Читать на японском" : "Read original";
+  return <a className="reader-link read-book" href={"/read/" + path}>{label} · {source.title} ({source.language})</a>;
 }
 
 export function OriginalLinks({ edition, work }: { edition: string; work: string }) {
@@ -40,12 +42,12 @@ export function OriginalLinks({ edition, work }: { edition: string; work: string
   if (failed) return <p className="form-error">Originals unavailable. Reload to retry.</p>;
   if (!available) return null;
   return <div>
-    <a className="reader-link" href={inboxLink({ work, edition })}>Attach a staged book</a>
     {sources.map(view => <div key={view.source.source_id} className="content-form">
       <ReadOriginal view={view} />
       <a className="reader-link" href={contentLink({
         work, edition, provider: view.source.source.provider, source: view.source.source.id,
       })}>Open content · {view.source.title} ({view.source.source.provider}/{view.source.source.id})</a>
     </div>)}
+    <a className="reader-link" href={inboxLink({ work, edition })}>Attach a staged book</a>
   </div>;
 }

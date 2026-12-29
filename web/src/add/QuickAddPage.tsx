@@ -11,6 +11,8 @@ import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError, newRequestID } from "../api/client";
 import { useNotify } from "../ui/Notifications";
+import { useBookDiscovery } from "../artwork/BookCatalog";
+import { isBook } from "../reader/OriginalLinks";
 import { CoverPicker } from "../artwork/CoverPicker";
 import {
   previewTokenFromImageUrl,
@@ -72,6 +74,7 @@ export function QuickAddPage(): JSX.Element {
   const navigate = useNavigate();
 
   const notify = useNotify();
+  const discovery = useBookDiscovery();
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState("");
   const [kind, setKind] = useState("");
@@ -132,7 +135,7 @@ export function QuickAddPage(): JSX.Element {
 
   function runCreate(action: CreateAction): void {
     setPhase({ name: "creating", action });
-    const attempt = (): Promise<{ path: string; workId: string; editionId: string | null }> => {
+    const attempt = (): Promise<{ path: string; workId: string; editionId: string | null; created: boolean }> => {
       const { options, payload } = action;
       switch (action.kind) {
         case "create":
@@ -140,29 +143,33 @@ export function QuickAddPage(): JSX.Element {
             path: targetPathFor(r),
             workId: r.work_id,
             editionId: r.edition_id,
+            created: r.created,
           }));
         case "use_existing":
           return createWork(payload, options).then((r) => ({
             path: existingWorkPath(r.work_id),
             workId: r.work_id,
             editionId: r.edition_id,
+            created: false,
           }));
         case "add_edition":
           return addEdition(action.workId, payload, options).then((r) => ({
             path: targetPathFor(r),
             workId: r.work_id,
             editionId: r.edition_id,
+            created: r.created,
           }));
         case "create_distinct":
           return createWork(payload, options).then((r) => ({
             path: targetPathFor(r),
             workId: r.work_id,
             editionId: r.edition_id,
+            created: r.created,
           }));
       }
     };
     attempt()
-      .then(({ path, workId, editionId }) => {
+      .then(({ path, workId, editionId, created }) => {
         // A picked cover is attached after the record exists. This is a
         // best-effort follow-up: a failed artwork write never undoes a
         // successful creation or delays navigation.
@@ -182,6 +189,7 @@ export function QuickAddPage(): JSX.Element {
             }),
           );
         }
+        if (created && editionId && isBook(action.payload.kind ?? "")) discovery.start(workId, cover !== null);
         navigate(path);
       })
       .catch((err: unknown) => {
@@ -305,6 +313,7 @@ export function QuickAddPage(): JSX.Element {
             ))}
           </Select>
         </label>
+        {isBook(kind) && discovery.option}
         {kind === "other" && (
           <label className="library-field">
             <span>Other label (required for "other")</span>

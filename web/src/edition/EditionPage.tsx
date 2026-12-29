@@ -15,7 +15,8 @@ import { CoverPicker } from "../artwork/CoverPicker";
 import type { ArtworkView } from "../artwork/artworkApi";
 import { Button } from "../ui";
 import { isBook, OriginalLinks } from "../reader/OriginalLinks";
-import { getWork } from "../work/workApi";
+import { getWork, type WorkViewWire } from "../work/workApi";
+import { BookCatalog } from "../artwork/BookCatalog";
 import { getAnnotatedEdition, type AnnotatedEditionView } from "../annotations/annotationsApi";
 import { IntentionPanel } from "../annotations/IntentionPanel";
 import { NotesPanel } from "../annotations/NotesPanel";
@@ -96,7 +97,8 @@ export function EditionPage(): JSX.Element {
 
   const [edition, setEdition] = useState<AnnotatedEditionView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [workTitle, setWorkTitle] = useState<string | null>(null);
+  const [parent, setParent] = useState<WorkViewWire | null>(null);
+  const work = parent?.id === edition?.work_id ? parent : null;
   const [history, setHistory] = useState<HistoryListWire | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
@@ -173,7 +175,7 @@ export function EditionPage(): JSX.Element {
       } else {
         setHistoryError(errorMessage(histRes.error));
       }
-      if (workRes.ok) setWorkTitle(preferredTitle(workRes.value.titles) ?? ed.work_id);
+      setParent(workRes.ok ? workRes.value : null);
       return true;
     } catch (e) {
       if (generation.current !== gen) return false;
@@ -420,13 +422,13 @@ export function EditionPage(): JSX.Element {
           <p>
             Work:{" "}
             <Link to={`/works/${encodeURIComponent(edition.work_id)}`}>
-              {workTitle ?? edition.work_id}
+              {(work && preferredTitle(work.titles)) ?? edition.work_id}
             </Link>
           </p>
         </div>
         <div className="detail-actions">
           <CoverImage
-            src={edition.artwork?.image_url ?? null}
+            src={edition.artwork?.image_url ?? (isBook(edition.kind) && work?.artwork?.image_url || null)}
             label={preferred?.text}
             className="detail-cover"
           />
@@ -441,6 +443,8 @@ export function EditionPage(): JSX.Element {
       )}
 
       {isBook(edition.kind) && <OriginalLinks key={edition.id} work={edition.work_id} edition={edition.id} />}
+      {isBook(edition.kind) && work && !work.archived_at &&
+        <BookCatalog key={work.id} work={work} update={setParent} aliases />}
       <h3>Progress</h3>
       {progressRecords.length > 0 ? (
         <ul className="library-list">

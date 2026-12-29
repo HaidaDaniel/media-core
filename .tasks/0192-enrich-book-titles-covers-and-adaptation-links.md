@@ -1,7 +1,7 @@
 # Task 0192 - Enrich book titles covers and adaptation links
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-catalog192
 Mode: mvp
 Lane: implementation
 Type: feature

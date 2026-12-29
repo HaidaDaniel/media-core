@@ -111,6 +111,40 @@ func (s *Server) handleArtworkSearch(w http.ResponseWriter, r *http.Request) {
 	writeSuccess(w, map[string]any{"candidates": result})
 }
 
+// The operator can request a lookup only for a saved book. All names and
+// candidate URLs are resolved on the server, including on repeat requests.
+func (s *Server) handleDiscoverBook(w http.ResponseWriter, r *http.Request) {
+	if err := s.requireArtwork(); err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	var body struct {
+		WorkID    string `json:"work_id"`
+		SkipCover bool   `json:"skip_cover"`
+	}
+	if err := decodeBody(r, &body); err != nil || body.WorkID == "" || len(body.WorkID) > 64 {
+		writeError(w, http.StatusBadRequest, app.NewAppError(app.ErrInvalidArgument, "a saved work is required"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), artworkRequestBudget)
+	defer cancel()
+	result, err := s.artwork.DiscoverBook(ctx, body.WorkID, body.SkipCover)
+	switch {
+	case err == nil:
+		writeSuccess(w, result)
+	case errors.Is(err, store.ErrRevisionMismatch):
+		writeError(w, http.StatusConflict, app.NewAppError(app.ErrConflict, "book or catalog match changed, reload before retrying"))
+	case errors.Is(err, store.ErrWorkNotFound):
+		writeError(w, http.StatusNotFound, app.NewAppError(app.ErrNotFound, "book not found"))
+	case errors.Is(err, artwork.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, app.NewAppError(app.ErrInvalidArgument, "an active book edition is required"))
+	case errors.Is(err, artwork.ErrDisabled):
+		writeError(w, http.StatusConflict, artworkError(err))
+	default:
+		writeError(w, http.StatusInternalServerError, artworkError(err))
+	}
+}
+
 func (s *Server) handleArtworkSelect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		s.notFoundHandler(w, r)

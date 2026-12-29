@@ -263,17 +263,44 @@ func (p *shikimoriProvider) Label() string          { return "Shikimori" }
 func (p *shikimoriProvider) AttributionURL() string { return shikimoriBase + "/" }
 func (p *shikimoriProvider) Kinds() []Kind          { return []Kind{p.kind} }
 
-func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind, limit int) ([]Candidate, error) {
-	if kind != p.kind {
-		return nil, nil
+type shikiMedia struct {
+	ID, Name, Russian, Japanese, English, Kind, URL string
+	Poster                                          struct{ PreviewURL, OriginalURL string }
+}
+
+type shikiResult struct {
+	shikiMedia
+	Related []struct {
+		RelationKind string
+		Manga, Anime *shikiMedia
 	}
-	field := "animes"
-	if kind == KindManga {
-		field = "mangas"
+}
+
+func (m shikiMedia) isNovel() bool { return m.Kind == "light_novel" || m.Kind == "novel" }
+
+func (m shikiMedia) image() string {
+	preview, err := url.Parse(m.Poster.PreviewURL)
+	if err != nil || m.Poster.PreviewURL == "" || strings.HasSuffix(strings.ToLower(preview.Path), ".webp") {
+		return m.Poster.OriginalURL
+	}
+	return m.Poster.PreviewURL
+}
+
+// Shikimori indexes manga and novels together. Use kind for the cover
+// and explicit adaptation edges for related media, never search position.
+func (p *shikimoriProvider) lookup(ctx context.Context, title string, limit int, related bool) ([]shikiResult, error) {
+	field := "mangas"
+	if p.kind == KindAnime {
+		field = "animes"
+	}
+	const names = "id name russian japanese english kind url"
+	extra := ""
+	if related {
+		extra = "related { relationKind anime { " + names + " } manga { " + names + " } }"
 	}
 	query := fmt.Sprintf(`query($q: String!, $n: PositiveInt!) { %s(search: $q, limit: $n) {
-		id name russian kind url poster { previewUrl originalUrl }
-	} }`, field)
+   %s poster { previewUrl originalUrl } %s
+ } }`, field, names, extra)
 	payload, err := json.Marshal(map[string]any{
 		"query":     query,
 		"variables": map[string]any{"q": title, "n": boundLimit(limit)},
@@ -290,45 +317,36 @@ func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind,
 		return nil, err
 	}
 	var doc struct {
-		Errors []json.RawMessage `json:"errors"`
-		Data   map[string][]struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Russian string `json:"russian"`
-			Kind    string `json:"kind"`
-			URL     string `json:"url"`
-			Poster  struct {
-				PreviewURL  string `json:"previewUrl"`
-				OriginalURL string `json:"originalUrl"`
-			} `json:"poster"`
-		} `json:"data"`
+		Errors []json.RawMessage
+		Data   map[string][]shikiResult
 	}
 	if err := decodeJSON(res.Body, &doc); err != nil {
 		return nil, err
 	}
-	if len(doc.Errors) > 0 && len(doc.Data[field]) == 0 {
+	rows, ok := doc.Data[field]
+	if len(doc.Errors) > 0 || !ok || rows == nil {
 		return nil, ErrUpstream
 	}
-	out := []Candidate{}
-	for _, item := range doc.Data[field] {
-		if item.ID == "" || item.Name == "" {
+	return rows[:min(len(rows), boundLimit(limit))], nil
+}
+
+func (p *shikimoriProvider) Search(ctx context.Context, title string, kind Kind, limit int) ([]Candidate, error) {
+	if p.kind != kind {
+		return nil, nil
+	}
+	rows, err := p.lookup(ctx, title, limit, false)
+	if err != nil {
+		return nil, err
+	}
+	var out []Candidate
+	for _, item := range rows {
+		if item.ID == "" || item.Name == "" || item.isNovel() != (kind == KindBook) {
 			continue
-		}
-		alts := []string{}
-		if item.Russian != "" {
-			alts = append(alts, item.Russian)
-		}
-		image := item.Poster.PreviewURL
-		// WebP thumbnails cannot be decoded by the cache. Originals still
-		// go through the same host, byte, MIME and dimension checks.
-		preview, err := url.Parse(image)
-		if image == "" || err != nil || strings.HasSuffix(strings.ToLower(preview.Path), ".webp") {
-			image = item.Poster.OriginalURL
 		}
 		out = append(out, Candidate{
 			Provider: p.ID(), ExternalID: item.ID, Title: item.Name,
-			AlternativeTitles: alts, Kind: kind,
-			SourceURL: item.URL, AttributionURL: p.AttributionURL(), ImageURL: image,
+			AlternativeTitles: dedupeStrings([]string{item.Russian, item.Japanese, item.English}), Kind: kind,
+			SourceURL: item.URL, AttributionURL: p.AttributionURL(), ImageURL: item.image(),
 		})
 	}
 	return out, nil
@@ -370,6 +388,7 @@ func NewDefault() (*Registry, *safeClient) {
 		&kitsuProvider{client: client, kind: KindManga},
 		&shikimoriProvider{client: client, kind: KindManga},
 		&mangadexProvider{client: client},
+		&shikimoriProvider{client: client, kind: KindBook},
 		&openLibraryProvider{client: client},
 	), client
 }

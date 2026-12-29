@@ -48,6 +48,13 @@ current revision, chapter inventory and download progress.
 
 ### Cover searches and confirmations
 
+When creating a book through Quick Add, inbox or a new Narou binding, a checked
+option sends titles to Shikimori after creation. Clear it to skip lookup.
+The signed-in shell reports additions, ambiguous results and failures.
+**Find titles & adaptations** retries this lookup on a saved book. Links
+open the catalog record. **Читать на русском** and **Читать на японском**
+open the corresponding locally available text at its first stored chapter.
+
 **Find a cover** starts with the preferred title. Pick a saved alias or edit
 the search field, then press **Search for covers**. A work with multiple
 edition kinds offers those kinds. A work without a medium lets you choose
