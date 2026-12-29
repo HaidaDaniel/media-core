@@ -181,8 +181,15 @@ func catalogMetadata(hit *shikiResult, rows []shikiResult) ([]store.TitleInput, 
 			addName(row.Russian, "ru", domain.TitleLocalized, row.URL)
 		}
 		for _, edge := range row.Related {
-			if edge.RelationKind == "adaptation" && edge.Anime != nil && sameName(edge.Anime.Japanese, hit.Japanese) {
-				add(edge.Anime, "anime")
+			anime := edge.Anime
+			if edge.RelationKind != "adaptation" || anime == nil {
+				continue
+			}
+			// An adaptation may have a shorter original title. In that
+			// case require both localized titles on the linked manga.
+			if sameName(anime.Japanese, hit.Japanese) ||
+				(sameName(anime.Russian, row.Russian) && sameName(anime.English, row.English)) {
+				add(anime, "anime")
 			}
 		}
 	}

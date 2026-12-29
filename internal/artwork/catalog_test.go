@@ -32,6 +32,16 @@ func TestCatalogRequiresExactNovel(t *testing.T) {
 			t.Fatal("false positive", names)
 		}
 	}
+	anime := rows[1].Related[0].Anime
+	anime.Japanese = "魔法"
+	anime.Russian, rows[1].Russian = "Магия", "Магия"
+	if _, links := catalogMetadata(&rows[0], rows); len(links) != 2 {
+		t.Fatal("one localized match is insufficient")
+	}
+	anime.English = rows[1].English
+	if _, links := catalogMetadata(&rows[0], rows); len(links) != 3 {
+		t.Fatal("missed an adaptation with two corroborating titles")
+	}
 	second := rows[0]
 	second.ID = "26"
 	second.URL = "https://shikimori.io/ranobe/26"

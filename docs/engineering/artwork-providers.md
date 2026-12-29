@@ -40,7 +40,8 @@ Keep Open Library for the manual picker. For a unique exact novel, save
 available Japanese, romanized, Russian and English aliases and up to 16
 catalog links. Follow only explicit adaptation edges in the response.
 A linked manga with the same original title may supply missing translations
-and same-title anime adaptations. A missing field stays unknown.
+and anime adaptations with the same original title or both the same
+Russian and English titles. A missing field stays unknown.
 
 ## Optional, not enabled
 

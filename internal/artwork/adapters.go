@@ -294,13 +294,19 @@ func (p *shikimoriProvider) lookup(ctx context.Context, title string, limit int,
 		field = "animes"
 	}
 	const names = "id name russian japanese english kind url"
+	filter := ""
+	if p.kind == KindBook && !related {
+		// The manual picker needs novel posters only. Discovery also
+		// needs linked manga rows for their translation and anime edges.
+		filter = `, kind: "light_novel,novel"`
+	}
 	extra := ""
 	if related {
 		extra = "related { relationKind anime { " + names + " } manga { " + names + " } }"
 	}
-	query := fmt.Sprintf(`query($q: String!, $n: PositiveInt!) { %s(search: $q, limit: $n) {
+	query := fmt.Sprintf(`query($q: String!, $n: PositiveInt!) { %s(search: $q, limit: $n%s) {
    %s poster { previewUrl originalUrl } %s
- } }`, field, names, extra)
+ } }`, field, filter, names, extra)
 	payload, err := json.Marshal(map[string]any{
 		"query":     query,
 		"variables": map[string]any{"q": title, "n": boundLimit(limit)},
