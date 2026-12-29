@@ -1,5 +1,11 @@
 # Progress
 
+### 0194 · MCP parity, history, recovery and reading plan
+
+In progress. The owner requests equivalent web and MCP capabilities for
+every model, with restrictions only by explicit choice. Scope is local
+planning and worker handoff. No runtime or rollout change.
+
 ### 0193 · Localized cards and Release Watcher history
 
 Done. One active Narou subscription with source n2166fe matches

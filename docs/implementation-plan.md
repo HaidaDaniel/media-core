@@ -4,6 +4,10 @@ The inventory covers implementation tasks from 0005 onward, including follow-up 
 
 Task Markdown defines context, editable paths, steps, invariants, acceptance, negative cases, focused verification and review questions. Each task records its own evidence against JSON verification entries. Use the pinned APK 0.6.6 build and the [file ownership rules](task-system.md).
 
+The [handoff for 0195–0244](engineering/agent-work-plan.md) groups work by
+dependency and risk. It includes the existing reader prerequisites, opt-in
+policies and the distinction between deployment preparation and activation.
+
 ## Task inventory and explicit dependency summary
 
 Each row lists direct dependencies; numbering is not execution order (0049 is an early M1 task). The Initial state column records the state at registration, not the current lifecycle state; owners and evidence are managed by APK.
@@ -230,6 +234,57 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0191](../.tasks/0191-fix-library-search-and-restore-paged-results-after-navigation.md) | Fix library search and restore paged results after navigation | 0190 | medium | W1 | todo |
 | [0192](../.tasks/0192-enrich-book-titles-covers-and-adaptation-links.md) | Enrich book titles covers and adaptation links | 0191 | high | W1 | todo |
 | [0193](../.tasks/0193-localize-library-cards-and-show-release-watcher-history.md) | Localize library cards and show Release Watcher history | 0192 | high | W1 | todo |
+| [0194](../.tasks/0194-plan-mcp-parity-history-recovery-and-reading.md) | Plan MCP parity, history, recovery and reading | 0193 | low | W6 | todo |
+| [0195](../.tasks/0195-map-web-actions-to-mcp.md) | Map web operations to MCP contracts and fixtures | 0194 | low | W6 | todo |
+| [0196](../.tasks/0196-read-library-inventory-and-download-state.md) | Read library inventory and job state through MCP | 0195 | medium | W6 | todo |
+| [0197](../.tasks/0197-attribute-and-group-library-changes.md) | Attribute library requests at trusted entry points | 0195 | high | W6 | todo |
+| [0198](../.tasks/0198-record-transactional-change-events.md) | Append durable history in the same SQLite transaction | 0197 | high | W6 | todo |
+| [0199](../.tasks/0199-track-progress-consumption-and-intention.md) | Track progress, consumption and intention changes | 0198 | medium | W6 | todo |
+| [0200](../.tasks/0200-track-tags-ratings-and-notes.md) | Track tag, rating and note revisions | 0198 | medium | W6 | todo |
+| [0201](../.tasks/0201-track-catalog-and-archive-changes.md) | Track catalog creation, titles, metadata and archive changes | 0198 | high | W6 | todo |
+| [0202](../.tasks/0202-track-relations-references-and-release-bindings.md) | Track references, relationships and release binding changes | 0198 | high | W6 | todo |
+| [0203](../.tasks/0203-track-cover-and-metadata-changes.md) | Record cover selection and metadata discovery effects | 0198, 0201 | high | W6 | todo |
+| [0204](../.tasks/0204-track-content-and-acquisition-state.md) | Track inbox imports, acquisition and translation changes | 0198 | high | W6 | todo |
+| [0205](../.tasks/0205-track-watcher-actions-and-reconciliation.md) | Track Watcher commands and uncertain remote results | 0198 | high | W6 | todo |
+| [0206](../.tasks/0206-expose-a-filtered-change-timeline.md) | Expose a filtered change timeline on HTTP and MCP | 0199, 0200, 0201, 0202, 0203, 0204, 0205 | medium | W6 | todo |
+| [0207](../.tasks/0207-show-library-and-work-change-history.md) | Show global and per-work change history | 0206 | medium | W6 | todo |
+| [0208](../.tasks/0208-undo-reading-and-intention-changes.md) | Undo reading, consumption and intention changes | 0199, 0206 | high | W6 | todo |
+| [0209](../.tasks/0209-undo-supported-catalog-corrections.md) | Reverse supported catalog corrections without deleting works | 0201, 0208 | high | W6 | todo |
+| [0210](../.tasks/0210-restore-retained-cover-selections.md) | Restore retained covers with explicit availability checks | 0203, 0208 | high | W6 | todo |
+| [0211](../.tasks/0211-preview-and-reverse-a-change-group.md) | Preview and reverse one command as a group | 0208, 0209, 0210, 0243 | high | W6 | todo |
+| [0212](../.tasks/0212-share-undo-between-web-and-mcp.md) | Share batch edits and confirmed undo across web and MCP | 0211 | high | W6 | todo |
+| [0213](../.tasks/0213-review-and-undo-edits-in-history.md) | Review and undo changes from the timeline | 0207, 0212 | medium | W6 | todo |
+| [0214](../.tasks/0214-prove-paired-backup-exclusion-and-restore.md) | Prove paired backup and restore boundaries with fixtures | 0194 | medium | W7 | todo |
+| [0215](../.tasks/0215-verify-and-retain-scheduled-paired-archives.md) | Verify and retain scheduled paired archives separately | 0214 | high | W7 | todo |
+| [0216](../.tasks/0216-coordinate-an-opt-in-paired-backup-window.md) | Coordinate an opt-in daily paired backup window | 0215 | critical | W7 | todo |
+| [0217](../.tasks/0217-rehearse-content-recovery-and-failures.md) | Rehearse paired recovery and scheduler failures offline | 0216 | medium | W7 | todo |
+| [0218](../.tasks/0218-read-watcher-subscriptions-and-history-via-mcp.md) | Read Watcher subscriptions and verification logs over MCP | 0195 | medium | W6 | todo |
+| [0219](../.tasks/0219-summarize-book-availability-without-guessing.md) | Summarize book availability without guessing | 0196, 0218 | medium | W6 | todo |
+| [0220](../.tasks/0220-read-verified-original-chapters-via-mcp.md) | Read verified original chapters and contents over MCP | 0196 | medium | W6 | todo |
+| [0221](../.tasks/0221-manage-watcher-subscriptions-via-mcp.md) | Manage Watcher subscriptions from MCP with web semantics | 0205, 0218 | high | W6 | todo |
+| [0222](../.tasks/0222-search-and-preview-artwork-via-mcp.md) | Search, preview and retrieve covers via MCP | 0195 | medium | W6 | todo |
+| [0223](../.tasks/0223-select-and-discover-artwork-via-mcp.md) | Select covers and discover titles and adaptations from MCP | 0203, 0222 | high | W6 | todo |
+| [0224](../.tasks/0224-bind-and-import-staged-books-via-mcp.md) | Bind sources and import staged books through MCP | 0196, 0204 | high | W6 | todo |
+| [0225](../.tasks/0225-manage-download-plans-and-policy-via-mcp.md) | Manage download history, requests and acquisition policy over MCP | 0196, 0204 | high | W6 | todo |
+| [0226](../.tasks/0226-create-and-import-translation-drafts-via-mcp.md) | Create translation drafts and import staged translations via MCP | 0196, 0204, 0224 | high | W6 | todo |
+| [0227](../.tasks/0227-reduce-mcp-schema-and-response-overhead.md) | Reduce MCP description and response overhead for every client | 0195, 0196, 0218, 0219, 0220, 0221, 0222, 0223, 0224, 0225, 0226 | medium | W6 | todo |
+| [0228](../.tasks/0228-manage-optional-client-identities-and-profiles.md) | Add explicitly assigned client identities and optional profiles | 0197, 0198, 0232 | high | W6 | todo |
+| [0229](../.tasks/0229-enforce-explicit-profiles-and-write-locks.md) | Enforce explicit profiles and owner-controlled write locks | 0228, 0212, 0227 | high | W6 | todo |
+| [0230](../.tasks/0230-stage-optional-change-proposals.md) | Stage edits for optional proposal review | 0229, 0211 | high | W6 | todo |
+| [0231](../.tasks/0231-review-proposals-through-web-and-mcp.md) | Review optional proposals through web and MCP | 0230, 0213, 0242 | high | W6 | todo |
+| [0232](../.tasks/0232-verify-full-web-and-mcp-parity.md) | Verify complete web and MCP product parity | 0206, 0212, 0213, 0227 | medium | W6 | todo |
+| [0233](../.tasks/0233-isolate-the-plain-reader-renderer.md) | Isolate a renderer interface around the working text reader | 0194 | medium | W8 | todo |
+| [0234](../.tasks/0234-qualify-a-pinned-foliate-renderer.md) | Qualify a pinned Foliate.js adapter on synthetic chapters | 0233 | high | W8 | todo |
+| [0235](../.tasks/0235-integrate-switchable-paged-reading.md) | Offer switchable paged and scrolling reading | 0234, 0236 | medium | W8 | todo |
+| [0236](../.tasks/0236-resume-original-chapters-across-devices.md) | Resume verified originals before translation work is ready | 0164, 0233 | medium | W8 | todo |
+| [0237](../.tasks/0237-expose-reading-positions-and-bookmarks-via-mcp.md) | Expose reading positions and bookmarks through MCP | 0167, 0198, 0220, 0236 | high | W8 | todo |
+| [0238](../.tasks/0238-read-published-translations-via-mcp.md) | Read published translations and compare versions via MCP | 0162, 0163, 0220, 0219 | medium | W8 | todo |
+| [0239](../.tasks/0239-download-book-exports-before-retranslation.md) | Download verified EPUB and TXT before retranslation support | 0168, 0233, 0163 | medium | W8 | todo |
+| [0240](../.tasks/0240-share-verified-exports-via-mcp.md) | Share verified book exports over MCP | 0239, 0238 | medium | W8 | todo |
+| [0241](../.tasks/0241-qualify-renderers-and-cross-device-reading.md) | Qualify mobile reading, fallback and exported books | 0235, 0237, 0238, 0240, 0170, 0171 | medium | W8 | todo |
+| [0242](../.tasks/0242-control-optional-profiles-and-locks-in-both-clients.md) | Manage explicit access and locks from both clients | 0229, 0207 | high | W6 | todo |
+| [0243](../.tasks/0243-undo-personal-tags-ratings-and-notes.md) | Undo tags, notes and ratings using immutable prior evidence | 0200, 0208 | high | W6 | todo |
+| [0244](../.tasks/0244-verify-upgrade-recovery-and-release-handoff.md) | Verify upgrade, recovery and an owner-controlled release handoff | 0217, 0232, 0241 | high | W9 | todo |
 
 ## Execution path and observable increments
 
@@ -259,23 +314,23 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | Requirement | Design document | Implementation task(s) | Acceptance scenario |
 | --- | --- | --- | --- |
 | R01 | [Architecture](architecture.md), [contracts](application-contract.md) | 0005, 0006, 0007, 0009, 0049, 0051, 0052, 0062, 0063, 0068, 0081, 0082, 0083, 0090, 0091, 0097 | G |
-| R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084, 0096 | A, C |
-| R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038 | A, C |
-| R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040, 0106 | A, D, E |
-| R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054, 0161, 0163, 0164, 0165, 0166, 0167, 0169, 0170 | B |
-| R06 | [Domain](domain-model.md), [Web](web-ui.md) | 0016, 0017, 0018, 0021, 0028, 0035, 0036, 0041, 0046 | A, D |
-| R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
-| R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
-| R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193 | A, B, C, D, G |
-| R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
-| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
-| R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
-| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179 | F |
-| R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152 | B, C, F |
-| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181, 0184 | E |
-| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174, 0180, 0185, 0186, 0187 | F, G |
-| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145 | A, C, G |
+| R02 | [Domain](domain-model.md), [Web](web-ui.md) | 0010, 0011, 0012, 0013, 0026, 0032, 0039, 0084, 0096, 0201, 0209 | A, C |
+| R03 | [Domain](domain-model.md), [contracts](application-contract.md) | 0010, 0013, 0016, 0018, 0031, 0035, 0038, 0201, 0203, 0209 | A, C |
+| R04 | [Domain](domain-model.md) | 0011, 0014, 0016, 0027, 0034, 0040, 0106, 0199, 0208 | A, D, E |
+| R05 | [Domain](domain-model.md), [contracts](application-contract.md) | 0015, 0027, 0034, 0040, 0046, 0054, 0161, 0163, 0164, 0165, 0166, 0167, 0169, 0170, 0199, 0208, 0219, 0220, 0233, 0235, 0236, 0237, 0238, 0239, 0241 | B |
+| R06 | [Domain](domain-model.md), [Web](web-ui.md) | 0016, 0017, 0018, 0021, 0028, 0035, 0036, 0041, 0046, 0200, 0243 | A, D |
+| R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085, 0202 | A, C |
+| R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045, 0202 | A, C |
+| R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053, 0201, 0209 | C |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0203, 0206, 0207, 0210, 0212, 0213, 0231, 0232, 0233, 0234, 0235, 0236, 0239, 0241, 0242 | A, B, C, D, G |
+| R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056, 0194, 0195, 0196, 0197, 0206, 0212, 0218, 0219, 0220, 0221, 0222, 0223, 0224, 0225, 0226, 0227, 0228, 0229, 0231, 0232, 0237, 0238, 0240, 0242 | A, B, C, D, G |
+| R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171, 0195, 0196, 0197, 0198, 0199, 0200, 0203, 0204, 0205, 0206, 0208, 0210, 0211, 0212, 0224, 0227, 0230, 0231, 0232, 0237, 0243, 0244 | A, B, C, D |
+| R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077, 0197, 0228, 0229, 0230, 0242 | G |
+| R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179, 0198, 0214, 0215, 0216, 0217, 0239, 0240, 0241, 0244 | F |
+| R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152, 0198, 0211, 0214, 0229 | B, C, F |
+| R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181, 0184, 0202, 0204, 0205, 0218, 0219, 0221, 0225 | E |
+| R17 | [Architecture](architecture.md), [technology](engineering/tech-options.md) | 0030, 0047, 0048, 0058, 0066, 0067, 0072, 0078, 0102, 0107, 0108, 0109, 0110, 0111, 0113, 0117, 0134, 0135, 0172, 0174, 0180, 0185, 0186, 0187, 0194, 0216, 0217, 0234, 0244 | F, G |
+| R18 | [Scope](scope.md), [integration](integration-contract.md), [contracts](application-contract.md) | 0012, 0019, 0020, 0032, 0041, 0045, 0048, 0121, 0136, 0137, 0138, 0139, 0140, 0141, 0142, 0143, 0144, 0145, 0204, 0222, 0223, 0226, 0238 | A, C, G |
 
 ## Planning verification boundary
 
