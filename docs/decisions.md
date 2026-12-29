@@ -329,3 +329,19 @@ or retired titles. Commit changes under a work revision check and only fill
 an empty cover slot with a validated cached image. Preserve manual choices,
 reading state, monitoring and source bindings. A lookup failure leaves
 the saved book available for immediate use and retry.
+
+## ADR-0030 — Read-only subscription visibility and localized cards
+
+On 2026-12-29 the operator requested localized card names, visible tags,
+subscriptions and a per-work check log. Add optional derived `labels` to
+library cards and `watch_sources` to work detail. Use local catalog and
+binding rows in the library. The display name does not change title storage,
+search keys, ordering, tag assignments or external identities.
+
+Use the configured MCP client only when the owner opens the subscription
+overview or requests history. List up to 200 watches and indicate truncation.
+Use get_watch for bounded scan summaries. Reuse the read-only, generation-
+pinned inventory reader for the latest active numbered chapter. An incomplete,
+inconsistent or unavailable inventory leaves that field absent. Keep the
+observation time distinct from the last scan time. Preserve the separation
+of producer checks, release events and personal reading state.

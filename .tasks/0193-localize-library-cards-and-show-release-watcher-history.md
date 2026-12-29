@@ -1,7 +1,7 @@
 # Task 0193 - Localize library cards and show Release Watcher history
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-watch193
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -38,6 +38,7 @@ Present localized titles and tags and expose a read-only Release Watcher list an
 - docs/application-contract.md
 - docs/decisions.md
 - internal/app/library.go
+- internal/acquisition/snapshot.go
 - internal/app/contracts.go
 - internal/app/watch_history.go
 - internal/app/watch_history_test.go
@@ -114,7 +115,7 @@ Present localized titles and tags and expose a read-only Release Watcher list an
 ## Verification
 
 - `{"id":"plan","type":"automated","required":true,"environment":"local","profile":"report","command":"git diff --check HEAD~1 HEAD && python3 scripts/check-planning.py","evidenceRef":"docs/progress.md"}`
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/watcher ./internal/store ./internal/app ./internal/httpapi ./internal/mcp ./tests/contracts ./tests/acceptance","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/watcher ./internal/acquisition ./internal/store ./internal/app ./internal/httpapi ./internal/mcp ./tests/contracts ./tests/acceptance","evidenceRef":"docs/progress.md"}`
 - `{"id":"web","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec tsc --noEmit && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
 - `{"id":"browser","type":"manual","required":true,"environment":"local","profile":"integration","instruction":"Check packaged localized cards, subscriptions and linked Dreamer scan history in Chromium using disposable state and read-only Watcher calls.","evidenceRef":"docs/progress.md"}`
 

@@ -1,0 +1,164 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/acquisition"
+	"github.com/HaidaDaniel/media-core/internal/library"
+	"github.com/HaidaDaniel/media-core/internal/store"
+	"github.com/HaidaDaniel/media-core/internal/watcher"
+)
+
+type Subscription struct {
+	ID      string     `json:"id"`
+	Title   string     `json:"title"`
+	Source  string     `json:"source"`
+	WorkID  string     `json:"work_id,omitempty"`
+	Enabled bool       `json:"enabled"`
+	Checked *time.Time `json:"checked_at"`
+	Next    *time.Time `json:"next_at"`
+	Failed  bool       `json:"failed"`
+}
+type WatchOverview struct {
+	Items     []Subscription  `json:"items"`
+	Total     int             `json:"total"`
+	Truncated bool            `json:"truncated"`
+	Issue     watcher.Failure `json:"issue,omitempty"`
+}
+
+func (s *Service) WatchOverview(ctx context.Context, c *watcher.Client) (WatchOverview, error) {
+	out := WatchOverview{Items: []Subscription{}}
+	if c == nil {
+		out.Issue = watcher.Disabled
+		return out, nil
+	}
+	page, err := c.List(ctx)
+	if err != nil {
+		out.Issue = watchFailure(err)
+		return out, nil
+	}
+	out.Total, out.Truncated = *page.Total, *page.Truncated
+	ids := make([]string, 0, len(page.Watches))
+	for _, w := range page.Watches {
+		ids = append(ids, w.ID)
+	}
+	refs, err := s.db.WatchRefs(ctx, "", ids)
+	if err != nil {
+		return out, mapStoreError(err, MutationBase{})
+	}
+	byID := map[string]store.WatchRef{}
+	for _, ref := range refs {
+		byID[ref.WatchID] = ref
+	}
+	for _, w := range page.Watches {
+		item := Subscription{ID: w.ID, Title: w.Title, Source: w.SourceType, Enabled: *w.Enabled && w.Removed == nil, Checked: w.LastChecked, Next: w.NextCheck, Failed: w.CheckFailed}
+		if w.SourceType == "naro" {
+			code, _, err := watcher.CanonicalBook(w.URL)
+			if err == nil {
+				item.Source = "Narou · " + strings.ToUpper(code)
+				if r, ok := byID[w.ID]; ok && r.PublicationID == w.Publication && code == r.SourceID {
+					item.WorkID = r.WorkID
+					if r.LocalName != "" {
+						item.Title = r.LocalName
+					}
+				}
+			}
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
+}
+
+type LastChapter struct {
+	Number   int       `json:"number"`
+	Title    string    `json:"title,omitempty"`
+	Observed time.Time `json:"observed_at"`
+}
+type WatchHistory struct {
+	WorkID      string                `json:"work_id"`
+	WatchID     string                `json:"watch_id"`
+	SourceID    string                `json:"source_id"`
+	Issue       watcher.Failure       `json:"issue,omitempty"`
+	Enabled     bool                  `json:"enabled"`
+	Failed      bool                  `json:"failed"`
+	LastCheck   *time.Time            `json:"checked_at"`
+	LastSuccess *time.Time            `json:"success_at"`
+	Next        *time.Time            `json:"next_at"`
+	Scans       []watcher.ScanSummary `json:"scans"`
+	Chapter     *LastChapter          `json:"chapter,omitempty"`
+}
+
+// Only a complete, consistent inventory can establish the last numbered
+// chapter. The release count and local reader progress are independent.
+func latestChapter(snapshot library.WatchInventory) *LastChapter {
+	if !snapshot.Complete || snapshot.Total != len(snapshot.Chapters) || snapshot.ObservedAt.IsZero() {
+		return nil
+	}
+	seen := map[string]bool{}
+	numbers := map[int]bool{}
+	var last *LastChapter
+	var position int64
+	for _, ch := range snapshot.Chapters {
+		if ch.Position <= position || ch.ExternalID == "" || seen[ch.ExternalID] || ch.Number <= 0 {
+			return nil
+		}
+		position = ch.Position
+		seen[ch.ExternalID] = true
+		if ch.Removed {
+			continue
+		}
+		if numbers[ch.Number] {
+			return nil
+		}
+		numbers[ch.Number] = true
+		if last == nil || ch.Number > last.Number {
+			last = &LastChapter{Number: ch.Number, Title: ch.Title, Observed: snapshot.ObservedAt}
+		}
+	}
+	return last
+}
+
+func (s *Service) WatchHistory(ctx context.Context, c *watcher.Client, edition, source string) (WatchHistory, error) {
+	v, err := s.WatchStatus(ctx, c, edition, source)
+	if err != nil {
+		return WatchHistory{}, err
+	}
+	if v.Link == nil || v.Link.Desired == "detached" {
+		return WatchHistory{}, NewAppError(ErrNotFound, "no linked subscription")
+	}
+	out := WatchHistory{WorkID: v.WorkID, WatchID: v.Link.WatchID, SourceID: source, Issue: v.Issue, Scans: []watcher.ScanSummary{}}
+	if v.Issue != "" || v.Remote == nil {
+		return out, nil
+	}
+	w := v.Remote
+	out.Enabled = *w.Enabled && w.Removed == nil
+	out.Failed = w.CheckFailed
+	out.LastCheck, out.LastSuccess, out.Next = w.LastChecked, w.LastSuccess, w.NextCheck
+	out.Scans = w.Recent
+	if w.Removed == nil && w.Complete != nil && *w.Complete {
+		read, cancel := context.WithTimeout(ctx, 10*time.Second)
+		snap, e := acquisition.ReadWatchSnapshot(read, c, watchBinding(*v.Link), source)
+		cancel()
+		if e == nil {
+			out.Chapter = latestChapter(snap)
+		}
+	}
+	// Do not return a stale association after the paginated read.
+	current, _, err := s.watchSource(ctx, edition, source)
+	if err != nil {
+		return WatchHistory{}, err
+	}
+	if current.WorkID != v.WorkID || current.Link == nil || current.Link.Desired == "detached" || watchBinding(*current.Link) != watchBinding(*v.Link) {
+		return WatchHistory{}, watchConflict()
+	}
+	binding, err := s.db.GetReleaseBinding(ctx, v.Link.Producer, v.Link.PublicationID)
+	if err != nil {
+		return WatchHistory{}, mapLibraryError(err)
+	}
+	if binding == nil || binding.EditionID != edition {
+		return WatchHistory{}, watchConflict()
+	}
+	return out, nil
+}

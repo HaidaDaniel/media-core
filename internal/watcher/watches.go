@@ -24,20 +24,21 @@ func CanonicalBook(raw string) (string, string, error) {
 }
 
 type Watch struct {
-	CanScan         bool       `json:"can_scan"`
-	LastChecked     *time.Time `json:"last_checked_at"`
-	CheckFailed     bool       `json:"check_failed,omitempty"`
-	Complete        *bool      `json:"catalog_complete,omitempty"`
-	ID              string     `json:"watch_id"`
-	Publication     string     `json:"publication_id"`
-	URL             string     `json:"original_url"`
-	SourceType      string     `json:"source_type"`
-	Title           string     `json:"original_title"`
-	Enabled         *bool      `json:"enabled"`
-	IntervalSeconds int64      `json:"interval_seconds"`
-	NextCheck       *time.Time `json:"next_check_at"`
-	LastSuccess     *time.Time `json:"last_success_at"`
-	Removed         *time.Time `json:"removed_at"`
+	Recent          []ScanSummary `json:"-"`
+	CanScan         bool          `json:"can_scan"`
+	LastChecked     *time.Time    `json:"last_checked_at"`
+	CheckFailed     bool          `json:"check_failed,omitempty"`
+	Complete        *bool         `json:"catalog_complete,omitempty"`
+	ID              string        `json:"watch_id"`
+	Publication     string        `json:"publication_id"`
+	URL             string        `json:"original_url"`
+	SourceType      string        `json:"source_type"`
+	Title           string        `json:"original_title"`
+	Enabled         *bool         `json:"enabled"`
+	IntervalSeconds int64         `json:"interval_seconds"`
+	NextCheck       *time.Time    `json:"next_check_at"`
+	LastSuccess     *time.Time    `json:"last_success_at"`
+	Removed         *time.Time    `json:"removed_at"`
 }
 
 func (w Watch) valid() bool {
@@ -69,20 +70,31 @@ type List struct {
 }
 
 func (c *Client) List(ctx context.Context) (List, error) {
-	var page List
-	if err := c.call(ctx, "list_watches", struct{}{}, &page); err != nil {
+	var wire struct {
+		Watches []struct {
+			Watch
+			LastError *string `json:"last_error_category"`
+		} `json:"watches"`
+		Total     *int  `json:"total"`
+		Truncated *bool `json:"truncated"`
+	}
+	if err := c.call(ctx, "list_watches", struct{}{}, &wire); err != nil {
 		return List{}, err
 	}
-	n := len(page.Watches)
-	if page.Watches == nil || page.Total == nil || page.Truncated == nil || n > 200 || *page.Total < n || *page.Truncated != (*page.Total > n) {
+	n := len(wire.Watches)
+	if wire.Watches == nil || wire.Total == nil || wire.Truncated == nil || n > 200 || *wire.Total < n || *wire.Truncated != (*wire.Total > n) {
 		return List{}, Malformed
 	}
+	page := List{Watches: make([]Watch, 0, n), Total: wire.Total, Truncated: wire.Truncated}
 	seen := map[string]bool{}
-	for _, w := range page.Watches {
+	for _, entry := range wire.Watches {
+		w := entry.Watch
+		w.CheckFailed = entry.LastError != nil && *entry.LastError != ""
 		if !w.valid() || seen[w.ID] {
 			return List{}, Malformed
 		}
 		seen[w.ID] = true
+		page.Watches = append(page.Watches, w)
 	}
 	return page, nil
 }
@@ -92,6 +104,7 @@ func (c *Client) Show(ctx context.Context, id string) (Detail, error) {
 		return Detail{}, Invalid
 	}
 	var row struct {
+		Scans []ScanSummary `json:"scans"`
 		Watch struct {
 			Watch
 			LastError *string `json:"last_error_category"`
@@ -115,6 +128,7 @@ func (c *Client) Show(ctx context.Context, id string) (Detail, error) {
 		return Detail{}, err
 	}
 	w, p, s := row.Watch.Watch, row.Publication, row.Source
+	w.Recent = recentScans(row.Scans)
 	w.CanScan, w.Complete = canScan, nil
 	w.CheckFailed = row.Watch.LastError != nil && *row.Watch.LastError != ""
 	if row.Observation != nil {

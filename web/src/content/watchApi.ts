@@ -65,6 +65,41 @@ export const watchPath = (edition: string, source: string) =>
   "/library-browser/editions/" + encodeURIComponent(edition) + "/watch/" + encodeURIComponent(source);
 
 export const watchStatus = (edition: string, source: string) => get<WatchView>(watchPath(edition, source));
+
+export interface WatchRef {
+  work_id: string;
+  edition_id: string;
+  source_id: string;
+  watch_id: string;
+}
+
+interface CheckTimes {
+  enabled: boolean;
+  checked_at: string | null;
+  next_at: string | null;
+  failed: boolean;
+}
+export interface WatchOverview {
+  issue?: string;
+  total: number;
+  truncated: boolean;
+  items: (CheckTimes & { id: string; title: string; source: string; work_id?: string })[];
+}
+
+export interface WatchHistory extends CheckTimes {
+  work_id: string;
+  watch_id: string;
+  source_id: string;
+  issue?: string;
+  success_at: string | null;
+  chapter?: { number: number; title?: string; observed_at: string };
+  scans: { started_at: string; finished_at: string; result: string; events_created: number }[];
+}
+
+export const watchOverview = (signal: AbortSignal) =>
+  get<WatchOverview>("/library-browser/watch/overview", signal);
+export const watchHistory = (ref: WatchRef, signal: AbortSignal) =>
+  get<WatchHistory>(watchPath(ref.edition_id, ref.source_id) + "/history", signal);
 export const changeWatch = (link: WatchLink, action: WatchAction, interval?: number) =>
   post<WatchView>(watchPath(link.edition_id, link.source_id), {
     action, revision: link.revision, interval_seconds: interval,

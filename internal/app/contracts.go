@@ -251,6 +251,7 @@ type EditionSummary struct {
 // WorkView is the work detail payload: identity, active titles and
 // edition summaries. Construct with non-nil slices.
 type WorkView struct {
+	WatchSources []store.WatchRef    `json:"watch_sources,omitempty"`
 	CatalogLinks []store.CatalogLink `json:"catalog_links,omitempty"`
 	// Omit nil only when re-encoding legacy payloads. New views send [] for no tags.
 	Tags       []string         `json:"tags,omitzero"`

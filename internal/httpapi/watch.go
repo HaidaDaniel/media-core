@@ -21,6 +21,8 @@ type watchRoutes struct {
 
 func (s *Server) registerWatchRoutes(mux *http.ServeMux, read, write func(http.HandlerFunc) http.Handler) {
 	h := &watchRoutes{Server: s}
+	mux.Handle("GET /api/v1/library-browser/watch/overview", read(h.overview))
+	mux.Handle("GET /api/v1/library-browser/editions/{id}/watch/{sourceId}/history", read(h.history))
 	mux.Handle("POST /api/v1/library-browser/watch/preview", write(h.preview))
 	mux.Handle("POST /api/v1/library-browser/watch/confirm", write(h.serial(h.confirm)))
 	mux.Handle("GET /api/v1/library-browser/editions/{id}/watch/{sourceId}", read(h.status))
@@ -114,6 +116,26 @@ func (h *watchRoutes) confirm(w http.ResponseWriter, r *http.Request) {
 func (h *watchRoutes) status(w http.ResponseWriter, r *http.Request) {
 	v, err := h.catalog.WatchStatus(r.Context(), h.client(), r.PathValue("id"), r.PathValue("sourceId"))
 	h.reply(w, v, err)
+}
+
+func (h *watchRoutes) overview(w http.ResponseWriter, r *http.Request) {
+	v, err := h.catalog.WatchOverview(r.Context(), h.client())
+	if err != nil {
+		h.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, v)
+}
+
+func (h *watchRoutes) history(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 22*time.Second)
+	defer cancel()
+	v, err := h.catalog.WatchHistory(ctx, h.client(), r.PathValue("id"), r.PathValue("sourceId"))
+	if err != nil {
+		h.writeLibraryError(w, err)
+		return
+	}
+	writeSuccess(w, v)
 }
 
 func (h *watchRoutes) change(w http.ResponseWriter, r *http.Request) {

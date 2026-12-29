@@ -85,6 +85,27 @@ afterEach(() => {
 });
 
 describe("library grid and discovery", () => {
+  it("prefers a Russian alias, keeps original names and opens linked history separately", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([card({ titles: [
+      { ...title("夢見る男子は現実主義者"), language: "ja" },
+      { ...title("The Dreaming Boy"), preferred: false },
+      { ...title("Из мечтателя в реалиста"), language: "ru", preferred: false },
+    ], labels: ["watcher", "anime", "light_novel"] })]));
+    renderPage("/");
+    const work = await screen.findByRole("link", { name: "Из мечтателя в реалиста" });
+    expect(work.getAttribute("href")).toBe("/works/w-1");
+    expect(screen.getByText("夢見る男子は現実主義者")).toBeTruthy();
+    expect(screen.getByText("Ранобэ")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Все названия" }).getAttribute("href")).toBe("/works/w-1#titles");
+    expect(screen.getByRole("link", { name: /журнал проверок/ }).getAttribute("href")).toBe("/works/w-1#watch");
+  });
+  it("uses English when there is no Russian title", async () => {
+    mockListWorks.mockResolvedValueOnce(payload([card({ titles: [
+      { ...title("夢"), language: "ja" }, { ...title("A Dream"), preferred: false },
+    ] })]));
+    renderPage("/");
+    expect(await screen.findByRole("link", { name: "A Dream" })).toBeTruthy();
+  });
   it("defaults to the poster grid and persists the list alternative in the URL", async () => {
     renderPage("/");
     expect(await screen.findByText("Static Bloom")).not.toBeNull();

@@ -72,6 +72,7 @@ type LibraryFilter struct {
 // WorkCard is one search result: the work with its active titles and
 // edition summaries, plus the editions that matched the query.
 type WorkCard struct {
+	Labels            []string         `json:"labels,omitempty"`
 	Tags              []string         `json:"tags"`
 	WorkID            string           `json:"work_id"`
 	Revision          int64            `json:"revision"`
@@ -259,6 +260,10 @@ func (s *Service) SearchLibrary(ctx context.Context, f LibraryFilter) (ListPaylo
 		ids = append(ids, c.ID)
 	}
 	items := make([]any, 0, len(cards))
+	labels, err := s.db.CardLabels(ctx, ids)
+	if err != nil {
+		return ListPayload{}, mapStoreError(err, base)
+	}
 	var artwork map[string]store.ArtworkRecord
 	if s.artworkServing {
 		var err error
@@ -269,6 +274,7 @@ func (s *Service) SearchLibrary(ctx context.Context, f LibraryFilter) (ListPaylo
 	}
 	for _, c := range cards {
 		card := toAppCard(c)
+		card.Labels = labels[c.ID]
 		if r, ok := artwork[c.ID]; ok {
 			view := ArtworkViewFromStore(r)
 			card.Artwork = &view
@@ -333,6 +339,10 @@ func (s *Service) GetWork(ctx context.Context, workID string) (WorkView, error) 
 		return WorkView{}, mapStoreError(err, base)
 	}
 	view := workViewFrom(w, editions)
+	view.WatchSources, err = s.db.WatchRefs(ctx, workID, nil)
+	if err != nil {
+		return WorkView{}, mapStoreError(err, base)
+	}
 	view.CatalogLinks, err = s.db.CatalogLinks(ctx, workID)
 	if err != nil {
 		return WorkView{}, mapStoreError(err, base)

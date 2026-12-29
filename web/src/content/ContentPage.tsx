@@ -215,6 +215,7 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
       {linked && <ReturnLinks target={linked} />}
       <Card className="monitoring-settings" aria-label="Release Watcher settings">
         <h2>Release Watcher</h2>
+        <a className="reader-link" href="/watching">Подписки и проверки</a>
         <dl>
           {([
             ["Watcher connection", status.watcher_configured],

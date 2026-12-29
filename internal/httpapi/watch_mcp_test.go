@@ -36,7 +36,7 @@ type browserWatchFixture struct {
 func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 	t.Helper()
 	s := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	tools := []string{"list_watches", "get_watch", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"}
+	tools := []string{"list_watches", "get_watch", "list_release_inventory", "add_watch", "pause_watch", "resume_watch", "set_watch_interval"}
 	if !f.noScan {
 		tools = append(tools, "scan_watch")
 	}
@@ -92,6 +92,16 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 					break
 				}
 				body = map[string]any{"watch": watch(), "publication": map[string]any{"id": "p1", "source_id": "s1", "original_url": watchURL}, "source": map[string]any{"id": "s1", "kind": "naro", "external_id": "N1234A"}}
+				body.(map[string]any)["observation"] = map[string]any{"complete": true}
+				body.(map[string]any)["scans"] = []any{map[string]any{"started_at": "2026-12-01T04:00:00Z", "finished_at": "2026-12-01T04:01:00Z", "result": "error", "events_created": 0, "error_message": "PRIVATE_MESSAGE"}}
+			case "list_release_inventory":
+				if args["watch_id"] != "w1" {
+					t.Error("wrong inventory")
+				}
+				body = map[string]any{"watch_id": "w1", "publication_id": "p1", "source_id": "s1", "external_work_reference": "ncode:N1234A", "schema_version": "1.0", "canonical_source": "narou/n1234a", "generation": "v1", "observed_at": "2026-12-01T04:00:00Z", "total_count": 2, "complete": true, "next_cursor": "", "items": []any{
+					map[string]any{"number": 21, "kind": "chapter", "order": 1, "external_id": "e21", "removed": false},
+					map[string]any{"number": 35, "kind": "chapter", "order": 2, "external_id": "e35", "removed": true},
+				}}
 			case "scan_watch":
 				f.scans++
 				if len(args) != 1 || args["watch_id"] != "w1" || !f.exists || f.paused {
@@ -200,6 +210,43 @@ func TestBrowserWatchLostReply(t *testing.T) {
 	defer f.Unlock()
 	if f.adds != 1 || f.changes != 0 {
 		t.Fatal(f.adds, f.changes)
+	}
+}
+
+func TestWatchOverviewAndHistory(t *testing.T) {
+	srv, _, _ := startLibraryServer(t)
+	f := &browserWatchFixture{exists: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	list := watchPath + "overview"
+	resp, raw := doJSON(t, srv, "GET", list, nil, nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatal(resp.StatusCode)
+	}
+	resp, raw = doJSON(t, srv, "GET", list, h, nil)
+	if item := expectSuccess(t, resp, raw)["items"].([]any)[0].(map[string]any); item["work_id"] != nil {
+		t.Fatal("unlinked", item)
+	}
+	resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "monitor": true, "request_id": "journal", "title": "Title"})
+	work := expectSuccess(t, resp, raw)
+	resp, raw = doJSON(t, srv, "GET", list, h, nil)
+	if item := expectSuccess(t, resp, raw)["items"].([]any)[0].(map[string]any); item["work_id"] != work["work_id"] {
+		t.Fatal("not linked", item)
+	}
+	path := "/api/v1/library-browser/editions/" + work["edition_id"].(string) + "/watch/n1234a/history"
+	resp, raw = doJSON(t, srv, "GET", path, nil, nil)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatal(resp.StatusCode)
+	}
+	resp, raw = doJSON(t, srv, "GET", path, h, nil)
+	out := expectSuccess(t, resp, raw)
+	ch, ok := out["chapter"].(map[string]any)
+	if !ok || fmt.Sprint(ch["number"]) != "21" || len(out["scans"].([]any)) != 1 || strings.Contains(string(raw), "PRIVATE_MESSAGE") || f.scans != 0 || f.adds != 0 {
+		t.Fatal(out)
+	}
+	resp, raw = doJSON(t, srv, "GET", strings.Replace(path, "n1234a", "n3456a", 1), h, nil)
+	if resp.StatusCode == http.StatusOK {
+		t.Fatal("wrong source returned")
 	}
 }
 

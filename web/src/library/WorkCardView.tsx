@@ -1,4 +1,4 @@
-// One work in the library: the preferred title, the alias line and one row
+// One work in the library: the localized title, original and one row
 // per edition with its kind, language and current consumption badge. The
 // badges distinguish the states of unrelated editions without combining
 // them; missing metadata renders as "Unknown" — nothing is invented. A cover
@@ -9,6 +9,11 @@ import { Link } from "react-router-dom";
 import { CoverImage } from "../artwork/CoverImage";
 import { Badge, Card } from "../ui";
 import type { WorkCardWire } from "./libraryApi";
+import { displayTitles } from "./titles";
+
+const formatLabels: Record<string, string> = {
+  light_novel: "Ранобэ", novel: "Роман", manga: "Манга", anime: "Аниме",
+};
 
 const CONSUMPTION_LABELS: Record<string, string> = {
   completed: "Completed",
@@ -45,8 +50,11 @@ interface WorkCardViewProps {
 }
 
 export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewProps): JSX.Element {
-  const preferred = card.titles.find((t) => t.preferred) ?? card.titles[0];
-  const aliases = card.titles.filter((t) => t.id !== preferred?.id);
+  const { primary, label, secondary, aliases } = displayTitles(card.titles);
+  const workPath = "/works/" + encodeURIComponent(card.work_id);
+  const types = new Set([...(card.labels ?? []), ...card.editions.map(e => e.kind)]);
+  const formats = Object.keys(formatLabels).filter(key => types.has(key));
+  const fallback = types.has("web_novel") ? "Веб-роман" : types.has("book") ? "Книга" : null;
   const matched = new Set(card.matched_edition_ids);
   const showMatch = activeFilter && matched.size > 0;
   const tags = card.tags ?? [];
@@ -59,7 +67,9 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
       }
     >
       <div className="work-card-media">
-        <CoverImage src={artwork?.image_url ?? null} label={preferred?.text} />
+        <CoverImage src={artwork?.image_url ?? null} label={label} />
+        {types.has("watcher") && <Link className="watch-chip" to={workPath + "#watch"}
+          aria-label="Release Watcher · журнал проверок" title="Открыть журнал Release Watcher">Watcher</Link>}
         {artwork && !source && <span className="work-card-provider">{artwork.provider}</span>}
         {source !== null && (
           <a
@@ -76,21 +86,21 @@ export function WorkCardView({ card, states, view, activeFilter }: WorkCardViewP
       </div>
       <div className="work-card-body">
         <h3 className="work-card-title">
-          <Link className="work-card-link" to={`/works/${encodeURIComponent(card.work_id)}`} title={preferred?.text}>
-            <span>{preferred ? preferred.text : "Unknown"}</span>
+          <Link className="work-card-link" to={workPath} title={label}>
+            <span lang={primary?.language ?? undefined}>{label}</span>
           </Link>
-          {preferred?.language ? <span className="work-card-lang">{preferred.language}</span> : null}
+          {primary?.language && <span className="work-card-lang">{primary.language}</span>}
         </h3>
-        {aliases.length > 0 && (
+        {secondary && (
           <p className="work-card-aliases" title={aliases.map((t) => t.text).join(" · ")}>
-            {aliases.map((t) => (
-              <span key={t.id} className="work-card-alias">
-                {t.text}
-                {t.language ? ` (${t.language})` : ""}
-              </span>
-            ))}
+            <span lang={secondary.language ?? undefined}>{secondary.text}</span>
+            {aliases.length > 1 && <Link to={workPath + "#titles"} aria-label="Все названия">+{aliases.length - 1}</Link>}
           </p>
         )}
+        {(formats.length > 0 || fallback) && <div className="format-labels" aria-label="Форматы произведения">
+          {formats.map(key => <span key={key}>{formatLabels[key]}</span>)}
+          {!formats.length && <span>{fallback}</span>}
+        </div>}
         {tags.length > 0 && (
           <div className="work-card-tags" aria-label="Work tags">
             {tags.slice(0, 2).map((tag) => (

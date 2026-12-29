@@ -17,6 +17,7 @@ import { Button } from "../ui";
 import { isBook, OriginalLinks } from "../reader/OriginalLinks";
 import { getWork, type WorkViewWire } from "../work/workApi";
 import { BookCatalog } from "../artwork/BookCatalog";
+import { displayTitles } from "../library/titles";
 import { getAnnotatedEdition, type AnnotatedEditionView } from "../annotations/annotationsApi";
 import { IntentionPanel } from "../annotations/IntentionPanel";
 import { NotesPanel } from "../annotations/NotesPanel";
@@ -42,11 +43,6 @@ function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message;
   if (e instanceof Error) return e.message;
   return "Something went wrong";
-}
-
-function preferredTitle(titles: { text: string; preferred: boolean }[]): string | null {
-  const preferred = titles.find((t) => t.preferred) ?? titles[0];
-  return preferred ? preferred.text : null;
 }
 
 function formatInstant(iso: string | null): string {
@@ -422,7 +418,7 @@ export function EditionPage(): JSX.Element {
           <p>
             Work:{" "}
             <Link to={`/works/${encodeURIComponent(edition.work_id)}`}>
-              {(work && preferredTitle(work.titles)) ?? edition.work_id}
+              {work ? displayTitles(work.titles).label : edition.work_id}
             </Link>
           </p>
         </div>

@@ -43,6 +43,7 @@ export function Shell(): JSX.Element {
           <NavLink to="/add">Quick add</NavLink>
           <NavLink to="/activity">Activity</NavLink>
           <NavLink to="/content">Content</NavLink>
+          <NavLink to="/watching">Release Watcher</NavLink>
         </nav>
         <div className="shell-sidebar-footer">
           {logoutError !== null && (

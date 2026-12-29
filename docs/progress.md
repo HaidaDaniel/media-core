@@ -1,5 +1,11 @@
 # Progress
 
+### 0193 · Localized cards and Release Watcher history
+
+In progress. One active Narou subscription with source n2166fe matches
+the bound original of The Dreaming Boy Is a Realist. Reuse the existing
+paginated inventory reader without scheduling scans or downloads.
+
 Status vocabulary: planned, implemented, tested, deployed, blocked. Documentation is not application implementation.
 
 ## Planning phase (history, 2026-11-10)

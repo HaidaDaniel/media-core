@@ -7,7 +7,9 @@
 // confirmed fact, and originality is never inferred from grouping.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { displayTitles } from "../library/titles";
+import { WorkWatchPanel } from "../content/WatchHistory";
 import { ApiError } from "../api/client";
 import { TagsPanel } from "../annotations/TagsPanel";
 import { CoverImage } from "../artwork/CoverImage";
@@ -69,6 +71,7 @@ function progressSummary(progress: EditionViewWire["progress"]): string {
 
 export function WorkPage(): JSX.Element {
   const { id: workId = "" } = useParams<{ id: string }>();
+  const { hash } = useLocation();
 
   const [work, setWork] = useState<WorkViewWire | null>(null);
   const [workError, setWorkError] = useState<string | null>(null);
@@ -318,6 +321,7 @@ export function WorkPage(): JSX.Element {
 
   const preferred = work.titles.find((t) => t.preferred) ?? work.titles[0];
   const aliases = work.titles.filter((t) => t.id !== preferred?.id);
+  const display = displayTitles(work.titles);
 
   // The rows of the "Related works" section: after a mutation the full view
   // (which carries provenance) is preferred; otherwise the traversal.
@@ -344,31 +348,32 @@ export function WorkPage(): JSX.Element {
       <div className="detail-header">
         <div>
           <h2>
-            {preferred ? preferred.text : "Unknown"}
-            {preferred?.language ? <span className="work-card-lang"> {preferred.language}</span> : null}
+            {display.label}
+            {display.primary?.language && <span className="work-card-lang"> {display.primary.language}</span>}
           </h2>
-          {aliases.length > 0 && (
-            <p className="work-card-aliases">
-              {aliases.map((t) => (
-                <span key={t.id} className="work-card-alias">
-                  {t.text}
-                  {t.language ? ` (${t.language})` : ""}
-                </span>
-              ))}
-            </p>
+          {display.aliases.length > 0 && (
+            <details id="titles" className="other-titles" key={work.id + hash}
+              open={hash === "#titles" || display.aliases.length <= 2 || !display.primary}>
+              <summary>Другие названия · {display.aliases.length}</summary>
+              <ul>{display.aliases.map(t => <li key={t.id}>
+                <small>{t.language ?? "—"}</small><span lang={t.language ?? undefined}>{t.text}</span>
+              </li>)}</ul>
+            </details>
           )}
           {work.archived_at !== null && <p className="login-hint">Archived</p>}
         </div>
         <div className="detail-actions">
           <CoverImage
             src={work.artwork?.image_url ?? null}
-            label={preferred?.text}
+            label={display.label}
             className="detail-cover"
           />
           <Button onClick={() => setPickerOpen(true)}>Find a cover</Button>
         </div>
       </div>
 
+      {work.id === workId && !!work.watch_sources?.length &&
+        <WorkWatchPanel key={work.id + hash} sources={work.watch_sources} expanded={hash === "#watch"} />}
       {!work.archived_at && work.editions.some(e => isBook(e.kind)) &&
         <BookCatalog key={work.id} work={work} update={setWork} />}
       {workError !== null && (

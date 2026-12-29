@@ -30,6 +30,22 @@ filters and page size. A full reload starts on the first page.
 
 ### Cards, tags and release checks
 
+The library and work header prefer Russian, then English, then romanized
+names and other available translations. Only the display changes. Original
+Japanese appears in smaller type and **+N** opens the full list of names.
+An untranslated title without a usable alternative keeps the original
+visible below a neutral label. Format badges reflect editions or catalog
+evidence. Manual tags retain independent filter links.
+
+Open **Release Watcher** in the sidebar or **Подписки и проверки** in
+Content for a fresh list of subscriptions, including unlinked ones. A card
+badge means a saved binding, which can also be paused. The badge links
+to the work’s **Последняя глава и журнал** panel. Opening it requests
+the live status, recent checks and the last confirmed numbered chapter.
+Times use the browser's time zone. The chapter is from the source, so
+local files or translations may end earlier. Refresh reads the existing
+Watcher snapshot without initiating scans, downloads or progress changes.
+
 The title link covers the work card in both grid and list views. Edition links,
 source credit and tag filters are separate native links. Cards share a common
 height across rows. Full titles, aliases and the complete set of tags remain

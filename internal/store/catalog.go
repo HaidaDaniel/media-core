@@ -11,6 +11,84 @@ import (
 
 const MaxCatalogLinks = 16
 
+// A link identifies the local source. It does not prove that the remote
+// subscription is currently enabled. Only expose active bindings.
+type WatchRef struct {
+	WorkID        string `json:"work_id"`
+	EditionID     string `json:"edition_id"`
+	SourceID      string `json:"source_id"`
+	WatchID       string `json:"watch_id"`
+	PublicationID string `json:"-"`
+	LocalName     string `json:"-"`
+}
+
+const activeWatchJoin = ` FROM watch_links w
+ JOIN content_sources s ON s.id=w.content_source_id AND s.edition_id=w.edition_id
+ JOIN editions e ON e.id=w.edition_id AND e.archived_at IS NULL
+ JOIN works b ON b.id=e.work_id AND b.archived_at IS NULL
+ JOIN import_bindings i ON i.namespace=w.producer AND i.publication_id=w.publication_id
+  AND i.edition_id=w.edition_id AND i.state='active'
+ WHERE w.producer='release-watcher' AND s.provider='narou' AND w.desired!='detached' `
+
+func (d *Database) WatchRefs(ctx context.Context, work string, watches []string) ([]WatchRef, error) {
+	filter, args := " AND e.work_id=?", []any{work}
+	if work == "" {
+		if len(watches) == 0 {
+			return nil, nil
+		}
+		filter = " AND w.watch_id IN (" + placeholders(len(watches)) + ")"
+		args = nil
+		for _, id := range watches {
+			args = append(args, id)
+		}
+	}
+	rows, err := d.db.QueryContext(ctx, `SELECT e.work_id,e.id,s.external_id,w.watch_id,w.publication_id,
+	 COALESCE((SELECT t.text FROM work_titles t WHERE t.work_id=e.work_id AND t.retired_at IS NULL
+	 ORDER BY CASE lower(t.language) WHEN 'ru' THEN 0 WHEN 'en' THEN 1 WHEN 'ja-latn' THEN 2 ELSE 3 END,
+	 t.preferred DESC,t.seq LIMIT 1),'')`+activeWatchJoin+filter+" ORDER BY e.id,s.external_id", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []WatchRef
+	for rows.Next() {
+		var r WatchRef
+		if err := rows.Scan(&r.WorkID, &r.EditionID, &r.SourceID, &r.WatchID, &r.PublicationID, &r.LocalName); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Card labels are derived locally in a single query per library page.
+// They do not participate in the user's editable tags or tag filters.
+func (d *Database) CardLabels(ctx context.Context, ids []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var args []any
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	in := " IN (" + placeholders(len(ids)) + ")"
+	rows, err := d.db.QueryContext(ctx, `SELECT work_id,kind FROM work_catalog_links WHERE work_id`+in+
+		` UNION SELECT e.work_id,'watcher'`+activeWatchJoin+" AND e.work_id"+in+" ORDER BY 1,2", append(args, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, kind string
+		if err := rows.Scan(&id, &kind); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], kind)
+	}
+	return out, rows.Err()
+}
+
 type CatalogLink struct {
 	Kind       string `json:"kind"`
 	ExternalID string `json:"external_id"`

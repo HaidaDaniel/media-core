@@ -9,6 +9,7 @@ import { LoginPage } from "./auth/LoginPage";
 import { LibraryPage } from "./library/LibraryPage";
 import { ActivityPage } from "./activity/ActivityPage";
 import { ContentPage } from "./content/ContentPage";
+import { WatchOverviewPage } from "./content/WatchHistory";
 import { NotFoundPage } from "./shell/Placeholders";
 import { EditionPage } from "./edition/EditionPage";
 import { Shell } from "./shell/Shell";
@@ -51,6 +52,7 @@ export function App(): JSX.Element {
             <Route path="activity" element={<ActivityPage />} />
             <Route path="read/:edition/:provider/:source/:revision/:chapter" element={<Reader />} />
             <Route path="content" element={<ContentPage />} />
+            <Route path="watching" element={<WatchOverviewPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
