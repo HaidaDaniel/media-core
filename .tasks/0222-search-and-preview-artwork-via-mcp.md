@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,docs
+Scope: internal,docs,tests
 Risk: medium
 Parallel: false
 Depends on: 0195
@@ -17,6 +17,9 @@ Enable existing artwork providers in the MCP runtime under the same configuratio
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -28,6 +31,8 @@ Enable existing artwork providers in the MCP runtime under the same configuratio
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/artwork_reads.go
 - internal/mcp/artwork_reads_test.go
 - internal/mcp/server.go
@@ -57,6 +62,7 @@ Enable existing artwork providers in the MCP runtime under the same configuratio
 2. Compare runtime serve and runMCP initialization including artwork serving on work details. Share construction and provider availability. Keep disabled mode explicit without breaking catalog tools.
 3. Implement provider list, explicit search using supplied titles and alternatives, preview and current image reads. Return compact provenance and short-lived selection handles. Retrieve bounded image content on demand using a supported SDK content type.
 4. Keep the preview cache valid across separate HTTP calls to the same configured service. Enforce expiry and target restrictions. Distinguish provider lookup from local reads and never accept arbitrary fetch URLs.
+5. Resolve the four 0222 rows for provider list, search, preview and saved bytes. Keep explicit selection and replacement with 0223. Preserve the missing-cache counterexample. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -87,7 +93,7 @@ Enable existing artwork providers in the MCP runtime under the same configuratio
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime ./internal/artwork","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime ./internal/artwork ./tests/contracts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 

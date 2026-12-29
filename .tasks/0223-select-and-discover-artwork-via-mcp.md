@@ -17,6 +17,9 @@ Expose select/replace, discover-book, find-missing and clear-cache, including eq
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -29,6 +32,8 @@ Expose select/replace, discover-book, find-missing and clear-cache, including eq
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/artwork_changes.go
 - internal/mcp/artwork_changes_test.go
 - internal/mcp/server.go
@@ -62,6 +67,7 @@ Expose select/replace, discover-book, find-missing and clear-cache, including eq
 2. Match the web provider, permission, network disclosure and target checks. Keep legacy add local unless discovery is deliberately requested. Support skip-cover, alternative titles, bounded continuation and explicit replacement.
 3. Report saved book separately from provider result. Protect manual covers, show ambiguous candidates and respect catalog identity. Distinguish cache cleanup from deleting a selection and report irreversibility.
 4. Bind retries to requests, reuse the 0203 event group, preserve failed and partial results. Test two clients racing on a work and ensure discovery never overwrites an intervening manual edit.
+5. Map the five 0223 rows including separate initial selection and replacement. Check the post-create discovery branch without turning offline add into a network call. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 

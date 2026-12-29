@@ -1,5 +1,10 @@
 # Progress
 
+### 0245 · Sequential OpenCode handoff
+
+In progress. Reconcile future tool and route work with the inventory
+checks introduced by 0195. Local planning only.
+
 ### 0195 · Web and MCP operation inventory
 
 Done. Integrated the three-file OpenCode handoff unchanged at `24b1dc9`.

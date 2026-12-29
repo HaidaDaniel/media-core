@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,docs
+Scope: internal,docs,tests
 Risk: medium
 Parallel: false
 Depends on: 0195
@@ -17,6 +17,9 @@ Expose the existing browser summaries to any full MCP connection, including a co
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -29,6 +32,8 @@ Expose the existing browser summaries to any full MCP connection, including a co
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/inventory.go
 - internal/mcp/inventory_test.go
 - internal/mcp/server.go
@@ -56,6 +61,7 @@ Expose the existing browser summaries to any full MCP connection, including a co
 2. Compare browser status, work, edition, source, translation list, translation progress and single download-job responses. Select stable, named tools or explicit enum views. Preserve useful identifiers for chaining requests.
 3. Delegate to the same app services. Page large chapter lists with an explicit continuation. Distinguish published, approved and draft metadata, counts, versions and local source language. Keep personal progress separate.
 4. Test tools/list, tools/call and a reopened service with two languages. Reject identifiers from another edition. Do not send machine paths, raw manifests or draft text.
+5. Resolve the seven 0196 inventory entries (status, work, edition, source, versions, translation progress and job). Distinguish standalone APIs from data already embedded in a browser summary. Leave download-plan paging to 0225. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -86,7 +92,7 @@ Expose the existing browser summaries to any full MCP connection, including a co
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime ./tests/contracts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 

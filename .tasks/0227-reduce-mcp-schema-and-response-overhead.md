@@ -17,6 +17,9 @@ Help clients find and call the right action with concise contracts while all mod
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -29,6 +32,9 @@ Help clients find and call the right action with concise contracts while all mod
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - internal/mcp/server.go
 - internal/mcp/library.go
 - internal/mcp/catalog_writes.go
@@ -69,6 +75,7 @@ Help clients find and call the right action with concise contracts while all mod
 3. Remove redundant prose, retain action-specific required fields and failure guidance. Keep compatibility for existing names, structured output and validation. Prefer bounded summaries with IDs and explicit continuation over unsolicited large bodies.
 4. Compare the same action set before and after on stdio and HTTP. Publish a repeatable per-tool size budget from measured fixtures. Correct destructive and open-world annotations for mixed, external or irreversible actions.
 5. Include a non-skipped test matching the prefix `TestHermes` and verify that its name appears in the output.
+6. Retain the 0195 role and action checks when reducing tool descriptions. Update the registry for any actual schema evolution. Preserve proof that release projection differs from Watcher history. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -99,7 +106,7 @@ Help clients find and call the right action with concise contracts while all mod
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"flows","type":"automated","required":true,"environment":"local","profile":"integration","command":"go test -count=1 -v -run '^TestHermes' ./tests/acceptance","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates

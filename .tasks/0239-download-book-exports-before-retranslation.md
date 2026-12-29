@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: web,docs
+Scope: web,docs,tests
 Risk: medium
 Parallel: false
 Depends on: 0168,0233,0163
@@ -17,6 +17,9 @@ Use the 0168 service for immediate export of a verified selection. Keep the 0169
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -28,6 +31,9 @@ Use the 0168 service for immediate export of a verified selection. Keep the 0169
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - web/src/reader/BookExport.tsx
 - web/src/reader/BookExport.test.tsx
 - web/src/reader/Reader.tsx
@@ -56,6 +62,7 @@ Use the 0168 service for immediate export of a verified selection. Keep the 0169
 3. Use the authenticated download route, respect size limits and stale plans, release object URLs and report actual success or failure. Keep export separate from the library backup and reading position.
 4. Reuse 0169 controls if already present. Test the generated TXT and EPUB contents for UTF-8, TOC order, valid escaped title and selection. Do not generate a second EPUB implementation.
 5. Run the packaged browser fixture locally on disposable data. Record viewport, browser build and the observed behavior.
+6. Point the documented export entry to the real UI and include the verified 0168 preview and export routes. Keep these pending for MCP task 0240 until it proves byte-level agreement. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -86,6 +93,7 @@ Use the 0168 service for immediate export of a verified selection. Keep the 0169
 
 ## Verification
 
+- `{"id":"inventory","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"web","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec tsc --noEmit && pnpm --dir web exec vitest run src/reader","evidenceRef":"docs/progress.md"}`
 - `{"id":"browser","type":"automated","required":true,"environment":"local","profile":"integration","command":"pnpm --dir web exec playwright test e2e/readerExport.spec.ts --workers=1","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`

@@ -17,6 +17,9 @@ Match the web plan, request, job creation and manual or automatic policy control
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -29,6 +32,8 @@ Match the web plan, request, job creation and manual or automatic policy control
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/downloads.go
 - internal/mcp/downloads_test.go
 - internal/mcp/server.go
@@ -60,6 +65,7 @@ Match the web plan, request, job creation and manual or automatic policy control
 2. Expose page and independent jobs_before/runs_before cursors, coverage and gaps through BrowserDownloads. Use the existing typed request and expected snapshot to schedule selected chapters.
 3. Provide job creation and explicit policy choice with the same ownership, permission and limits as browser routes. Return job IDs and current state with clear queued versus finished semantics.
 4. Test duplicate delivery after timeout, stale plan and retry for missing chapters only. Use a fake engine and verify no shell, live download or extra translator step is introduced.
+5. Map the four 0225 rows for plan/history, confirmed request, job creation and policy. Separate queueing from the existing job read. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 

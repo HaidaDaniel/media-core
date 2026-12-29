@@ -17,6 +17,9 @@ Expose source binding, staged item listing, import preview and confirmed import 
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -29,6 +32,8 @@ Expose source binding, staged item listing, import preview and confirmed import 
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/inbox.go
 - internal/mcp/inbox_test.go
 - internal/mcp/server.go
@@ -61,6 +66,7 @@ Expose source binding, staged item listing, import preview and confirmed import 
 2. Inspect BrowserInbox, BrowserInboxName and both preview modes. Keep work, edition, source, language and target selection explicit. Support a new work or an existing one according to actual UI options.
 3. Return a short-lived opaque choice with a reviewable summary. Validate source/destination identity again on confirmation. Reuse the inbox service and original constraints. No model-supplied paths, commands or arbitrary uploads.
 4. Check replay, duplicate, changed file, ambiguous selection and partial import with synthetic files. Emit the 0204 group and return a stable book/status link.
+5. Resolve source binding, staged listing, preview and import. Keep inbox handles, target validation and immutable preview evidence in the contract. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 

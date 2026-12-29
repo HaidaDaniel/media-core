@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,docs
+Scope: internal,docs,tests
 Risk: medium
 Parallel: false
 Depends on: 0196,0218
@@ -17,6 +17,9 @@ Answer «Какая глава вышла, что есть по-русски и 
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -29,6 +32,9 @@ Answer «Какая глава вышла, что есть по-русски и 
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - internal/app/book_status.go
 - internal/app/book_status_test.go
 - internal/mcp/book_status.go
@@ -57,6 +63,7 @@ Answer «Какая глава вышла, что есть по-русски и 
 2. Accept a work or edition ID. Resolve exact edition, language, source, version and verified association. Return choices when ambiguous. Reuse shared views and handle local-only operation.
 3. Return separate upstream latest active number with timestamp, local availability by edition/language including gaps, verified published translation availability, and personal progress per unit. Preserve stable keys and nullable unknowns.
 4. Add compact examples in RU and EN. Limit source fan-out, indicate partial results and provide continuations to detail tools. No chapter bodies or automatic source fetches.
+5. Represent get_book_status as a composition of verified web operations. Add a typed composite mapping with references to its existing component IDs and a negative test for a missing component. Do not invent an HTTP endpoint or mark a valid composition as a missing route. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -87,7 +94,7 @@ Answer «Какая глава вышла, что есть по-русски и 
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/app ./internal/mcp","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/app ./internal/mcp ./tests/contracts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 

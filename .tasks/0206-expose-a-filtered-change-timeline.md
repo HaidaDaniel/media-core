@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,docs
+Scope: internal,docs,tests
 Risk: medium
 Parallel: false
 Depends on: 0199,0200,0201,0202,0203,0204,0205
@@ -17,6 +17,9 @@ Provide list_changes and get_change plus matching authenticated browser reads. K
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -28,6 +31,9 @@ Provide list_changes and get_change plus matching authenticated browser reads. K
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - internal/store/timeline.go
 - internal/store/timeline_test.go
 - internal/app/timeline.go
@@ -61,6 +67,7 @@ Provide list_changes and get_change plus matching authenticated browser reads. K
 2. Build a single paged projection by descending committed sequence. Support work, edition, channel, actor, type, group and UTC range. Bind the cursor to its filters, page size and initial high-water mark.
 3. Return event/group ID, UTC time, source, action, target, outcome, bounded before/after, correction links and undo availability with reason. Fetch large authorized detail only on demand.
 4. Add the starting point of reliable coverage. Legacy activity stays accessible, explicitly incomplete and non-reversible. Test new response shape and redaction on both adapters.
+5. Add HTTP and MCP rows for list and detail. Preserve the existing activity and per-entity history operations and their filters. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -91,7 +98,7 @@ Provide list_changes and get_change plus matching authenticated browser reads. K
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./internal/mcp","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./internal/mcp ./tests/contracts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 

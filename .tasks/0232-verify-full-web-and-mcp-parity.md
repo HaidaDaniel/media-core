@@ -17,6 +17,9 @@ Close the 0195 baseline with executable evidence, without waiting for any option
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -60,6 +63,7 @@ Close the 0195 baseline with executable evidence, without waiting for any option
 3. Run browser HTTP, MCP stdio and authenticated MCP HTTP against equivalent private seeds. Compare IDs through fixture mappings, effective state, eligibility, side effects and typed errors. Use fake providers, downloader and Watcher.
 4. Test two different client and model strings with identical credentials for identical capability lists and outcomes. Update outdated docs for reader, deployment examples, external effects and optional profiles without claiming a production run.
 5. Include a non-skipped test matching the prefix `TestMCPParity` and verify that its name appears in the output.
+6. Explicitly check direct state=confirmed creation for both relations and origins. Two MCP calls can leave a proposal behind. Report a remaining functional gap to the owner before closure. Never delete an unmet baseline operation, waive it or claim atomic equivalence by editing the fixture alone.
 
 ## Acceptance criteria
 

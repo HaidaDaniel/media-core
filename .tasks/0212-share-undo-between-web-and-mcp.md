@@ -17,6 +17,9 @@ Give both transports equivalent typed preview, apply and undo for eligible indiv
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -28,6 +31,9 @@ Give both transports equivalent typed preview, apply and undo for eligible indiv
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - internal/httpapi/changes.go
 - internal/httpapi/changes_test.go
 - internal/mcp/changes.go
@@ -60,6 +66,7 @@ Give both transports equivalent typed preview, apply and undo for eligible indiv
 2. Add bounded batch preview/apply and undo preview/confirm routes and tools. Bind a short-lived plan to actor, target, revisions, operations and purpose. Never accept an arbitrary before-image as input.
 3. Reuse 0211 validation and error semantics including unavailable, expired, stale, already reversed, locked, partial external and unsupported. Keep CSRF checks on web writes and request replay on both.
 4. Return current state and history links after applying. Document a worked two-field example plus a conflict, with matching request IDs across retries.
+5. Record the preview and application steps separately for one edit and a batch. Keep confirmation and replay semantics visible. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 

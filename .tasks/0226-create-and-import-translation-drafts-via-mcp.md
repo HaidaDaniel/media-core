@@ -17,6 +17,9 @@ Support the existing web operations for local drafts and external translations u
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -28,6 +31,8 @@ Support the existing web operations for local drafts and external translations u
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/translations.go
 - internal/mcp/translations_test.go
 - internal/mcp/server.go
@@ -59,6 +64,7 @@ Support the existing web operations for local drafts and external translations u
 2. Expose explicit language, edition, source revision and staged choice. Reuse existing service validation and inbox proof for external translation imports.
 3. Return version identity, origin, status, counts and any unmatched chapters. Preserve manually imported revisions. Keep a draft out of the normal reader.
 4. Verify retry and 0204 history with a changed source, duplicate, partial mapping and two languages. Reuse the current browser response mapping and typed errors.
+5. Update draft creation and external translation import separately. Match the current browser form and preserve version identity and failure semantics. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 

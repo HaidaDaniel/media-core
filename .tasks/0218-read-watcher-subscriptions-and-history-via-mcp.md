@@ -5,7 +5,7 @@ Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,docs
+Scope: internal,docs,tests
 Risk: medium
 Parallel: false
 Depends on: 0195
@@ -17,6 +17,9 @@ Expose list_watches, get_watch_status and get_watch_history through the existing
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -30,6 +33,8 @@ Expose list_watches, get_watch_status and get_watch_history through the existing
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/watch_reads.go
 - internal/mcp/watch_reads_test.go
 - internal/mcp/server.go
@@ -57,6 +62,7 @@ Expose list_watches, get_watch_status and get_watch_history through the existing
 2. Share the validated Watcher configuration and app.WatchOverview, WatchStatus and WatchHistory. Support linked and unlinked entries, disabled configuration and unavailable producer. Do not eagerly contact Watcher at startup or when listing tools.
 3. Return checked and next times, state, recent results, inventory completeness and the last confirmed active chapter number. Provide a stable link to the corresponding work. Keep private handles and upstream diagnostics internal.
 4. Use the fake Watcher to compare web and MCP semantics for ten unchanged checks, missing history, removed or paused watches and a partial inventory. Test cancellation.
+5. Resolve the three 0218 rows for overview, source status and history. Keep list_releases bound to imported events. The overview links to the work where controls and history live. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
@@ -87,7 +93,7 @@ Expose list_watches, get_watch_status and get_watch_history through the existing
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime ./tests/contracts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 

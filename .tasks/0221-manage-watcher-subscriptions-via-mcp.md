@@ -17,6 +17,9 @@ Bring source preview, confirmation and all six current Watcher controls to full 
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -28,6 +31,9 @@ Bring source preview, confirmation and all six current Watcher controls to full 
 
 ## Files allowed to edit
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - internal/mcp/watch_commands.go
 - internal/mcp/watch_commands_test.go
 - internal/mcp/server.go
@@ -62,6 +68,7 @@ Bring source preview, confirmation and all six current Watcher controls to full 
 2. Map PreviewWatch, ConfirmWatch and ChangeWatch with typed fields. Respect the verified source, explicit existing-watch choice, permission evidence, current link revision and interval limits. Treat permission controls already enforced for each operation identically in the web and MCP surfaces. Never grant an action solely because the caller supplied a label.
 3. Cover pause, resume, interval, disconnect, reconnect and explicit scan. Keep disconnect local and reconnect free of implicit downloads. Coordinate web and MCP processes using the durable link/intent mechanism rather than only a per-handler mutex.
 4. Return remote uncertainty and a reconciliation path. Mark external commands honestly for clients and emit the 0205 events. Use a fake upstream with a counted call log.
+5. Map preview, confirm and each of the six individual 0221 actions. Preserve the distinct roles and inputs even when several operations share a method and path. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 

@@ -17,6 +17,9 @@ Provide equivalent deliberate resume, chapter completion and bookmark operations
 
 ## Context files
 
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
 - AGENTS.md
 - docs/task-system.md
 - docs/engineering/agent-work-plan.md
@@ -64,6 +67,7 @@ Provide equivalent deliberate resume, chapter completion and bookmark operations
 2. Read the actual completed 0164, 0165 and 0167 interfaces and reuse their services, unit and key conventions. Map all exposed create/list/open/retire or completion actions into the parity matrix.
 3. Require pinned version and current revision for edits. Saving a location, completing a chapter and bookmarking a passage are distinct commands. Attach trusted channel and timeline events to durable changes. Coalesce frequent automatic saves outside the manual edits list.
 4. Compare reading the same passage across transports on a synthetic book and handle stale digest, cross-edition errors and replays.
+5. Register the existing anchor and bookmark routes by their actual HTTP method and file, including any route added by a predecessor outside the original five scanned files. Guard against silently omitting the additional registrations. Synchronize the 0195 JSON and Markdown with the candidate, including dependent flow owners. Keep all existing contract checks active.
 
 ## Acceptance criteria
 
