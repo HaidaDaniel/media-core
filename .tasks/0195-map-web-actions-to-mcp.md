@@ -1,6 +1,6 @@
 # Task 0195 - Map web operations to MCP contracts and fixtures
 
-State: doing
+State: done
 Owner: codex-review195
 Mode: mvp
 Lane: testing

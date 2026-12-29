@@ -1,5 +1,25 @@
 # Progress
 
+### 0195 · Web and MCP operation inventory
+
+Done. Integrated the three-file OpenCode handoff unchanged at `24b1dc9`.
+The initial four tests passed. Four independent probes then exposed acceptance
+of a fictional task, incomplete flow ownership, a lost scan on a shared POST
+and a fixed tool count that rejected a mapped extension.
+Fixed in `9dcf5af` and covered by TestWebMCPInventoryEvolution. The
+[matrix](engineering/web-mcp-matrix.md) now distinguishes 84 operations,
+including duplicate decisions, corrections, replacements and direct creation
+of confirmed relations and origins. The two-step MCP path is not atomic.
+Corrected Watcher navigation and API-only entries against the React sources.
+Checked both documents against each other and ran the contracts package with
+synthetic data. No production behavior, live services or credentials involved.
+This was local integration of an existing handoff. No W2 session or W2
+acceptance is claimed.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798555326730-m1z7xa","role":"fix","status":"done","reason":"Reviewed the OpenCode submission, corrected coverage and passed the local gate.","commitIds":["24b1dc97d2be65d50443a556acbdad21ed9f7bda","9dcf5af1fb85a50bc93b0d1f1e152b1da82df575"],"diffId":"candidate:6323bb2da795fa25c3d3e5fe67f15178a88e5b8647370c14fd6025e422ce7ee0","evidence":["evidence-1798555330003-z1u4ea","docs/engineering/web-mcp-matrix.md"],"provenance":{"submission":"OpenCode","integration":"codex-review195"},"reviewFindings":["missing action variants","incorrect UI locations","incomplete ownership checks","fixed tool count"]}
+```
+
 ### 0194 · MCP parity, history, recovery and reading plan
 
 Done. The [worker handoff](engineering/agent-work-plan.md) and 50 unclaimed
