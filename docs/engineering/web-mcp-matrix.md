@@ -1,8 +1,8 @@
 # Web to MCP operation matrix
 
 Task 0195 snapshot of the integrated repository at commit `56ea96a`, extended by task 0196 for the seven
-library inventory and job read operations, task 0218 for the three Watcher read operations and task 0219 for the
-composed `get_book_status` answer. The machine-readable registry is
+library inventory and job read operations, task 0218 for the three Watcher read operations, task 0219 for the
+composed `get_book_status` answer and task 0220 for the pinned original reader action. The machine-readable registry is
 [`tests/contracts/fixtures/web_mcp_inventory.json`](../../tests/contracts/fixtures/web_mcp_inventory.json)
 (schema `1.0`), and its contract is enforced by
 [`tests/contracts/web_mcp_inventory_test.go`](../../tests/contracts/web_mcp_inventory_test.go).
@@ -17,15 +17,16 @@ The snapshot contains **84 operation rows** covering every registered browser-vi
 guessed tool name: the row names exactly one pending task from the work plan, and its `owner_task` is that
 same pending task. Baseline mapped rows are owned by `0195`; the seven library inventory rows mapped by task
 0196 are owned by `0196`; the three Watcher read rows mapped by task 0218 are owned by `0218`; the typed
-composition `get_book_status` is owned by `0219` and has no separate HTTP route.
+composition `get_book_status` is owned by `0219` and has no separate HTTP route; the two pinned original-reader
+actions (`toc` and `chapter`) are owned by `0220`.
 
 ## MCP surface at this snapshot
 
-With tasks 0196, 0218 and 0219 mapped, the MCP surface is **37 tools**: **21 read-only** and **16 write** tools. The live in-memory
+With tasks 0196, 0218, 0219 and 0220 mapped, the MCP surface is **38 tools**: **22 read-only** and **16 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_book_status` (typed composition), `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `resolve_addition`, `search_library`.
+Read-only tools: `get_book_status` (typed composition), `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `resolve_addition`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -79,7 +80,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -198,7 +199,8 @@ confirmation, and note strings are in each row of the fixture.
 
 | Stable ID | UI entry | HTTP | Shared use case | MCP tool / action | Effect; confirmation | Success/error test references | Task |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `op.library.reader.original` | /read/... Reader | `GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}` | `Service.ReadOriginal` | — (pending `0220`) | read; none | OK: TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text<br>ERR: TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable | `0220` |
+| `op.library.reader.original` | /read/... Reader contents | `GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}` | `Service.ReadOriginal` | `read_original` / `toc` | read; none | OK: TestMCPReadOriginalTOCAndChunks; TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text<br>ERR: TestMCPReadOriginalPinnedRevisionsAndFailures; TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable | `0220` |
+| `op.library.reader.chapter` | /read/... Reader chapter view | `GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}` | `Service.ReadOriginal` | `read_original` / `chapter` | read; none | OK: TestMCPReadOriginalTOCAndChunks; TestMCPReadOriginalPinnedRevisionsAndFailures; TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text<br>ERR: TestMCPReadOriginalPinnedRevisionsAndFailures; TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable | `0220` |
 
 ### Watch
 
@@ -295,7 +297,8 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.library.policy.set` | Strict 1 MiB JSON body; provider/source_id/mode/enabled validated by shared policy rules; same policy semantics as machine API. | Invalid body/policy invalid_argument; missing session/CSRF forbidden; unavailable library explicit error. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.policy.set` | pending `0225` |
 | `op.library.translation.create` | Strict 1 MiB JSON body; source must have confirmed revision; edition/language/provider validated by shared translation rules; CSRF and revision guard. | Missing/stale source revision rejected; invalid body invalid_argument; guard keeps draft/external import disabled until source revision exists. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.create` | pending `0226` |
 | `op.library.translation.import` | Strict 1 MiB JSON body; provider/source/revision/language/translation payload validated; CSRF and revision guards; source revision must exist. | Missing/stale revision rejected; malformed body invalid_request_body; invalid external payload rejected; no dispatch. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.import` | pending `0226` |
-| `op.library.reader.original` | Session-gated; pinned edition/provider/source/revision path; query allows only positive single integers chapter, page, limit (limit default 50); Cache-Control private no-store; bounded UTF-8 page; no progress writes. | Bad/unknown/repeated query values return 400 'invalid reader parameters'; mismatched revision or missing/non-book/unsupported content rejected; no progress mutation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.reader.original` | pending `0220` |
+| `op.library.reader.original` | Session-gated; pinned edition/provider/source/revision path; action=toc pages contents with positive page/limit (limit default 50, max 100); no chapter/cursor fields; Cache-Control private no-store in HTTP; bounded UTF-8 page; no progress writes. | Bad/unknown/repeated query values return 400 'invalid reader parameters'; mismatched revision or missing/non-book/unsupported content rejected; no progress mutation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.reader.original` | `0220` |
+| `op.library.reader.chapter` | Session-gated; pinned edition/provider/source/revision path; action=chapter requires explicit positive chapter and bounded UTF-8 chunk continuation; cursor opaque and bound to pinned edition/provider/source/revision/chapter/source_sha256; page/limit forbidden; no progress writes. | Bad/unknown/repeated query values return 400 'invalid reader parameters'; mismatched revision, foreign edition, non-book or missing/corrupt blob rejected explicitly; stale/garbled continuation rejected; no progress mutation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.reader.chapter` | `0220` |
 | `op.watch.overview` | Session-gated; reads configured Watcher client; bounded overview of watch links and publication status; offline handled explicitly. | Unavailable Watcher reported as outage, never as empty list; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.overview` | `0218` |
 | `op.watch.history` | Session-gated; edition/source path; reads logged checks/chapter observations bounded by 22s request context; loads on demand without scanning. | Unavailable Watcher reported as explicit outage/missing log; removed watch distinguished; late result for another work discarded. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.history` | `0218` |
 | `op.watch.preview` | Strict watch JSON <=64 KiB rejecting duplicate keys, unknown keys, null values, uppercase keys and trailing values; edition/source title decisions validated; watcher timeout bounded 25s. | Invalid body returns 400 'invalid watch request'; denied candidate reported and manual confirmation remains possible; ambiguous replies preserve request ID. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.preview` | pending `0221` |
@@ -364,7 +367,7 @@ separate worker/CLI transport surface.
 
 Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
 pending operation rows and the durable future features named by the plan; they are not implemented by 0195,
-0196, 0218 or 0219.
+0196, 0218, 0219 or 0220.
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
@@ -372,7 +375,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0212` | Share batch edits and confirmed undo across web and MCP | Future grouped mutation and confirmed undo operations | No current batch/undo HTTP route; do not infer from single edits. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
-| `0220` | Read verified original chapters and contents over MCP | Embedded reader original chapter/TOC reads | Same verified pinned revision as web reader; bounded chunks, no progress writes. |
 | `0221` | Manage Watcher subscriptions via MCP with web semantics | Watch preview, confirmation and six subscription controls | Preserve serialization, trusted actor, confirmation and revision guards. |
 | `0222` | Search, preview and retrieve covers via MCP | Artwork providers, search, preview image and saved local image reads | Provider configuration and local cache semantics stay identical. |
 | `0223` | Select covers and discover titles and adaptations from MCP | Artwork select/replace, discover-book, find-missing and cache clear | Preserve explicit replacement consent and Quick Add post-create discovery. |
@@ -445,11 +447,11 @@ These lists include alternatives and optional actions. They describe coverage, n
 ### `flow.reader_pinned_original` — Pinned original reader with verified bounded content
 
 - **UI entry:** /read/... Reader via OriginalLinks
-- **Covered actions:** `op.library.edition.get`, `op.library.reader.original`
-- **Promise / edge behavior:** Reader uses exact edition/provider/source/revision pin and bounded chapter/page/limit query; mismatched revision or missing content is not shown as readable; reading never records progress or changes library state; no filesystem identifiers are exposed.
-- **Pending tasks:** `0220`
-- **Success test references:** TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text
-- **Error test references:** TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable
+- **Covered actions:** `op.library.edition.get`, `op.library.reader.original` / `toc`, `op.library.reader.chapter` / `chapter`
+- **Promise / edge behavior:** Reader uses exact edition/provider/source/revision pin, paged TOC and bounded UTF-8 chapter chunks with digest-bound continuation; mismatched revision, foreign edition, non-book or missing/corrupt content is not shown as readable; untrusted text stays labelled; reading never records progress or changes library state; no filesystem identifiers are exposed.
+- **Pending tasks:** none
+- **Success test references:** TestMCPReadOriginalTOCAndChunks; TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text
+- **Error test references:** TestMCPReadOriginalPinnedRevisionsAndFailures; TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable
 - **Owner:** `0195`
 
 ### `flow.watch_monitoring` — Watcher overview/status/history and explicit subscription lifecycle
@@ -528,7 +530,7 @@ provider, credentials, real book text, or user records are used by these checks.
 
 ## Assumptions and remaining limits
 
-- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218 and 0219; future `mux.Handle` registrations must update the
+- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218, 0219 and 0220; future `mux.Handle` registrations must update the
   fixture and, if a new methodless pattern is introduced, the explicit expansion map in the test. Unknown
   methodless registrations fail loudly rather than being guessed.
 - `PATCH /api/v1/works/{id}/titles` is a registered correction API with no visible title-edit control in the
