@@ -1,6 +1,6 @@
 # Task 0245 - Prepare sequential OpenCode handoff after inventory review
 
-State: doing
+State: done
 Owner: codex-queue245
 Mode: mvp
 Lane: planning

@@ -2,8 +2,17 @@
 
 ### 0245 · Sequential OpenCode handoff
 
-In progress. Reconcile future tool and route work with the inventory
-checks introduced by 0195. Local planning only.
+Done. The [handoff](engineering/agent-work-plan.md) orders 0196, 0218,
+0219, 0220 and 0222, then independent 0214 and 0233. Simulating completion
+one card at a time leaves 14 other INTERACTIVE cards from the 0194 plan
+waiting for prerequisites. Only 0195 has been completed in that set of 22.
+Checked all 16 edited todo cards for exact inventory permissions and a
+contract check. Planning, lint and the local APK gate passed. No worker was
+launched by this planning task. No publication or service changes.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798555717933-d15k0v","role":"implement","status":"done","reason":"Prepared a dependency-ordered handoff and retained live inventory checks.","commitIds":["56963ad4cbe69a5928a04cb4d116a0ef3452f790"],"diffId":"candidate:bad40f4cff486cd3cfbf2a5a88b4397e5ba69424dd25f8e7030cdec86a9fc306","evidence":["evidence-1798555720444-suy707","docs/engineering/agent-work-plan.md"],"provenance":{"integration":"codex-queue245"},"reviewFindings":[]}
+```
 
 ### 0195 · Web and MCP operation inventory
 
