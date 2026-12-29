@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 )
 
 type Subscription struct {
+	Removed *time.Time `json:"removed_at,omitempty"`
 	ID      string     `json:"id"`
 	Title   string     `json:"title"`
 	Source  string     `json:"source"`
@@ -52,7 +54,14 @@ func (s *Service) WatchOverview(ctx context.Context, c *watcher.Client) (WatchOv
 		byID[ref.WatchID] = ref
 	}
 	for _, w := range page.Watches {
-		item := Subscription{ID: w.ID, Title: w.Title, Source: w.SourceType, Enabled: *w.Enabled && w.Removed == nil, Checked: w.LastChecked, Next: w.NextCheck, Failed: w.CheckFailed}
+		item := Subscription{
+			ID: w.ID, Title: w.Title, Source: w.SourceType,
+			Enabled: *w.Enabled && w.Removed == nil, Removed: w.Removed,
+			Checked: w.LastChecked, Failed: w.CheckFailed,
+		}
+		if item.Enabled {
+			item.Next = w.NextCheck
+		}
 		if w.SourceType == "naro" {
 			code, _, err := watcher.CanonicalBook(w.URL)
 			if err == nil {
@@ -76,6 +85,7 @@ type LastChapter struct {
 	Observed time.Time `json:"observed_at"`
 }
 type WatchHistory struct {
+	Removed     *time.Time            `json:"removed_at,omitempty"`
 	WorkID      string                `json:"work_id"`
 	WatchID     string                `json:"watch_id"`
 	SourceID    string                `json:"source_id"`
@@ -99,14 +109,18 @@ func latestChapter(ctx context.Context, page func(context.Context, watcher.Bindi
 	var total, order int64
 	var observed time.Time
 	var last *LastChapter
-	ids, numbers, cursors := map[string]bool{}, map[int64]bool{}, map[string]bool{}
+	prefix := strings.TrimPrefix(binding.Reference, "ncode:") + "/"
+	numbers, cursors := map[int64]bool{}, map[string]bool{}
 	budget := library.MaxWatchInventoryBytes
 	for i := 0; i < library.MaxWatchInventory/size; i++ {
 		if ctx.Err() != nil {
 			return nil
 		}
 		p, err := page(ctx, binding, after, generation, size)
-		if err != nil || p.Binding != binding || p.Complete == nil || !*p.Complete || p.Observed == nil || p.Observed.IsZero() || p.Total == nil || *p.Total < 0 || *p.Total > library.MaxWatchInventory || p.Generation == "" || p.Generation == "unknown" || p.Next == nil || len(p.Items) > size {
+		if err != nil || p.Binding != binding || p.Complete == nil || !*p.Complete ||
+			p.Observed == nil || p.Observed.IsZero() || p.Total == nil || *p.Total < 0 ||
+			*p.Total > library.MaxWatchInventory || p.Generation == "" ||
+			p.Generation == "unknown" || p.Next == nil || len(p.Items) > size {
 			return nil
 		}
 		if i == 0 {
@@ -116,25 +130,27 @@ func latestChapter(ctx context.Context, page func(context.Context, watcher.Bindi
 			return nil
 		}
 		for _, ch := range p.Items {
-			if ch.Kind != "chapter" || ch.Number == nil || *ch.Number < 1 || *ch.Number > 9007199254740991 || ch.Removed == nil || ch.Order <= order || ch.ExternalID == "" || ids[ch.ExternalID] {
+			// Bind every item, including tombstones, to this Narou source.
+			if ch.Kind != "chapter" || ch.Number == nil || *ch.Number < 1 || *ch.Number > 9007199254740991 ||
+				ch.Removed == nil || ch.Order <= order || numbers[*ch.Number] ||
+				ch.ExternalID != prefix+strconv.FormatInt(*ch.Number, 10) {
 				return nil
 			}
 			budget -= len(ch.ExternalID)
 			if ch.Title != nil {
+				if len(*ch.Title) > 4096 {
+					return nil
+				}
 				budget -= len(*ch.Title)
 			}
 			if budget < 0 {
 				return nil
 			}
 			order = ch.Order
-			ids[ch.ExternalID] = true
+			numbers[*ch.Number] = true
 			if *ch.Removed {
 				continue
 			}
-			if numbers[*ch.Number] {
-				return nil
-			}
-			numbers[*ch.Number] = true
 			if last == nil || *ch.Number > last.Number {
 				last = &LastChapter{Number: *ch.Number, Observed: observed}
 				if ch.Title != nil {
@@ -144,12 +160,12 @@ func latestChapter(ctx context.Context, page func(context.Context, watcher.Bindi
 		}
 		after = *p.Next
 		if after == "" {
-			if int64(len(ids)) != total {
+			if int64(len(numbers)) != total {
 				return nil
 			}
 			return last
 		}
-		if cursors[after] || len(p.Items) == 0 || int64(len(ids)) >= total {
+		if cursors[after] || len(p.Items) == 0 || int64(len(numbers)) >= total {
 			return nil
 		}
 		cursors[after] = true
@@ -171,8 +187,12 @@ func (s *Service) WatchHistory(ctx context.Context, c *watcher.Client, edition, 
 	}
 	w := v.Remote
 	out.Enabled = *w.Enabled && w.Removed == nil
+	out.Removed = w.Removed
 	out.Failed = w.CheckFailed
-	out.LastCheck, out.LastSuccess, out.Next = w.LastChecked, w.LastSuccess, w.NextCheck
+	out.LastCheck, out.LastSuccess = w.LastChecked, w.LastSuccess
+	if out.Enabled {
+		out.Next = w.NextCheck
+	}
 	out.Scans = w.Recent
 	if w.Removed == nil && w.Complete != nil && *w.Complete {
 		read, cancel := context.WithTimeout(ctx, 10*time.Second)

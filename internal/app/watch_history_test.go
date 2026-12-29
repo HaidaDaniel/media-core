@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,10 +11,10 @@ import (
 )
 
 func TestLatestChapter(t *testing.T) {
-	b := watcher.Binding{WatchID: "a"}
+	b := watcher.Binding{WatchID: "a", Reference: "ncode:N1234A"}
 	now := time.Now()
 	item := func(id string, n int64, removed bool) watcher.Item {
-		return watcher.Item{Kind: "chapter", ExternalID: id, Title: &id, Order: n, Number: &n, Removed: &removed}
+		return watcher.Item{Kind: "chapter", ExternalID: "N1234A/" + strconv.FormatInt(n, 10), Title: &id, Order: n, Number: &n, Removed: &removed}
 	}
 	check := func(change func(*watcher.InventoryPage)) *LastChapter {
 		done, next := "", "more"
@@ -51,7 +53,11 @@ func TestLatestChapter(t *testing.T) {
 		func(p *watcher.InventoryPage) { p.Total = new(int64(4)) },
 		func(p *watcher.InventoryPage) { p.Generation = "g2" },
 		func(p *watcher.InventoryPage) { p.Observed = new(now.Add(time.Minute)) },
-		func(p *watcher.InventoryPage) { p.Items[0].ExternalID = "a" },
+		func(p *watcher.InventoryPage) { p.Items[0].ExternalID = "N9876B/41" },
+		func(p *watcher.InventoryPage) { p.Items[0].ExternalID = "N1234A/40" },
+		func(p *watcher.InventoryPage) { p.Items[1].ExternalID = "N9876B/43" },
+		func(p *watcher.InventoryPage) { p.Items[1] = item("same", 41, true); p.Items[1].Order = 43 },
+		func(p *watcher.InventoryPage) { p.Items[0].Title = new(strings.Repeat("a", 4097)) },
 		func(p *watcher.InventoryPage) { p.Items[0].Order = 1 },
 		func(p *watcher.InventoryPage) { p.Items[0].Number = new(int64(2)) },
 		func(p *watcher.InventoryPage) { p.Items = p.Items[:1] },

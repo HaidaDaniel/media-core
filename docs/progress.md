@@ -11,6 +11,17 @@ Three inventory pages confirmed chapter 210. The reader opened in Russian.
 No browser mutations except local session login, no scans, and matching
 hashes for all 44 tables. Narrow navigation needed a more compact layout.
 
+On 2ab83e1 the original task scope was restored, including a streaming
+read of the Watcher inventory. The packaged UI and all four checks passed.
+Independent review `review-1798538870839-oogjvs` found a foreign record
+inside an otherwise valid page, a stale chapter after a failed refresh,
+missing log records displayed as no checks, and removal displayed as a pause.
+Check the canonical NCODE and decimal number on every row including
+tombstones, clear previous status on reload and distinguish unavailable
+history and removed subscriptions. A diagnostic overlay printed the new
+removal fields but still asserted one scan against its empty fixture.
+The checked-in HTTP and UI regressions assert these cases separately.
+
 Status vocabulary: planned, implemented, tested, deployed, blocked. Documentation is not application implementation.
 
 ## Planning phase (history, 2026-11-10)

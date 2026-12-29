@@ -15,10 +15,16 @@ function stamp(value: string | null) {
   })}</time>;
 }
 
-function Status({ enabled, failed }: { enabled: boolean; failed: boolean }) {
+function Status({ enabled, failed, removed_at }: { enabled: boolean; failed: boolean; removed_at?: string }) {
+  if (removed_at) return <Badge tone="neutral">Подписка снята</Badge>;
   return <Badge tone={failed ? "danger" : enabled ? "success" : "neutral"}>
     {enabled ? "Активна" : "На паузе"}{failed && " · ошибка проверки"}
   </Badge>;
+}
+
+function Schedule({ removed_at, enabled, next_at }: { removed_at?: string; enabled: boolean; next_at: string | null }) {
+  return removed_at ? <div><dt>Дата снятия</dt><dd>{stamp(removed_at)}</dd></div> :
+    <div><dt>Следующая проверка</dt><dd>{enabled ? stamp(next_at) : "На паузе"}</dd></div>;
 }
 
 function Unavailable({ issue }: { issue?: string }) {
@@ -61,7 +67,7 @@ export function WatchOverviewPage() {
         <small>{w.source}{!w.work_id && " · Без связи с библиотекой"}</small>
         <dl className="watch-facts">
           <div><dt>Последняя проверка</dt><dd>{stamp(w.checked_at)}</dd></div>
-          <div><dt>Следующая проверка</dt><dd>{w.enabled ? stamp(w.next_at) : "На паузе"}</dd></div>
+          <Schedule {...w} />
         </dl>
         {w.work_id && <Link className="reader-link" to={"/works/" + encodeURIComponent(w.work_id) + "#watch"}>
           Последняя глава и журнал →
@@ -79,6 +85,8 @@ function WatchLog({ source }: { source: WatchRef }) {
   const loading = !data && !failed;
   useEffect(() => {
     const request = new AbortController();
+    setData(undefined);
+    setFailed(false);
     watchHistory(source, request.signal).then(result => {
       if (request.signal.aborted) return;
       if (result.watch_id !== source.watch_id || result.work_id !== source.work_id ||
@@ -104,11 +112,12 @@ function WatchLog({ source }: { source: WatchRef }) {
             <small>По данным на {stamp(data.chapter.observed_at)}</small></> : "Нет подтверждённых данных"}</dd>
         </div>
         <div><dt>Последняя проверка</dt><dd>{stamp(data.checked_at)}</dd></div>
-        <div><dt>Следующая проверка</dt><dd>{data.enabled ? stamp(data.next_at) : "На паузе"}</dd></div>
+        <Schedule {...data} />
         {data.failed && <div><dt>Последняя успешная</dt><dd>{stamp(data.success_at)}</dd></div>}
       </dl>
       <h3>Журнал проверок</h3>
-      {!data.scans.length && <p>Проверок пока нет.</p>}
+      {!data.scans.length && <p>{data.checked_at || data.success_at || data.failed
+        ? "Записи журнала недоступны." : "Проверок пока нет."}</p>}
       <ol className="scan-list">{data.scans.map((scan, i) =>
         <li key={scan.started_at + i}>
           {stamp(scan.finished_at)}

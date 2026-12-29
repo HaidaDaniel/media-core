@@ -74,6 +74,7 @@ export interface WatchRef {
 }
 
 interface CheckTimes {
+  removed_at?: string;
   enabled: boolean;
   checked_at: string | null;
   next_at: string | null;

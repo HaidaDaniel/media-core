@@ -28,6 +28,7 @@ type browserWatchFixture struct {
 	scanError                               string
 	scanPartial                             bool
 	noScan                                  bool
+	removed                                 bool
 	started, release                        chan struct{}
 	exists, lost, truncated, denied, paused bool
 	adds, changes, seconds                  int
@@ -53,6 +54,10 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 			}
 			watch := func() map[string]any {
 				row := map[string]any{"source_type": "naro", "original_title": "Watcher title", "watch_id": "w1", "publication_id": "p1", "enabled": !f.paused, "interval_seconds": f.seconds, "original_url": watchURL}
+				if f.removed {
+					row["removed_at"] = "2026-12-02T00:00:00Z"
+					row["enabled"] = false
+				}
 				if f.scans > 0 {
 					row["last_success_at"] = "2026-12-01T09:01:00Z"
 				}
@@ -99,8 +104,8 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 					t.Error("wrong inventory")
 				}
 				body = map[string]any{"watch_id": "w1", "publication_id": "p1", "source_id": "s1", "external_work_reference": "ncode:N1234A", "schema_version": "1.0", "canonical_source": "narou/n1234a", "generation": "v1", "observed_at": "2026-12-01T04:00:00Z", "total_count": 2, "complete": true, "next_cursor": "", "items": []any{
-					map[string]any{"number": 21, "kind": "chapter", "order": 1, "external_id": "e21", "removed": false},
-					map[string]any{"number": 35, "kind": "chapter", "order": 2, "external_id": "e35", "removed": true},
+					map[string]any{"number": 21, "kind": "chapter", "order": 1, "external_id": "N1234A/21", "removed": false},
+					map[string]any{"number": 35, "kind": "chapter", "order": 2, "external_id": "N1234A/35", "removed": true},
 				}}
 			case "scan_watch":
 				f.scans++
@@ -247,6 +252,18 @@ func TestWatchOverviewAndHistory(t *testing.T) {
 	resp, raw = doJSON(t, srv, "GET", strings.Replace(path, "n1234a", "n3456a", 1), h, nil)
 	if resp.StatusCode == http.StatusOK {
 		t.Fatal("wrong source returned")
+	}
+	f.Lock()
+	f.removed = true
+	f.Unlock()
+	resp, raw = doJSON(t, srv, "GET", list, h, nil)
+	item := expectSuccess(t, resp, raw)["items"].([]any)[0].(map[string]any)
+	resp, raw = doJSON(t, srv, "GET", path, h, nil)
+	history := expectSuccess(t, resp, raw)
+	for _, row := range []map[string]any{item, history} {
+		if row["removed_at"] == nil || row["enabled"] != false || row["next_at"] != nil || row["chapter"] != nil {
+			t.Fatal("removed subscription", row)
+		}
 	}
 }
 

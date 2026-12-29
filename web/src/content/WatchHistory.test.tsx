@@ -44,3 +44,19 @@ it("does not report an outage as an empty list", async () => {
   await screen.findByRole("alert");
   expect(screen.queryByText(/private transport error|Подписок пока нет/)).toBeNull();
 });
+
+it("shows a removed watch and a missing log, clearing its chapter if the next read fails", async () => {
+  const time = "2026-12-01T04:01:00Z";
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(reply({ ...source, checked_at: time, removed_at: time, scans: [], chapter: { number: 21 } }))
+    .mockRejectedValueOnce(new Error("unavailable")));
+  const view = () => <MemoryRouter><WorkWatchPanel sources={[{ ...source }]} expanded /></MemoryRouter>;
+  const { rerender } = render(view());
+  await screen.findByText("№ 21");
+  expect(screen.getByText("Подписка снята")).toBeTruthy();
+  expect(screen.getByText("Записи журнала недоступны.")).toBeTruthy();
+  expect(screen.queryByText("На паузе")).toBeNull();
+  rerender(view());
+  await screen.findByRole("alert");
+  expect(screen.queryByText("№ 21")).toBeNull();
+});
