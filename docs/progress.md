@@ -1,5 +1,51 @@
 # Progress
 
+### 0233 · Isolate a renderer interface around the working text reader
+
+Done. Added `web/src/reader/renderer.ts` with the replaceable
+`ReaderRenderer`/`RendererProps` contract and moved the existing safe
+paragraph view into `PlainRenderer.tsx`; `Reader` defaults to `plainRenderer`,
+accepts an optional renderer, owns all fetching/revision checks/TOC/keyboard
+navigation/focus/retry/errors, and keeps source access, progress and requests
+outside the renderer. `ReaderFrame` now supplies its persisted settings to the
+renderer through a render-prop while preserving the local theme/font/spacing/
+width presets. `RendererProps` carries the verified immutable section,
+previous/next chapter numbers, settings, optional starting location and
+`onLocationChange`; cleanups release scroll/resize listeners and stale
+callbacks from unmounted renderers are ignored. Logical locations use the
+0164 `(paragraph, offset)` shape: zero-based newline paragraph index counting
+blank lines, plus zero-based Unicode code-point offset within that paragraph
+(clamped; not UTF-8 bytes or UTF-16 code units). `PlainRenderer` emits one
+paragraph node per split line including empty lines with stable
+`data-paragraph-index`, renders ruby-like text/scripts/emoji as literal text,
+and reports visible paragraph changes only after initial layout. Focused tests
+cover literal mixed-script/blank/emoji/long text, code-point offsets, listener
+cleanup, fake renderer replacement with settings propagation, renderer
+unmount and ignored late callbacks across chapter switches, and a missing-
+revision retry whose late response is ignored after route change. Local
+packaged browser evidence used Google Chrome for Testing 159.0.8154.6
+(Playwright 1.65.1, Node 22.23.2, pnpm 10.30.3, Go 1.27.5) on disposable data
+at 360×740 and 720×900: chapter 1 had 5 paragraph nodes with blank indices 1
+and 3, paragraph 2 exactly `<ruby>漢字<rt>かんじ</rt></ruby>
+<script>literal</script> 😀`, zero `ruby/rt/script/img` descendants, no
+horizontal overflow, preserved preferences/zoom behavior and unchanged
+progress; the 51-chapter sparse fixture still navigated 1→3, TOC page 2
+showed chapter 52, missing chapter 4 retried at the pin, and no chapter 2 was
+requested. Verification run `verify-1798560874014-qp8zgo` passed
+`pnpm --dir web exec tsc --noEmit && pnpm --dir web exec vitest run src/reader`
+(3 files, 15 tests) and
+`pnpm --dir web exec playwright test e2e/reader.spec.ts --workers=1` (2 passed)
+on candidate `03e6f25`; observed report recorded separately as
+evidence-1798560901616-trnjtr after the automation, gate passed and APK done
+closed the task. Limits: saved cross-device position/resume, switchable
+paged engines, translations/bookmarks and server anchor CAS remain future
+tasks 0164/0165/0234/0235/0236; no live library, real book text, service
+change or new dependency was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798560874014-qp8zgo","role":"implement","status":"done","reason":"Isolated the plain reader renderer behind a small verified-section contract with stable logical locations, cleanup, replaceability tests and packaged browser evidence.","commitIds":["03e6f25a6f627f01dfb6d7d173b5f1a6009f336c"],"evidence":["evidence-1798560885961-jq1381","evidence-1798560885966-9k3j9m","evidence-1798560901616-trnjtr","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0214 · Prove paired backup and restore boundaries with fixtures
 
 Done. Added focused acceptance tests
