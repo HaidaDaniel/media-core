@@ -36,7 +36,14 @@ test.beforeAll(async ({ request }) => {
   secret = readFileSync(path.join(state, "owner-secret")).toString("hex");
   const book = path.join(library, "inbox", "book");
   mkdirSync(book, { recursive: true });
-  writeFileSync(path.join(book, "0001.txt"), "第一章".repeat(120) + "\n\n<script>literal</script>\n" + "Ж".repeat(180));
+  const chapterOne = [
+    "第一章".repeat(120),
+    "",
+    "<ruby>漢字<rt>かんじ</rt></ruby> <script>literal</script> 😀",
+    "",
+    "Ж".repeat(180),
+  ].join("\n");
+  writeFileSync(path.join(book, "0001.txt"), chapterOne);
   for (let n = 3; n <= 52; n++) {
     writeFileSync(path.join(book, String(n).padStart(4, "0") + ".txt"), "原文 " + n);
   }
@@ -100,10 +107,17 @@ test("read a sparse original from Work and Content without changing progress", a
   const reads: string[] = [];
   page.on("request", req => { if (req.url().includes("/reader/")) reads.push(req.method() + " " + req.url()); });
   await page.goto(origin + "/works/" + workID);
-  await page.getByRole("link", { name: /Read original/ }).tap();
+  await page.getByRole("link", { name: /Читать на японском|Read original/ }).tap();
   const heading = (n: number) => page.getByRole("heading", { name: "Chapter " + n, exact: true });
   await expect(heading(1)).toBeFocused();
-  await expect(page.locator("article p").filter({ hasText: "<script>literal</script>" })).toBeVisible();
+  const article = page.locator("article");
+  const paragraphs = article.locator("p");
+  await expect(paragraphs).toHaveCount(5);
+  await expect(paragraphs.nth(1)).toHaveText("");
+  await expect(paragraphs.nth(2)).toHaveText("<ruby>漢字<rt>かんじ</rt></ruby> <script>literal</script> 😀");
+  await expect(paragraphs.nth(3)).toHaveText("");
+  await expect(paragraphs.nth(4)).toHaveText("Ж".repeat(180));
+  await expect(article.locator("ruby, rt, script, img")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const first = page.url();
   await page.getByRole("link", { name: "Next chapter" }).tap();
@@ -144,7 +158,7 @@ test("read a sparse original from Work and Content without changing progress", a
   await page.goto(origin + "/content");
   await page.getByLabel("Source id", { exact: true }).fill("n1234a");
   await page.getByRole("button", { name: "Find source" }).click();
-  await page.getByRole("link", { name: /Read original/ }).click();
+  await page.getByRole("link", { name: /Читать на японском|Read original/ }).click();
   await expect(heading(1)).toBeFocused();
   await expect(page).toHaveURL(first);
   expect(reads.every(r => r.startsWith("GET ") && new URL(r.slice(4)).searchParams.get("chapter") !== "2")).toBe(true);
@@ -156,7 +170,7 @@ test("device reading preferences persist, reflow at double zoom and reset", asyn
   await login(page);
   await page.waitForURL(origin + "/");
   await page.goto(origin + "/works/" + workID);
-  await page.getByRole("link", { name: /Read original/ }).click();
+  await page.getByRole("link", { name: /Читать на японском|Read original/ }).click();
   const settings = page.getByText("Reading settings", { exact: true });
   const checkSettingsFocus = async (width: number) => {
     await page.setViewportSize({ width, height: 740 });

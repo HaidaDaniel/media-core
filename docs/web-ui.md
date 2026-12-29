@@ -154,3 +154,50 @@ exposed wire and semantics defects, now fixed:
   server requires at least one chapter per job.
 - Reading progress is only displayed; no browser action mutates published
   content implicitly, and no bearer credential appears in any browser flow.
+
+## Reader renderer boundary (task 0233)
+
+The original reader route remains
+`/read/:edition/:provider/:source/:revision/:chapter`. `Reader` validates the
+pin, fetches the session chapter endpoint, rejects mismatched revisions,
+chapter numbers and missing digests, and owns the loading, empty, unavailable
+and session-expiry states. It also owns the paged table of contents,
+previous/next links, ArrowLeft/ArrowRight navigation, heading focus and retry
+at the exact pin. None of these concerns move into a renderer.
+
+`web/src/reader/renderer.ts` defines the small replaceable contract.
+`RendererProps` receives a `VerifiedSection` (pinned edition/provider/source/
+revision, chapter number, source digest and decoded UTF-8 text), the
+previous/next chapter numbers from that same revision, `ReaderSettings`, an
+optional starting `ReaderLocation`, and `onLocationChange`. A renderer displays
+only the section body, treats text as literal data, reports visible logical
+location changes and releases its listeners or objects on unmount. It never
+fetches, navigates, writes progress or retains handlers after a chapter switch.
+`Reader` accepts an optional `renderer` prop (default `plainRenderer`), so a
+test or future engine can replace the paragraph view without changing routes,
+chapter requests or stored state. Stale callbacks from an unmounted renderer
+are ignored.
+
+`PlainRenderer` is the default safe fallback. It renders each newline-delimited
+paragraph, including blank lines, with a stable `data-paragraph-index`; literal
+ruby-like markup, scripts, emoji and long Japanese/Cyrillic lines stay
+escaped text. It observes scroll/resize only to report visible-paragraph
+changes after initial layout and removes both listeners on unmount. It never
+writes position or progress.
+
+Logical locations follow the task 0164 anchor shape `(paragraph, offset)`.
+`paragraph` is the zero-based index after splitting on `/\r\n?|\n/`, counting
+empty lines. `offset` is a zero-based Unicode code-point offset within that
+paragraph, clamped to its length (`Array.from` in the web client, `[]rune` in
+Go); it is neither a UTF-8 byte count nor a UTF-16 code-unit count. The
+coordinate is independent of viewport width, font size or renderer engine.
+
+Currently functioning reader preferences are the device-local theme, font
+size, line spacing and text width presets in `ReaderFrame` under
+`media-core.reader.appearance.v1`; they apply immediately and survive reload,
+while storage failure keeps session controls usable. Saved cross-device
+position/resume (0164/0165/0236), switchable paged engines (0234/0235),
+published-version switching and bookmarks are not implemented here. The
+`onLocationChange` seam keeps only the current in-memory visible location; it
+does not load or persist a server anchor, prefetch neighbours or advance
+manual progress on open or scroll initialization.

@@ -1,13 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../ui";
+import type { ReaderSettings } from "./renderer";
 
 const storageKey = "media-core.reader.appearance.v1";
 const sizes = [1, 1.15, 1.25, 1.5, 1.75];
 const spacings = [1.4, 1.6, 1.8, 2, 2.2];
 const widths = [32, 38, 44, 50, 56];
-const defaults = { theme: "dark", size: 1.15, spacing: 1.8, width: 44 };
+const defaults: ReaderSettings = { theme: "dark", size: 1.15, spacing: 1.8, width: 44 };
 
-function readPreferences() {
+function readPreferences(): ReaderSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
     // Parse only the known presets. No CSS or book identity in device storage.
@@ -22,11 +23,13 @@ function readPreferences() {
   }
 }
 
-export function ReaderFrame({ children }: { children: ReactNode }) {
+type ReaderFrameChildren = ReactNode | ((settings: ReaderSettings) => ReactNode);
+
+export function ReaderFrame({ children }: { children: ReaderFrameChildren }) {
   const [prefs, setPrefs] = useState(readPreferences);
   const [temporary, setTemporary] = useState(false);
 
-  function save(value: typeof defaults) {
+  function save(value: ReaderSettings) {
     setPrefs(value);
     try {
       localStorage.setItem(storageKey, JSON.stringify(value));
@@ -47,7 +50,7 @@ export function ReaderFrame({ children }: { children: ReactNode }) {
       <summary>Reading settings</summary>
       <div>
         <label>Page theme
-          <select value={prefs.theme} onChange={e => save({ ...prefs, theme: e.target.value })}>
+          <select value={prefs.theme} onChange={e => save({ ...prefs, theme: e.target.value === "light" ? "light" : "dark" })}>
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </select>
@@ -71,6 +74,6 @@ export function ReaderFrame({ children }: { children: ReactNode }) {
       </div>
       {temporary && <p role="status">Storage unavailable. Settings apply to this reading session.</p>}
     </details>
-    {children}
+    {typeof children === "function" ? children(prefs) : children}
   </section>;
 }

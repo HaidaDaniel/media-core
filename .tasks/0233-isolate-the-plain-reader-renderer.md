@@ -1,7 +1,7 @@
 # Task 0233 - Isolate a renderer interface around the working text reader
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-work-20261229
 Mode: mvp
 Lane: implementation
 Type: feature

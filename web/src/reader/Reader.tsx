@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ReaderFrame } from "./ReaderFrame";
+import { plainRenderer } from "./PlainRenderer";
+import { normalizeReaderLocation, type ReaderLocation, type ReaderRenderer, type ReaderSettings } from "./renderer";
 import { ApiError, get } from "../api/client";
 import { Button } from "../ui";
 
@@ -91,7 +93,21 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
   </details>;
 }
 
-function ChapterView({ current, endpoint }: { current: Chapter; endpoint: string }) {
+function ChapterView({
+  current,
+  endpoint,
+  renderer,
+  settings,
+  location,
+  onLocationChange,
+}: {
+  current: Chapter;
+  endpoint: string;
+  renderer: ReaderRenderer;
+  settings: ReaderSettings;
+  location?: ReaderLocation;
+  onLocationChange: (location: ReaderLocation) => void;
+}) {
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
   const base = "/read/" + pin(current) + "/";
@@ -113,6 +129,7 @@ function ChapterView({ current, endpoint }: { current: Chapter; endpoint: string
   }, [base, current, navigate]);
 
   const title = current.toc.find(item => item.number === current.chapter)?.title;
+  const RendererComponent = renderer.Component;
   return <>
     <header>
       <p className="reader-meta">Original · {current.source.provider} / {current.source.id}</p>
@@ -120,9 +137,23 @@ function ChapterView({ current, endpoint }: { current: Chapter; endpoint: string
       {title && <p>{title}</p>}
     </header>
     <TableOfContents current={current} endpoint={endpoint} />
-    <article aria-label="Original text">
-      {current.text.split(/\r\n?|\n/).map((line, i) => line && <p key={i}>{line}</p>)}
-    </article>
+    <RendererComponent
+      section={{
+        editionId: current.edition_id,
+        provider: current.source.provider,
+        sourceId: current.source.id,
+        revision: current.revision,
+        chapter: current.chapter,
+        title,
+        sourceSha256: current.source_sha256,
+        text: current.text,
+      }}
+      previous={current.previous}
+      next={current.next}
+      settings={settings}
+      location={location}
+      onLocationChange={onLocationChange}
+    />
     <nav aria-label="Chapter navigation">
       {current.previous && <Link to={base + current.previous}>Previous chapter</Link>}
       {current.next ? <Link to={base + current.next}>Next chapter</Link> : <span>End of this revision</span>}
@@ -130,7 +161,7 @@ function ChapterView({ current, endpoint }: { current: Chapter; endpoint: string
   </>;
 }
 
-export function Reader() {
+export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer } = {}) {
   const { edition = "", provider = "", source = "", revision = "", chapter = "" } = useParams();
   const identity = [edition, provider, source, revision].map(encodeURIComponent).join("/");
   const valid = [edition, provider, source].every(value => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
@@ -139,7 +170,13 @@ export function Reader() {
   const [attempt, setAttempt] = useState(0);
   const request = identity + "/" + chapter + "/" + attempt;
   const [result, setResult] = useState<{ request: string; data?: Chapter; error?: unknown }>();
+  const [location, setLocation] = useState<{ request: string; location: ReaderLocation }>();
   const confirmed = useRef<{ identity: string; chapter: number } | null>(null);
+  const activeRequest = useRef<string | null>(request);
+  // Update during render so a stale renderer callback is rejected even while
+  // the previous chapter is being committed away.
+  activeRequest.current = request;
+  useEffect(() => () => { activeRequest.current = null; }, []);
 
   useEffect(() => {
     if (!valid) return;
@@ -158,13 +195,31 @@ export function Reader() {
   const last = confirmed.current;
   const previous = last && last.identity === identity && last.chapter !== Number(chapter);
   const current = result?.request === request ? result : undefined;
-  return <ReaderFrame>
-    {!valid ? <p role="alert">Invalid chapter link.</p>
-      : !current ? <p role="status">Loading original…</p>
-      : !current.data ? <ReaderFailure error={current.error} retry={() => setAttempt(n => n + 1)} />
-      : !current.data.text || !current.data.toc.length ? <p role="status">No chapters available.</p>
-      : <ChapterView key={request} current={current.data} endpoint={endpoint} />}
+
+  function renderBody(settings: ReaderSettings): ReactNode {
+    if (!valid) return <p role="alert">Invalid chapter link.</p>;
+    if (!current) return <p role="status">Loading original…</p>;
+    if (!current.data) return <ReaderFailure error={current.error} retry={() => setAttempt(n => n + 1)} />;
+    if (!current.data.text || !current.data.toc.length) return <p role="status">No chapters available.</p>;
+    const data = current.data;
+    const reported = location?.request === request ? location.location : undefined;
+    return <ChapterView
+      key={request}
+      current={data}
+      endpoint={endpoint}
+      renderer={renderer}
+      settings={settings}
+      location={reported}
+      onLocationChange={next => {
+        if (activeRequest.current !== request) return;
+        setLocation({ request, location: normalizeReaderLocation(data.text, next) });
+      }}
+    />;
+  }
+
+  return <ReaderFrame>{settings => <>
+    {renderBody(settings)}
     {previous && !current?.data &&
       <Link to={"/read/" + identity + "/" + last.chapter}>Return to chapter {last.chapter}</Link>}
-  </ReaderFrame>;
+  </>}</ReaderFrame>;
 }

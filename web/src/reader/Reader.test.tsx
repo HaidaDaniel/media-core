@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ApiError, get } from "../api/client";
 import { Reader } from "./Reader";
+import type { ReaderLocation, ReaderRenderer, RendererProps } from "./renderer";
 
 vi.mock("../api/client", async importOriginal => ({
   ...await importOriginal<typeof import("../api/client")>(),
@@ -16,9 +18,20 @@ const chapter = {
   text: "原文\r\nТекст",
 };
 
-function openReader(number = "3") {
+function openReader(number = "3", renderer?: ReaderRenderer) {
   render(<MemoryRouter initialEntries={["/read/edition/local/book/" + revision + "/" + number]}>
-    <Routes><Route path="/read/:edition/:provider/:source/:revision/:chapter" element={<Reader />} /></Routes>
+    <Routes><Route path="/read/:edition/:provider/:source/:revision/:chapter" element={<Reader renderer={renderer} />} /></Routes>
+  </MemoryRouter>);
+}
+
+function openReaderWithNavigation(number = "3", renderer?: ReaderRenderer) {
+  function Controls() {
+    const navigate = useNavigate();
+    return <button onClick={() => navigate("/read/edition/local/book/" + revision + "/5")}>Go chapter 5</button>;
+  }
+  render(<MemoryRouter initialEntries={["/read/edition/local/book/" + revision + "/" + number]}>
+    <Controls />
+    <Routes><Route path="/read/:edition/:provider/:source/:revision/:chapter" element={<Reader renderer={renderer} />} /></Routes>
   </MemoryRouter>);
 }
 
@@ -59,4 +72,80 @@ it("can retry a missing chapter at precisely the original pin", async () => {
   expect(vi.mocked(get).mock.calls.map(call => call[0])).toEqual(
     Array(2).fill("/library-browser/editions/edition/reader/local/book/" + revision + "?chapter=3"),
   );
+});
+
+it("replaces the plain renderer through the renderer contract", async () => {
+  const seen: RendererProps[] = [];
+  const Fake = (props: RendererProps) => {
+    seen.push(props);
+    return <section aria-label="Fake renderer" data-theme={props.settings.theme}>
+      {`${props.section.chapter}:${props.previous ?? "-"}:${props.next ?? "-"}:${props.section.sourceSha256}:${props.section.text}`}
+    </section>;
+  };
+  const fake: ReaderRenderer = { id: "fake", label: "Fake", Component: Fake };
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, previous: 1, next: 5 });
+  openReader("3", fake);
+  const region = await screen.findByLabelText("Fake renderer");
+  expect(screen.queryByRole("article")).toBeNull();
+  expect(region.textContent).toBe(`3:1:5:${chapter.source_sha256}:${chapter.text}`);
+  fireEvent.change(screen.getByLabelText("Page theme"), { target: { value: "light" } });
+  expect(screen.getByLabelText("Fake renderer").getAttribute("data-theme")).toBe("light");
+  const last = seen.at(-1)!;
+  expect(last.section.editionId).toBe("edition");
+  expect(last.section.provider).toBe("local");
+  expect(last.section.sourceId).toBe("book");
+  expect(last.section.revision).toBe(revision);
+  expect(last.previous).toBe(1);
+  expect(last.next).toBe(5);
+  expect(vi.mocked(get)).toHaveBeenCalledTimes(1);
+});
+
+it("unmounts the old renderer and ignores late location callbacks after switching chapters", async () => {
+  const callbacks = new Map<number, ((location: ReaderLocation) => void) | undefined>();
+  const unmounted: number[] = [];
+  const renders = new Map<number, number>();
+  const Fake = ({ section, location, onLocationChange }: RendererProps) => {
+    renders.set(section.chapter, (renders.get(section.chapter) ?? 0) + 1);
+    callbacks.set(section.chapter, onLocationChange);
+    useEffect(() => () => { unmounted.push(section.chapter); }, [section.chapter]);
+    return <div data-testid="fake-location">
+      {section.chapter}:{location ? `${location.paragraph}@${location.offset}` : "none"}
+    </div>;
+  };
+  const fake: ReaderRenderer = { id: "fake", label: "Fake", Component: Fake };
+  vi.mocked(get)
+    .mockResolvedValueOnce({ ...chapter, previous: 1, next: 5 })
+    .mockResolvedValueOnce({ ...chapter, chapter: 5, toc: [{ number: 5 }], previous: 3, total: 2, text: "Пять" });
+  openReaderWithNavigation("3", fake);
+  expect((await screen.findByTestId("fake-location")).textContent).toBe("3:none");
+  act(() => { callbacks.get(3)?.({ paragraph: 1, offset: 3 }); });
+  expect(screen.getByTestId("fake-location").textContent).toBe("3:1@3");
+  fireEvent.click(screen.getByRole("button", { name: "Go chapter 5" }));
+  expect((await screen.findByTestId("fake-location")).textContent).toBe("5:none");
+  expect(unmounted).toContain(3);
+  const before = renders.get(5) ?? 0;
+  act(() => { callbacks.get(3)?.({ paragraph: 0, offset: 0 }); });
+  expect(screen.getByTestId("fake-location").textContent).toBe("5:none");
+  expect(renders.get(5)).toBe(before);
+});
+
+it("retries a missing revision at the pin and ignores its late response after the route changes", async () => {
+  let resolveRetry!: (value: typeof chapter) => void;
+  const retry = new Promise<typeof chapter>(resolve => { resolveRetry = resolve; });
+  const chapter5 = { ...chapter, chapter: 5, toc: [{ number: 5 }], previous: 3, total: 2, text: "Пять" };
+  vi.mocked(get)
+    .mockRejectedValueOnce(new ApiError("not_found", 404, "missing", false))
+    .mockReturnValueOnce(retry)
+    .mockResolvedValueOnce(chapter5);
+  openReaderWithNavigation("3");
+  await screen.findByText("Chapter or revision missing.");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(vi.mocked(get)).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "Go chapter 5" }));
+  expect(await screen.findByRole("heading", { name: "Chapter 5" })).toBeTruthy();
+  expect(screen.getByText("Пять")).toBeTruthy();
+  await act(async () => { resolveRetry(chapter); await retry; });
+  expect(screen.getByRole("heading", { name: "Chapter 5" })).toBeTruthy();
+  expect(screen.queryByText("Текст")).toBeNull();
+  expect(vi.mocked(get)).toHaveBeenCalledTimes(3);
 });
