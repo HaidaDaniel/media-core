@@ -2,7 +2,7 @@
 
 ### 0193 · Localized cards and Release Watcher history
 
-In progress. One active Narou subscription with source n2166fe matches
+Done. One active Narou subscription with source n2166fe matches
 the bound original of The Dreaming Boy Is a Realist. The packaged 9142891
 trial in Chromium used a disposable copy with 33 works, 26 covers and
 one binding. It opened Russian and alternate titles, the live subscription
@@ -21,6 +21,21 @@ tombstones, clear previous status on reload and distinguish unavailable
 history and removed subscriptions. A diagnostic overlay printed the new
 removal fields but still asserted one scan against its empty fixture.
 The checked-in HTTP and UI regressions assert these cases separately.
+
+Final release `d0fad27` uses the Watcher inventory client directly.
+There are no acquisition module or schema changes relative to 0192.
+Planning, seven Go targets, TypeScript and 243 tests in 27 web files passed.
+The packaged Chromium check confirmed a localized card with three format
+labels, the alias list and both paths to the same live watch and confirmed
+chapter. Desktop and mobile navigation, the Russian reader and refresh
+passed with no scan or browser write beyond login. Tests at 360, 480, 768
+and 1360 pixels covered the list and the cover link. A separate private
+restore rehearsal compared 44 tables and 26 cached images successfully.
+Linux amd64 SHA-256 `30b954a9b71a9f42b67046d13358ae053aaafb5ecf4f1d308fce45a9c10355f4`.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798539157592-nnvewf","status":"done","role":"implement","commitIds":["c4f9dfe","9142891","2ab83e1","d0fad27"],"diffId":"candidate:c7c354bb77be5a26bc94921493faf9a0d7d04ed329594d0c4b57d3720088256c","provenance":{"owner":"codex-watch193","platform":"codex","model":"gpt-6","reviewer":"rv-watch193b"},"evidence":["evidence-1798539219320-ms3gxb","evidence-1798539219325-3rpw77","evidence-1798539219327-ge8ujh","evidence-1798539227858-8x2mu3","evidence-1798539403441-f6ovm2"],"reviewFindings":[],"reason":"All four checks and independent review passed. The final chapter reader uses existing Watcher pages within the original scope."}
+```
 
 Status vocabulary: planned, implemented, tested, deployed, blocked. Documentation is not application implementation.
 

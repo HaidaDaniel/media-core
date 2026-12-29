@@ -1,6 +1,6 @@
 # Task 0193 - Localize library cards and show Release Watcher history
 
-State: doing
+State: done
 Owner: codex-watch193
 Mode: mvp
 Lane: implementation
