@@ -1,7 +1,7 @@
 # Web to MCP operation matrix
 
 Task 0195 snapshot of the integrated repository at commit `56ea96a`, extended by task 0196 for the seven
-library inventory and job read operations. The machine-readable registry is
+library inventory and job read operations and task 0218 for the three Watcher read operations. The machine-readable registry is
 [`tests/contracts/fixtures/web_mcp_inventory.json`](../../tests/contracts/fixtures/web_mcp_inventory.json)
 (schema `1.0`), and its contract is enforced by
 [`tests/contracts/web_mcp_inventory_test.go`](../../tests/contracts/web_mcp_inventory_test.go).
@@ -15,15 +15,15 @@ The snapshot contains **84 operation rows** covering every registered browser-vi
 **7 composed flows**, and **2 edge-evidence proofs**. A missing MCP tool/action is never assigned a
 guessed tool name: the row names exactly one pending task from the work plan, and its `owner_task` is that
 same pending task. Baseline mapped rows are owned by `0195`; the seven library inventory rows mapped by task
-0196 are owned by `0196`.
+0196 are owned by `0196`; the three Watcher read rows mapped by task 0218 are owned by `0218`.
 
 ## MCP surface at this snapshot
 
-With task 0196 mapped, the MCP surface is **33 tools**: **17 read-only** and **16 write** tools. The live in-memory
+With tasks 0196 and 0218 mapped, the MCP surface is **36 tools**: **20 read-only** and **16 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `resolve_addition`, `search_library`.
+Read-only tools: `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `resolve_addition`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -67,7 +67,7 @@ These rows are intentionally not converted into fake HTTP routes or UI controls.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195` or `0196`) or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196` or `0218`) or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -192,11 +192,11 @@ confirmation, and note strings are in each row of the fixture.
 
 | Stable ID | UI entry | HTTP | Shared use case | MCP tool / action | Effect; confirmation | Success/error test references | Task |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `op.watch.overview` | /watching WatchOverviewPage | `GET /api/v1/library-browser/watch/overview` | `Service.WatchOverview` | — (pending `0218`) | read; none | OK: TestWatchOverviewAndHistory; WatchHistory > distinguishes unlinked watches and a truncated list<br>ERR: TestBrowserWatchOffline; WatchHistory > does not report an outage as an empty list | `0218` |
-| `op.watch.history` | /works/:id#watch WorkWatchPanel linked from /watching | `GET /api/v1/library-browser/editions/{id}/watch/{sourceId}/history` | `Service.WatchHistory` | — (pending `0218`) | read; none | OK: TestWatchOverviewAndHistory; WatchHistory > loads the log on demand, without scanning, and discards another work's result<br>ERR: TestBrowserWatchOffline; WatchHistory > shows a removed watch and a missing log, clearing its chapter if the next read fails | `0218` |
+| `op.watch.overview` | /watching WatchOverviewPage | `GET /api/v1/library-browser/watch/overview` | `Service.WatchOverview` | `list_watches` | read; none | OK: TestMCPWatchOverviewStatusAndHistory; TestMCPWatchReadToolsListAndDisabled; TestWatchOverviewAndHistory; WatchHistory > distinguishes unlinked watches and a truncated list<br>ERR: TestMCPWatchReadStates; TestMCPWatchReadToolsListAndDisabled; TestBrowserWatchOffline; WatchHistory > does not report an outage as an empty list | `0218` |
+| `op.watch.history` | /works/:id#watch WorkWatchPanel linked from /watching | `GET /api/v1/library-browser/editions/{id}/watch/{sourceId}/history` | `Service.WatchHistory` | `get_watch_history` | read; none | OK: TestMCPWatchOverviewStatusAndHistory; TestMCPWatchReadStates; TestWatchOverviewAndHistory; WatchHistory > loads the log on demand, without scanning, and discards another work's result<br>ERR: TestMCPWatchReadStates; TestMCPWatchReadCancellation; TestBrowserWatchOffline; WatchHistory > shows a removed watch and a missing log, clearing its chapter if the next read fails | `0218` |
 | `op.watch.preview` | /add QuickWatch or /works/:id WatchSources via WatchForm | `POST /api/v1/library-browser/watch/preview` | `Service.PreviewWatch` | — (pending `0221`) | read; Explicit preview request; subsequent confirm remains explicit; preview pins candidate and request ID. | OK: TestBrowserWatchStrictBody; Watch > keeps one request ID across ambiguous replies and pins the previewed watch<br>ERR: TestBrowserWatchPreviewDenial; Watch > retains input on failed discovery and permits manual confirmation after denial | `0221` |
 | `op.watch.confirm` | /add QuickWatch or /works/:id WatchSources via WatchForm | `POST /api/v1/library-browser/watch/confirm` | `Service.ConfirmWatch` | — (pending `0221`) | write; Explicit confirmation of previewed binding/title decision; serialized mutation; trusted actor from session. | OK: TestBrowserWatchOwned; Watch > keeps one request ID across ambiguous replies and pins the previewed watch<br>ERR: TestBrowserWatchStaleCreation; TestBrowserWatchExistingBinding; TestBrowserWatchOwned | `0221` |
-| `op.watch.status.get` | /works/:id WatchSources status refresh | `GET /api/v1/library-browser/editions/{id}/watch/{sourceId}` | `Service.WatchStatus` | — (pending `0218`) | read; none | OK: TestWatchOverviewAndHistory; Watch > does not retry a scan after a lost HTTP response and recovers through status<br>ERR: TestBrowserWatchOffline; Watch > does not retry a scan after a lost HTTP response and recovers through status | `0218` |
+| `op.watch.status.get` | /works/:id WatchSources status refresh | `GET /api/v1/library-browser/editions/{id}/watch/{sourceId}` | `Service.WatchStatus` | `get_watch_status` | read; none | OK: TestMCPWatchOverviewStatusAndHistory; TestMCPWatchReadStates; TestMCPWatchReadToolsListAndDisabled; TestWatchOverviewAndHistory; Watch > does not retry a scan after a lost HTTP response and recovers through status<br>ERR: TestMCPWatchReadStates; TestMCPWatchReadCancellation; TestBrowserWatchOffline; Watch > does not retry a scan after a lost HTTP response and recovers through status | `0218` |
 | `op.watch.scan` | /works/:id WatchSources Check now | `POST /api/v1/library-browser/editions/{id}/watch/{sourceId}` | `Service.ChangeWatch` | — (pending `0221`) | write; Explicit manual check action; respects retry window | OK: TestBrowserWatchScanAdmission; TestBrowserWatchScanOverlap; TestBrowserWatchScanRevokedDuringDiscovery<br>ERR: Watch > uses the manual retry window independently of the schedule and reports no fake partial catalog on rejection | `0221` |
 | `op.watch.pause` | /works/:id WatchSources Pause monitoring | `POST /api/v1/library-browser/editions/{id}/watch/{sourceId}` | `Service.ChangeWatch` | — (pending `0221`) | write; Explicit control action with revision | OK: TestBrowserWatchOwned<br>ERR: TestBrowserWatchOffline | `0221` |
 | `op.watch.resume` | /works/:id WatchSources Resume monitoring | `POST /api/v1/library-browser/editions/{id}/watch/{sourceId}` | `Service.ChangeWatch` | — (pending `0221`) | write; Explicit control action with revision | OK: TestBrowserWatchOwned; TestBrowserWatchRecoverPausedAdoption<br>ERR: TestBrowserWatchOffline | `0221` |
@@ -284,11 +284,11 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.library.translation.create` | Strict 1 MiB JSON body; source must have confirmed revision; edition/language/provider validated by shared translation rules; CSRF and revision guard. | Missing/stale source revision rejected; invalid body invalid_argument; guard keeps draft/external import disabled until source revision exists. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.create` | pending `0226` |
 | `op.library.translation.import` | Strict 1 MiB JSON body; provider/source/revision/language/translation payload validated; CSRF and revision guards; source revision must exist. | Missing/stale revision rejected; malformed body invalid_request_body; invalid external payload rejected; no dispatch. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.import` | pending `0226` |
 | `op.library.reader.original` | Session-gated; pinned edition/provider/source/revision path; query allows only positive single integers chapter, page, limit (limit default 50); Cache-Control private no-store; bounded UTF-8 page; no progress writes. | Bad/unknown/repeated query values return 400 'invalid reader parameters'; mismatched revision or missing/non-book/unsupported content rejected; no progress mutation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.reader.original` | pending `0220` |
-| `op.watch.overview` | Session-gated; reads configured Watcher client; bounded overview of watch links and publication status; offline handled explicitly. | Unavailable Watcher reported as outage, never as empty list; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.overview` | pending `0218` |
-| `op.watch.history` | Session-gated; edition/source path; reads logged checks/chapter observations bounded by 22s request context; loads on demand without scanning. | Unavailable Watcher reported as explicit outage/missing log; removed watch distinguished; late result for another work discarded. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.history` | pending `0218` |
+| `op.watch.overview` | Session-gated; reads configured Watcher client; bounded overview of watch links and publication status; offline handled explicitly. | Unavailable Watcher reported as outage, never as empty list; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.overview` | `0218` |
+| `op.watch.history` | Session-gated; edition/source path; reads logged checks/chapter observations bounded by 22s request context; loads on demand without scanning. | Unavailable Watcher reported as explicit outage/missing log; removed watch distinguished; late result for another work discarded. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.history` | `0218` |
 | `op.watch.preview` | Strict watch JSON <=64 KiB rejecting duplicate keys, unknown keys, null values, uppercase keys and trailing values; edition/source title decisions validated; watcher timeout bounded 25s. | Invalid body returns 400 'invalid watch request'; denied candidate reported and manual confirmation remains possible; ambiguous replies preserve request ID. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.preview` | pending `0221` |
 | `op.watch.confirm` | Strict watch JSON <=64 KiB; confirmation payload includes previewed source/publication/edition/title decision and request ID; single in-flight mutation mutex; stale creation binding checked. | Invalid body 'invalid watch request'; competing operation 409 'watch operation in progress, refresh before retrying'; stale creation/existing binding/stale preview rejected. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.confirm` | pending `0221` |
-| `op.watch.status.get` | Session-gated; edition/source path; bounded status including scan state, next schedule/retry window and remote summary. | Unavailable/removed watch distinguished; status recover after lost scan response; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.status.get` | pending `0218` |
+| `op.watch.status.get` | Session-gated; edition/source path; bounded status including scan state, next schedule/retry window and remote summary. | Unavailable/removed watch distinguished; status recover after lost scan response; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.status.get` | `0218` |
 | `op.watch.scan` | Strict watch JSON <=64 KiB rejects duplicate/unknown/null keys and trailing values; action enum scan|pause|resume|disconnect|reconnect|interval with revision and optional interval_seconds; serialized mutation mutex; action-specific preconditions enforced in shared service. | Invalid body/action 400 'invalid watch request'; competing mutation 409 'watch operation in progress, refresh before retrying'; watcher offline/revoked/unknown outcome reported without fake partial catalog. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.scan` | 0221 (pending `0221`) |
 | `op.watch.pause` | Strict watch JSON <=64 KiB rejects duplicate/unknown/null keys and trailing values; action enum scan|pause|resume|disconnect|reconnect|interval with revision and optional interval_seconds; serialized mutation mutex; action-specific preconditions enforced in shared service. | Invalid body/action 400 'invalid watch request'; competing mutation 409 'watch operation in progress, refresh before retrying'; watcher offline/revoked/unknown outcome reported without fake partial catalog. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.pause` | 0221 (pending `0221`) |
 | `op.watch.resume` | Strict watch JSON <=64 KiB rejects duplicate/unknown/null keys and trailing values; action enum scan|pause|resume|disconnect|reconnect|interval with revision and optional interval_seconds; serialized mutation mutex; action-specific preconditions enforced in shared service. | Invalid body/action 400 'invalid watch request'; competing mutation 409 'watch operation in progress, refresh before retrying'; watcher offline/revoked/unknown outcome reported without fake partial catalog. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.resume` | 0221 (pending `0221`) |
@@ -351,7 +351,8 @@ separate worker/CLI transport surface.
 ## Pending scopes and ownership
 
 Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
-pending operation rows and the durable future features named by the plan; they are not implemented by 0195.
+pending operation rows and the durable future features named by the plan; they are not implemented by 0195,
+0196 or 0218.
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
@@ -359,7 +360,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0212` | Share batch edits and confirmed undo across web and MCP | Future grouped mutation and confirmed undo operations | No current batch/undo HTTP route; do not infer from single edits. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
-| `0218` | Read Watcher subscriptions and verification logs over MCP | Watch overview, watch status and watch verification history reads | list_watches/get_watch_status/get_watch_history; list_releases stays release-event only. |
 | `0219` | Summarize book availability without guessing | Future bounded get_book_status composed answer | Composes 0196 and 0218 data; not a replacement for watch history. |
 | `0220` | Read verified original chapters and contents over MCP | Embedded reader original chapter/TOC reads | Same verified pinned revision as web reader; bounded chunks, no progress writes. |
 | `0221` | Manage Watcher subscriptions via MCP with web semantics | Watch preview, confirmation and six subscription controls | Preserve serialization, trusted actor, confirmation and revision guards. |
@@ -446,7 +446,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 - **UI entry:** /watching overview, /works/:id history and controls, /add QuickWatch
 - **Covered actions:** `op.watch.overview`, `op.watch.status.get`, `op.watch.history`, `op.watch.preview`, `op.watch.confirm`, `op.watch.scan`, `op.watch.pause`, `op.watch.resume`, `op.watch.disconnect`, `op.watch.reconnect`, `op.watch.interval`
 - **Promise / edge behavior:** Overview and history reads distinguish outage from empty and never scan. Preview/confirm and six controls preserve strict JSON validation, serialized single mutation conflict, trusted session actor, explicit disconnect confirmation and action preconditions. list_releases does not satisfy watch history because it contains only bound imported release events.
-- **Pending tasks:** `0218`, `0221`
+- **Pending tasks:** `0221`
 - **Success test references:** TestWatchOverviewAndHistory; TestBrowserWatchOwned; Watch > does not retry a scan after a lost HTTP response and recovers through status
 - **Error test references:** TestBrowserWatchOffline; Watch > retains input on failed discovery and permits manual confirmation after denial
 - **Owner:** `0195`
@@ -456,7 +456,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 ### `edge.list_releases_not_watch_history`
 
 - **Claim:** list_releases and GET /editions/{id}/releases cannot satisfy watch history or watcher monitoring.
-- **Evidence:** list_releases projects only imported release events made visible by active edition bindings (required edition_id, no source/watch identifier); watch history reads the live Watcher verification log for a specific edition/source without scanning and is a distinct pending operation owned by 0218.
+- **Evidence:** list_releases projects only imported release events made visible by active edition bindings (required edition_id, no source/watch identifier); `get_watch_history` reads the live Watcher verification log for a specific edition/source via Service.WatchHistory without scanning and is implemented distinctly by 0218.
 - **Operation IDs:** `op.release.edition.list`, `op.watch.history`, `op.watch.status.get`
 - **Success/error test references:** TestReleaseBinding; TestWebMCPInventoryEdgeEvidence
 - **Owner:** `0195`
@@ -517,16 +517,16 @@ provider, credentials, real book text, or user records are used by these checks.
 
 ## Assumptions and remaining limits
 
-- The inventory describes the integrated snapshot `56ea96a`; future `mux.Handle` registrations must update the
+- The inventory extends the integrated snapshot `56ea96a` with tasks 0196 and 0218; future `mux.Handle` registrations must update the
   fixture and, if a new methodless pattern is introduced, the explicit expansion map in the test. Unknown
   methodless registrations fail loudly rather than being guessed.
 - `PATCH /api/v1/works/{id}/titles` is a registered correction API with no visible title-edit control in the
   snapshot; the three action rows describe the actual HTTP contract and `update_catalog` actions without
   inventing a button. `POST /api/v1/imports/releases` and `DELETE /api/v1/artwork/cache/clear` similarly have
   no visible browser control and are labelled as registered shared/operator operations.
-- `list_releases` only shows imported release events projected through active edition bindings; watcher
-  overview/status/history and the six watcher controls remain pending operations owned by `0218`/`0221`, not
-  substitutes inferred from release history.
+- `list_releases` only shows imported release events projected through active edition bindings; Watcher
+  overview/status/history are mapped by `0218` (`list_watches`/`get_watch_status`/`get_watch_history`) while the
+  six watcher controls remain pending operations owned by `0221`, not substitutes inferred from release history.
 - Pending rows describe ownership and expected shared semantics, not implemented MCP tools. They must be
   revisited as their owner tasks complete; the route and live-MCP checks make stale coverage visible.
 - UI entries are based on source inspection and the cited tests; these contract checks

@@ -8,6 +8,7 @@ import (
 
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/buildinfo"
+	"github.com/HaidaDaniel/media-core/internal/watcher"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -20,6 +21,7 @@ type Server struct {
 	service *app.Service
 	srv     *mcpsdk.Server
 	runtime RuntimeConfig
+	watcher *watcher.Client
 }
 
 // registeredTools is the tool surface the server exposes, recorded at
@@ -56,6 +58,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	s := &Server{service: service, srv: mcpsdk.NewServer(impl, opts), runtime: runtime}
 	RegisterLibraryTools(s)
 	RegisterInventoryTools(s)
+	RegisterWatchReadTools(s)
 	RegisterCatalogWriteTools(s)
 	RegisterReadingTools(s)
 	RegisterAnnotationTools(s)
@@ -67,6 +70,14 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 
 // Service exposes the shared service for tool registration.
 func (s *Server) Service() *app.Service { return s.service }
+
+// WithWatcher attaches the validated configured Watcher client. A nil
+// client keeps the read tools explicitly watcher_disabled; construction
+// and tools/list make no network request.
+func (s *Server) WithWatcher(c *watcher.Client) *Server {
+	s.watcher = c
+	return s
+}
 
 // AddTool registers a typed tool handler on the server. It is the only
 // seam through which domain capabilities reach the protocol: the handler

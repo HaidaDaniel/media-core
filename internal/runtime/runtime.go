@@ -24,6 +24,7 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/mcp"
 	"github.com/HaidaDaniel/media-core/internal/store"
+	"github.com/HaidaDaniel/media-core/internal/watcher"
 	"github.com/HaidaDaniel/media-core/internal/webassets"
 )
 
@@ -274,7 +275,7 @@ func runMCP(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	defer mount.Close()
-	srv := mcp.NewWithRuntime(app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount)), logger, mcpRuntimeConfig(cfg))
+	srv := mcp.NewWithRuntime(app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount)), logger, mcpRuntimeConfig(cfg)).WithWatcher(mcpWatcherClient(cfg))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if !httpMode {
@@ -300,6 +301,21 @@ func mcpRuntimeConfig(cfg *config.Config) mcp.RuntimeConfig {
 		WatcherSyncConfigured:     cfg.AcquireSyncMCP,
 		NarouDownloaderConfigured: cfg.NarouDownloaderScript != "",
 	}
+}
+
+// mcpWatcherClient builds the configured Watcher client without contacting
+// the remote service. Configuration errors are already rejected by
+// ResolveConfig; an unset or invalid local configuration leaves the client
+// nil so Watcher reads report an explicit disabled/unavailable issue.
+func mcpWatcherClient(cfg *config.Config) *watcher.Client {
+	if cfg == nil {
+		return nil
+	}
+	client, err := watcher.New(cfg.Watcher)
+	if err != nil {
+		return nil
+	}
+	return client
 }
 
 // serveMCPHTTP runs the opt-in Streamable HTTP transport: the same

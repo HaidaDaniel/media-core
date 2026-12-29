@@ -175,6 +175,27 @@ func TestMCPRuntimeConfigMapsLocalFlags(t *testing.T) {
 	}
 }
 
+func TestMCPWatcherClientConfiguration(t *testing.T) {
+	if got := mcpWatcherClient(nil); got != nil {
+		t.Fatalf("nil config produced watcher client: %v", got)
+	}
+	if got := mcpWatcherClient(&config.Config{}); got != nil {
+		t.Fatalf("disabled watcher config produced client: %v", got)
+	}
+	tokenPath := t.TempDir() + "/token"
+	client := mcpWatcherClient(&config.Config{Watcher: config.WatcherMCP{
+		Endpoint: "http://127.0.0.1:12345/mcp", TokenFile: tokenPath,
+	}})
+	if client == nil {
+		t.Fatal("valid watcher configuration produced nil client")
+	}
+	if got := mcpWatcherClient(&config.Config{Watcher: config.WatcherMCP{
+		Endpoint: "https://example.invalid/not-mcp", TokenFile: tokenPath,
+	}}); got != nil {
+		t.Fatalf("invalid watcher configuration produced client: %v", got)
+	}
+}
+
 func TestShutdownMCPHTTPTimedOutDrainExitsCleanly(t *testing.T) {
 	previous := mcpShutdownDrain
 	mcpShutdownDrain = 100 * time.Millisecond

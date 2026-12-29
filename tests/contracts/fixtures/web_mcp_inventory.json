@@ -11,12 +11,15 @@
       "get_library_translation_progress",
       "get_library_work",
       "get_release_binding",
+      "get_watch_history",
+      "get_watch_status",
       "get_work",
       "list_activity",
       "list_library_translations",
       "list_pending_imports",
       "list_related",
       "list_releases",
+      "list_watches",
       "resolve_addition",
       "search_library"
     ],
@@ -1611,18 +1614,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/watch/overview",
       "use_case": "Service.WatchOverview",
-      "mcp_tool": null,
+      "mcp_tool": "list_watches",
       "mcp_action": null,
-      "pending_task": "0218",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; reads configured Watcher client; bounded overview of watch links and publication status; offline handled explicitly.",
       "failure": "Unavailable Watcher reported as outage, never as empty list; missing session 401.",
-      "success_test": "TestWatchOverviewAndHistory; WatchHistory > distinguishes unlinked watches and a truncated list",
-      "error_test": "TestBrowserWatchOffline; WatchHistory > does not report an outage as an empty list",
+      "success_test": "TestMCPWatchOverviewStatusAndHistory; TestMCPWatchReadToolsListAndDisabled; TestWatchOverviewAndHistory; WatchHistory > distinguishes unlinked watches and a truncated list",
+      "error_test": "TestMCPWatchReadStates; TestMCPWatchReadToolsListAndDisabled; TestBrowserWatchOffline; WatchHistory > does not report an outage as an empty list",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.watch.overview",
       "owner_task": "0218",
-      "notes": "Pending 0218 (list_watches); list_releases is unrelated release-event projection."
+      "notes": "Mapped to list_watches (0218); calls Service.WatchOverview with the configured Watcher client. Reports disabled/unavailable as an explicit issue, links work_id and remote state, keeps private handles/upstream diagnostics internal and never scans or updates a subscription. list_releases stays imported-event projection."
     },
     {
       "id": "op.watch.history",
@@ -1632,18 +1635,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/editions/{id}/watch/{sourceId}/history",
       "use_case": "Service.WatchHistory",
-      "mcp_tool": null,
+      "mcp_tool": "get_watch_history",
       "mcp_action": null,
-      "pending_task": "0218",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; edition/source path; reads logged checks/chapter observations bounded by 22s request context; loads on demand without scanning.",
       "failure": "Unavailable Watcher reported as explicit outage/missing log; removed watch distinguished; late result for another work discarded.",
-      "success_test": "TestWatchOverviewAndHistory; WatchHistory > loads the log on demand, without scanning, and discards another work's result",
-      "error_test": "TestBrowserWatchOffline; WatchHistory > shows a removed watch and a missing log, clearing its chapter if the next read fails",
+      "success_test": "TestMCPWatchOverviewStatusAndHistory; TestMCPWatchReadStates; TestWatchOverviewAndHistory; WatchHistory > loads the log on demand, without scanning, and discards another work's result",
+      "error_test": "TestMCPWatchReadStates; TestMCPWatchReadCancellation; TestBrowserWatchOffline; WatchHistory > shows a removed watch and a missing log, clearing its chapter if the next read fails",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.watch.history",
       "owner_task": "0218",
-      "notes": "Pending 0218 (get_watch_history); cannot be satisfied by list_releases (see edge_evidence list_releases_not_watch_history)."
+      "notes": "Mapped to get_watch_history (0218); calls Service.WatchHistory on demand. Returns verification log and last confirmed active chapter only from a complete consistent inventory; missing/partial/foreign-page inventories stay unconfirmed. Cannot be satisfied by list_releases (see edge_evidence list_releases_not_watch_history)."
     },
     {
       "id": "op.watch.preview",
@@ -1695,18 +1698,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/editions/{id}/watch/{sourceId}",
       "use_case": "Service.WatchStatus",
-      "mcp_tool": null,
+      "mcp_tool": "get_watch_status",
       "mcp_action": null,
-      "pending_task": "0218",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; edition/source path; bounded status including scan state, next schedule/retry window and remote summary.",
       "failure": "Unavailable/removed watch distinguished; status recover after lost scan response; missing session 401.",
-      "success_test": "TestWatchOverviewAndHistory; Watch > does not retry a scan after a lost HTTP response and recovers through status",
-      "error_test": "TestBrowserWatchOffline; Watch > does not retry a scan after a lost HTTP response and recovers through status",
+      "success_test": "TestMCPWatchOverviewStatusAndHistory; TestMCPWatchReadStates; TestMCPWatchReadToolsListAndDisabled; TestWatchOverviewAndHistory; Watch > does not retry a scan after a lost HTTP response and recovers through status",
+      "error_test": "TestMCPWatchReadStates; TestMCPWatchReadCancellation; TestBrowserWatchOffline; Watch > does not retry a scan after a lost HTTP response and recovers through status",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.watch.status.get",
       "owner_task": "0218",
-      "notes": "Pending 0218 (get_watch_status); local retry window preserved across refreshes."
+      "notes": "Mapped to get_watch_status (0218); calls Service.WatchStatus. Reports saved/detached/active/paused/removed/unknown state, recent scans, link revision and inventory_complete true/false/null; failed refreshes clear unconfirmed data and local retry state never scans or writes."
     },
     {
       "id": "op.watch.scan",
@@ -2177,12 +2180,6 @@
       "owner_note": "Depends on 0207 and 0212."
     },
     {
-      "task": "0218",
-      "title": "Read Watcher subscriptions and verification logs over MCP",
-      "surface": "Watch overview, watch status and watch verification history reads",
-      "owner_note": "list_watches/get_watch_status/get_watch_history; list_releases stays release-event only."
-    },
-    {
       "task": "0219",
       "title": "Summarize book availability without guessing",
       "surface": "Future bounded get_book_status composed answer",
@@ -2423,7 +2420,6 @@
       ],
       "promise": "Overview and history reads distinguish outage from empty and never scan. Preview/confirm and six controls preserve strict JSON validation, serialized single mutation conflict, trusted session actor, explicit disconnect confirmation and action preconditions. list_releases does not satisfy watch history because it contains only bound imported release events.",
       "pending_tasks": [
-        "0218",
         "0221"
       ],
       "success_test": "TestWatchOverviewAndHistory; TestBrowserWatchOwned; Watch > does not retry a scan after a lost HTTP response and recovers through status",
@@ -2435,7 +2431,7 @@
     {
       "id": "edge.list_releases_not_watch_history",
       "claim": "list_releases and GET /editions/{id}/releases cannot satisfy watch history or watcher monitoring.",
-      "evidence": "list_releases projects only imported release events made visible by active edition bindings (required edition_id, no source/watch identifier); watch history reads the live Watcher verification log for a specific edition/source without scanning and is a distinct pending operation owned by 0218.",
+      "evidence": "list_releases projects only imported release events made visible by active edition bindings (required edition_id, no source/watch identifier); get_watch_history reads the live Watcher verification log for a specific edition/source via Service.WatchHistory without scanning and is implemented distinctly by 0218.",
       "operation_ids": [
         "op.release.edition.list",
         "op.watch.history",

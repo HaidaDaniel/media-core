@@ -15,6 +15,7 @@ Stdout on stdio is MCP only; logs go to stderr. `serve` never silently enables a
 | --- | --- | --- |
 | 0038 | `search_library`, `get_work`, `get_edition` | Shared bounded filters and DTOs |
 | 0196 | `get_library_status`, `get_library_work`, `get_library_edition`, `get_library_source`, `list_library_translations`, `get_library_translation_progress`, `get_library_job` | Existing browser library summaries: local config flags only, paginated chapter metadata without chapter text, source/edition scoping, distinct published/downloaded/translation/personal counters, side-effect-free job polling |
+| 0218 | `list_watches`, `get_watch_status`, `get_watch_history` | Existing Watcher read services: explicit disabled/unavailable issues, linked work summaries, checked/next times, recent verification results, inventory completeness, last confirmed active chapter; no scans, updates or private upstream handles. `list_releases` remains imported release events only |
 | 0039 | `resolve_addition`, `create_entry`, `update_catalog` | Explicit duplicate decision; add edition/title or metadata correction/archive |
 | 0040 | `record_progress`, `set_consumption`, `retract_progress`, `get_history` | Append or explicitly correct/retract; expected revisions and idempotency |
 | 0041 | `set_intention`, `set_tag`, `write_note`, `record_rating`, `write_reference`, `list_related`, `write_relation`, `write_origin`, `list_activity` | Typed action enums for add/revise/retire, propose/confirm/revoke; shared validation |
