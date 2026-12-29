@@ -1,5 +1,35 @@
 # Progress
 
+### 0220 · Read verified original chapters and contents over MCP
+
+Done. Added read-only `read_original` with explicit actions `toc` and
+`chapter` over pinned edition/provider/source/revision via the shared
+`app.ReadOriginal` snapshot. TOC returns pages with previous/next page
+references; chapter retrieval is deliberate and returns bounded 8 KiB UTF-8
+chunks, title, previous/next chapter references, `source_sha256` and an
+opaque `next_cursor` bound to the pinned edition/provider/source/revision,
+chapter number and digest. Book bytes travel only inside a clearly labelled
+`untrusted_text` object with UTF-8 metadata; no draft text, filesystem paths,
+progress/position writes or external source fetches occur. Focused tests cover
+sparse chapters 1/3/7, a long mixed Japanese/Cyrillic chapter reconstructed
+exactly across multiple chunks and repeated page calls, HTTP shared-service
+equivalence, stale continuation rejection across revisions while pinned old
+revision continues exact, foreign edition/non-book rejection, malformed
+chapter/TOC argument combinations, missing/corrupt blobs, tools/list
+read-only/action schema, and unchanged progress/edition state. Synthetic
+observed values: sparse TOC pages 2 + 1 entries; chapter 3 reconstructed byte
+exact with previous=1/next=7; stale old cursor on the new revision returned
+`invalid_argument`; missing/corrupt blob returned `storage_error` without
+content/path leaks. Canonical verification
+`go test -count=1 ./internal/mcp ./tests/contracts` passed on candidate
+`3e0bec6` (verify-1798559180492-zhkc0l), gate passed and APK done closed the
+task. Limits: published translation reads and cross-device position/bookmark
+work remain in later tasks; no live source or real book text was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798559180492-zhkc0l","role":"implement","status":"done","reason":"Added the pinned original TOC and bounded chapter chunk reader over MCP with untrusted text separation and tests.","commitIds":["3e0bec6d5d0693846003cedd4ade3eacbaa45a0e"],"evidence":["evidence-1798559190954-gq1p63","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0219 · Summarize book availability without guessing
 
 Done. Added `app.Service.GetBookStatus` and read-only MCP

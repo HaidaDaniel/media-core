@@ -1,6 +1,6 @@
 # Task 0220 - Read verified original chapters and contents over MCP
 
-State: doing
+State: done
 Owner: opencode-work-20261229
 Mode: mvp
 Lane: implementation
