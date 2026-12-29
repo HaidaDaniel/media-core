@@ -1,5 +1,35 @@
 # Progress
 
+### 0218 · Read Watcher subscriptions and verification logs over MCP
+
+Done. Added read-only `list_watches`, `get_watch_status` and
+`get_watch_history` over the existing configured Watcher client and shared
+`WatchOverview`/`WatchStatus`/`WatchHistory` services. Runtime wires the
+validated local Watcher configuration without contacting Watcher at startup
+or tools/list; unset configuration reports `watcher_disabled` explicitly.
+Responses expose checked/next/success times, state, recent scan results,
+inventory completeness (`true`/`false`/`null`), work links, link revision and
+the last confirmed active chapter, while omitting publication/remote handles,
+cursors, generation and upstream diagnostics. Focused tests cover tools/list,
+disabled Watcher, saved association without subscription, linked and
+unlinked overview rows, ten unchanged checks, removed and paused watches,
+partial inventory, missing snapshot, confirmed empty inventory, foreign NCODE
+on page two, missing scan history, failed refresh clearing unconfirmed data,
+truncation, cancellation, and zero scans/enqueues/subscription updates.
+Synthetic observed values: n2166fe with zero imported releases reported active
+chapter 210 from active 1/210 plus tombstone 211; ten unchanged checks stayed
+ten scans; a foreign NCODE on page two produced no confirmed chapter; the
+queued local state snapshot was unchanged after reads. Canonical verification
+`go test -count=1 ./internal/mcp ./internal/runtime ./tests/contracts` passed
+on candidate `1752d61` (verify-1798558147309-t97phu), gate passed and APK done
+closed the task. Limits: the six Watcher subscription controls remain pending
+0221; `list_releases` stays imported release events only. No live Watcher,
+network outside loopback fakes, or real credentials were used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798558147309-t97phu","role":"implement","status":"done","reason":"Exposed Watcher overview, status and history reads over MCP with safe projections and no mutation.","commitIds":["1752d61f266539c06e82366ffbda468de9136769"],"evidence":["evidence-1798558155439-rgs776","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0196 · Read library inventory and download state through MCP
 
 Done. Added seven read-only MCP tools over the shared browser summary

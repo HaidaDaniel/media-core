@@ -1,6 +1,6 @@
 # Task 0218 - Read Watcher subscriptions and verification logs over MCP
 
-State: doing
+State: done
 Owner: opencode-work-20261229
 Mode: mvp
 Lane: implementation
