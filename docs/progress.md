@@ -1,5 +1,35 @@
 # Progress
 
+### 0196 · Read library inventory and download state through MCP
+
+Done. Added seven read-only MCP tools over the shared browser summary
+services: `get_library_status`, `get_library_work`, `get_library_edition`,
+`get_library_source`, `list_library_translations`,
+`get_library_translation_progress` and `get_library_job`. They expose local
+configuration flags only, distinct published/downloaded/translation/personal
+counters, local source language, draft/approved/published version metadata
+without draft text, and bounded 50-chapter metadata pages with an explicit
+source/revision-bound `next_cursor`. Optional edition/version scoping rejects
+identifiers from another edition; job reads never create, schedule, claim or
+run a job. Focused tests cover tools/list, normal and negative paths, a
+reopened service with Japanese source and Russian/English/French translation
+rows, an empty edition, a configured library unavailable through a rejected
+root, catalog search with no library root, foreign-edition rejection, stale
+pagination cursors and side-effect-free job polling. Synthetic observed values:
+edition A aggregate translation progress total=6 translated=4 missing=2
+approved=3 while personal chapter progress stayed separate at position 2;
+55 chapter metadata items paged as 50 + 5; a queued job stayed queued with zero
+acquisition runs after repeated reads. Canonical verification
+`go test -count=1 ./internal/mcp ./internal/runtime ./tests/contracts` passed
+on candidate `0f7c603` (verify-1798557665317-nb2el9), gate passed and APK done
+closed the task. Limits: download-plan paging and mutations remain pending
+0225; published translation/version comparison remains pending 0238. No live
+library, NAS, network or real book data was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798557665317-nb2el9","role":"implement","status":"done","reason":"Exposed the seven browser library summary reads over MCP with pagination, scoping and read-only job polling.","commitIds":["0f7c6032cae97b3ea21ae9d97536fb086ad64f11"],"evidence":["evidence-1798557672086-5vrfqo","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0245 · Sequential OpenCode handoff
 
 Done. The [handoff](engineering/agent-work-plan.md) orders 0196, 0218,
