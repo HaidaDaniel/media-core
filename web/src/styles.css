@@ -471,6 +471,7 @@ legend {
 @media (max-width: 760px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
   .shell-sidebar {
@@ -492,15 +493,21 @@ legend {
 
   .shell-sidebar nav {
     flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
     gap: var(--space-1);
   }
 
   .shell-sidebar nav a {
     padding: var(--space-1) var(--space-2);
+    font-size: .875rem;
     white-space: nowrap;
   }
 
   .shell-sidebar-footer {
+    align-self: center;
+    flex-shrink: 0;
     border-top: 0;
     flex-direction: row;
     margin-left: auto;
@@ -514,6 +521,9 @@ legend {
 }
 
 @media (max-width: 480px) {
+  .shell-sidebar .shell-title { display: none; }
+  .shell-sidebar-footer .sign-out { font-size: .8rem; padding-inline: .5rem; }
+  .shell-sidebar nav a { padding-inline: .35rem; }
   .shell-header {
     padding: var(--space-2) var(--space-3);
   }

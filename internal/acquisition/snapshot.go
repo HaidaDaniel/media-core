@@ -33,7 +33,7 @@ func (e *Engine) ReconcileWatch(ctx context.Context, client WatchInventoryReader
 	}
 	binding := watcher.Binding{WatchID: expected.WatchID, PublicationID: expected.PublicationID, SourceID: expected.RemoteSourceID, Reference: "ncode:" + strings.ToUpper(expected.SourceID)}
 	for attempt := 0; attempt < 2; attempt++ {
-		snapshot, err := ReadWatchSnapshot(ctx, client, binding, expected.SourceID)
+		snapshot, err := readSnapshot(ctx, client, binding, expected.SourceID)
 		if errors.Is(err, watcher.Stale) || errors.Is(err, watcher.CursorLost) {
 			continue
 		}
@@ -45,9 +45,7 @@ func (e *Engine) ReconcileWatch(ctx context.Context, client WatchInventoryReader
 	return empty, watcher.Stale
 }
 
-// ReadWatchSnapshot reads one consistent inventory without persisting it,
-// changing a cursor or triggering a scan.
-func ReadWatchSnapshot(ctx context.Context, client WatchInventoryReader, b watcher.Binding, book string) (library.WatchInventory, error) {
+func readSnapshot(ctx context.Context, client WatchInventoryReader, b watcher.Binding, book string) (library.WatchInventory, error) {
 	var snap library.WatchInventory
 	var empty library.WatchInventory
 	after := ""

@@ -3,8 +3,13 @@
 ### 0193 · Localized cards and Release Watcher history
 
 In progress. One active Narou subscription with source n2166fe matches
-the bound original of The Dreaming Boy Is a Realist. Reuse the existing
-paginated inventory reader without scheduling scans or downloads.
+the bound original of The Dreaming Boy Is a Realist. The packaged 9142891
+trial in Chromium used a disposable copy with 33 works, 26 covers and
+one binding. It opened Russian and alternate titles, the live subscription
+and ten checks. The recorded 2026-12-29 04:19 UTC check was unchanged.
+Three inventory pages confirmed chapter 210. The reader opened in Russian.
+No browser mutations except local session login, no scans, and matching
+hashes for all 44 tables. Narrow navigation needed a more compact layout.
 
 Status vocabulary: planned, implemented, tested, deployed, blocked. Documentation is not application implementation.
 

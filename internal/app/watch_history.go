@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/HaidaDaniel/media-core/internal/acquisition"
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 	"github.com/HaidaDaniel/media-core/internal/watcher"
@@ -72,7 +71,7 @@ func (s *Service) WatchOverview(ctx context.Context, c *watcher.Client) (WatchOv
 }
 
 type LastChapter struct {
-	Number   int       `json:"number"`
+	Number   int64     `json:"number"`
 	Title    string    `json:"title,omitempty"`
 	Observed time.Time `json:"observed_at"`
 }
@@ -92,32 +91,70 @@ type WatchHistory struct {
 
 // Only a complete, consistent inventory can establish the last numbered
 // chapter. The release count and local reader progress are independent.
-func latestChapter(snapshot library.WatchInventory) *LastChapter {
-	if !snapshot.Complete || snapshot.Total != len(snapshot.Chapters) || snapshot.ObservedAt.IsZero() {
-		return nil
-	}
-	seen := map[string]bool{}
-	numbers := map[int]bool{}
+func latestChapter(ctx context.Context, page func(context.Context, watcher.Binding, string, string, int) (watcher.InventoryPage, error), binding watcher.Binding) *LastChapter {
+	// Stream the validated pages. Keep only the last chapter, identity sets
+	// and generation metadata, never the entire list of titles.
+	const size = 100
+	var after, generation string
+	var total, order int64
+	var observed time.Time
 	var last *LastChapter
-	var position int64
-	for _, ch := range snapshot.Chapters {
-		if ch.Position <= position || ch.ExternalID == "" || seen[ch.ExternalID] || ch.Number <= 0 {
+	ids, numbers, cursors := map[string]bool{}, map[int64]bool{}, map[string]bool{}
+	budget := library.MaxWatchInventoryBytes
+	for i := 0; i < library.MaxWatchInventory/size; i++ {
+		if ctx.Err() != nil {
 			return nil
 		}
-		position = ch.Position
-		seen[ch.ExternalID] = true
-		if ch.Removed {
-			continue
-		}
-		if numbers[ch.Number] {
+		p, err := page(ctx, binding, after, generation, size)
+		if err != nil || p.Binding != binding || p.Complete == nil || !*p.Complete || p.Observed == nil || p.Observed.IsZero() || p.Total == nil || *p.Total < 0 || *p.Total > library.MaxWatchInventory || p.Generation == "" || p.Generation == "unknown" || p.Next == nil || len(p.Items) > size {
 			return nil
 		}
-		numbers[ch.Number] = true
-		if last == nil || ch.Number > last.Number {
-			last = &LastChapter{Number: ch.Number, Title: ch.Title, Observed: snapshot.ObservedAt}
+		if i == 0 {
+			generation, total, observed = p.Generation, *p.Total, *p.Observed
 		}
+		if p.Generation != generation || *p.Total != total || !observed.Equal(*p.Observed) {
+			return nil
+		}
+		for _, ch := range p.Items {
+			if ch.Kind != "chapter" || ch.Number == nil || *ch.Number < 1 || *ch.Number > 9007199254740991 || ch.Removed == nil || ch.Order <= order || ch.ExternalID == "" || ids[ch.ExternalID] {
+				return nil
+			}
+			budget -= len(ch.ExternalID)
+			if ch.Title != nil {
+				budget -= len(*ch.Title)
+			}
+			if budget < 0 {
+				return nil
+			}
+			order = ch.Order
+			ids[ch.ExternalID] = true
+			if *ch.Removed {
+				continue
+			}
+			if numbers[*ch.Number] {
+				return nil
+			}
+			numbers[*ch.Number] = true
+			if last == nil || *ch.Number > last.Number {
+				last = &LastChapter{Number: *ch.Number, Observed: observed}
+				if ch.Title != nil {
+					last.Title = *ch.Title
+				}
+			}
+		}
+		after = *p.Next
+		if after == "" {
+			if int64(len(ids)) != total {
+				return nil
+			}
+			return last
+		}
+		if cursors[after] || len(p.Items) == 0 || int64(len(ids)) >= total {
+			return nil
+		}
+		cursors[after] = true
 	}
-	return last
+	return nil
 }
 
 func (s *Service) WatchHistory(ctx context.Context, c *watcher.Client, edition, source string) (WatchHistory, error) {
@@ -139,11 +176,8 @@ func (s *Service) WatchHistory(ctx context.Context, c *watcher.Client, edition, 
 	out.Scans = w.Recent
 	if w.Removed == nil && w.Complete != nil && *w.Complete {
 		read, cancel := context.WithTimeout(ctx, 10*time.Second)
-		snap, e := acquisition.ReadWatchSnapshot(read, c, watchBinding(*v.Link), source)
+		out.Chapter = latestChapter(read, c.Inventory, watchBinding(*v.Link))
 		cancel()
-		if e == nil {
-			out.Chapter = latestChapter(snap)
-		}
 	}
 	// Do not return a stale association after the paginated read.
 	current, _, err := s.watchSource(ctx, edition, source)
