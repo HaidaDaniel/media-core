@@ -2,10 +2,45 @@
 
 ### 0246 · Batch review and read corrections
 
-In progress. Reviewed cc2f248..2b11ffc. All seven completion gates match
-their candidate commits. A separate browser report completed the evidence
-for 0233. Reproduced incorrect read results and stale renderer events on
-synthetic data. No publication or production access.
+Done. Reviewed all 14 commits in `cc2f248..2b11ffc` for 0196, 0218, 0219,
+0220, 0222, 0214 and 0233. Each completion gate matched its candidate.
+The separate observation `evidence-1798560901616-trnjtr` completed the
+browser evidence for 0233. The [matrix](engineering/web-mcp-matrix.md)
+now counts 60 mapped operations and 25 pending.
+
+Fixed the reproduced failures in `0960d52`. Reading inventory after volume
+loss leaves the path absent. An initialized empty library stays usable.
+Catalog progress survives unavailable storage. MCP job polling omits raw
+downloader diagnostics. Status verifies translation files within a shared
+budget and distinguishes unavailable, missing, incomplete and empty Watcher
+inventories. A complete snapshot reported chapter 210 with zero imported
+events. Five read tools now declare potential external calls. The reader
+ignores a detached callback after 3 → 5 → 3 and skips offscreen articles.
+
+A disposable binary returned identical tool lists over stdio and authenticated
+HTTP (42 tools, 26 reads and 16 writes, 150,130 bytes) and matching results
+on 17 calls covering all 16 new tools, including expected errors, a pinned
+older chapter and saved JPEG bytes. Cover search used an unsupported kind
+in that comparison. Fake providers covered successful search and preview,
+with zero provider calls during ordinary library search. The 17-source
+fixture (51 chapters per source) yielded 26,930 bytes for the explicitly
+partial 16-source status and 250,728 bytes for the edition with 17 paged
+inventories. These are measured JSON results. A common response size budget
+remains open under 0227.
+
+All five checks in [0246](../.tasks/0246-fix-batch-reader-and-mcp-read-contracts.md)
+passed on `0960d52` in `verify-1798562027997-s40nx8`, including Go and
+contract tests, Hermes transports, paired restore, TypeScript, reader tests
+and both Chromium scenarios. The first launch lacked Chromium shared
+libraries. The successful run used the existing local library directory.
+Independent review `review-1798562113768-sv1x9a` passed after a separate
+check of two published versions, an oversized file, empty storage and a
+missing subdirectory. The gate passed. All data was synthetic. No live
+services, external providers, publication or deployment were involved.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798562027997-s40nx8","role":"fix","status":"done","reason":"Reviewed seven OpenCode tasks, corrected reproducible failures and passed all required checks and independent review.","commitIds":["0960d524efd7072c90e20dde50d2bfdaa3ef7e2d"],"diffId":"candidate:62f6a58f38f8e1eec72f221e34964e6ec6527fe41fa844aaf493481940cc90d3","evidence":["evidence-1798562076988-qqkwzy","evidence-1798562076993-sclgkl","evidence-1798562076996-azh2py","evidence-1798562076999-yaittt","evidence-1798562077002-d5svjm","evidence-1798562242326-o8812o"],"provenance":{"submission":"opencode-work-20261229","base":"2b11ffcf5a946d7127438b3bb2a0028b400c8d25","integration":"codex-batch-review-246","reviewer":"codex-246-review-a"},"reviewFindings":["missing storage created during reads","incorrect verification of missing translation files","ambiguous Watcher inventory","lost progress in partial responses","download diagnostics in job output","incorrect external access annotations","stale and offscreen reader locations"]}
+```
 
 ### 0233 · Isolate a renderer interface around the working text reader
 

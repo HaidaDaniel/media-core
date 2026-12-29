@@ -1,6 +1,6 @@
 # Task 0246 - Fix MCP read results and reader position after batch review
 
-State: doing
+State: done
 Owner: codex-batch-review-246
 Mode: mvp
 Lane: implementation
