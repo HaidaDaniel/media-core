@@ -19,6 +19,7 @@ import (
 type Server struct {
 	service *app.Service
 	srv     *mcpsdk.Server
+	runtime RuntimeConfig
 }
 
 // registeredTools is the tool surface the server exposes, recorded at
@@ -35,6 +36,13 @@ func trackTools(names ...string) { registeredTools = append(registeredTools, nam
 // every protocol diagnostic and must write to a stream that is not the
 // protocol output, which carries frames only.
 func New(service *app.Service, logger *slog.Logger) *Server {
+	return NewWithRuntime(service, logger, RuntimeConfig{})
+}
+
+// NewWithRuntime builds the MCP server with local runtime configuration
+// flags reported by get_library_status. The flags are local settings; no
+// remote service is contacted at construction or tools/list time.
+func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeConfig) *Server {
 	impl := &mcpsdk.Implementation{
 		Name:        "media-core",
 		Title:       "media-core",
@@ -45,8 +53,9 @@ func New(service *app.Service, logger *slog.Logger) *Server {
 	if logger == nil {
 		opts.Logger = slog.Default()
 	}
-	s := &Server{service: service, srv: mcpsdk.NewServer(impl, opts)}
+	s := &Server{service: service, srv: mcpsdk.NewServer(impl, opts), runtime: runtime}
 	RegisterLibraryTools(s)
+	RegisterInventoryTools(s)
 	RegisterCatalogWriteTools(s)
 	RegisterReadingTools(s)
 	RegisterAnnotationTools(s)

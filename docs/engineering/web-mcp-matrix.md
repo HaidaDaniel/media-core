@@ -1,6 +1,7 @@
 # Web to MCP operation matrix
 
-Task 0195 snapshot of the integrated repository at commit `56ea96a`. The machine-readable registry is
+Task 0195 snapshot of the integrated repository at commit `56ea96a`, extended by task 0196 for the seven
+library inventory and job read operations. The machine-readable registry is
 [`tests/contracts/fixtures/web_mcp_inventory.json`](../../tests/contracts/fixtures/web_mcp_inventory.json)
 (schema `1.0`), and its contract is enforced by
 [`tests/contracts/web_mcp_inventory_test.go`](../../tests/contracts/web_mcp_inventory_test.go).
@@ -13,15 +14,16 @@ The snapshot contains **84 operation rows** covering every registered browser-vi
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
 **7 composed flows**, and **2 edge-evidence proofs**. A missing MCP tool/action is never assigned a
 guessed tool name: the row names exactly one pending task from the work plan, and its `owner_task` is that
-same pending task. Existing mapped rows are owned by `0195`.
+same pending task. Baseline mapped rows are owned by `0195`; the seven library inventory rows mapped by task
+0196 are owned by `0196`.
 
 ## MCP surface at this snapshot
 
-The initial MCP surface is **26 tools**: **10 read-only** and **16 write** tools. The live in-memory
+With task 0196 mapped, the MCP surface is **33 tools**: **17 read-only** and **16 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_edition`, `get_history`, `get_release_binding`, `get_work`, `list_activity`, `list_pending_imports`, `list_related`, `list_releases`, `resolve_addition`, `search_library`.
+Read-only tools: `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `resolve_addition`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -65,7 +67,7 @@ These rows are intentionally not converted into fake HTTP routes or UI controls.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`) or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195` or `0196`) or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -162,13 +164,13 @@ confirmation, and note strings are in each row of the fixture.
 
 | Stable ID | UI entry | HTTP | Shared use case | MCP tool / action | Effect; confirmation | Success/error test references | Task |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `op.library.status.get` | /content status banner | `GET /api/v1/library-browser/status` | `Service.LibraryEnabled + runtime config flags` | — (pending `0196`) | read; none | OK: TestBrowserLibraryStatusAndReadReuseServices; ContentPage > reports local Watcher configuration without claiming remote health<br>ERR: TestBrowserLibraryRequiresSession; ContentPage > degrades cleanly when the library is unconfigured | `0196` |
-| `op.library.work.get` | API only. No separate work-content request from ContentPage. | `GET /api/v1/library-browser/works/{id}` | `Service.LibraryWork` | — (pending `0196`) | read; none | OK: TestBrowserLibraryStatusAndReadReuseServices<br>ERR: TestBrowserLibraryRequiresSession | `0196` |
-| `op.library.edition.get` | /content edition lookup; InboxPicker; WatchSources | `GET /api/v1/library-browser/editions/{id}` | `Service.LibraryEdition` | — (pending `0196`) | read; none | OK: TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts<br>ERR: TestBrowserLibraryStatusAndReadReuseServices; ContentPage > never invents data when the lookup fails | `0196` |
-| `op.library.source.get` | /content source lookup | `GET /api/v1/library-browser/sources/{provider}/{sourceId}` | `Service.LibrarySource` | — (pending `0196`) | read; none | OK: TestBrowserLibraryStatusAndReadReuseServices; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts<br>ERR: TestBrowserLibraryRequiresSession; ContentPage > never invents data when the lookup fails | `0196` |
-| `op.library.translations.list` | API only. /content renders versions from the edition response. | `GET /api/v1/library-browser/editions/{id}/translations` | `Service.LibraryTranslations` | — (pending `0196`) | read; none | OK: TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows distinct translated and read counts plus real translation rows for the edition<br>ERR: TestBrowserLibraryStatusAndReadReuseServices | `0196` |
-| `op.library.translation_progress.get` | API only. /content uses the edition response for translation progress. | `GET /api/v1/library-browser/editions/{id}/translation-progress` | `Service.LibraryTranslationProgress` | — (pending `0196`) | read; none | OK: TestBrowserLibraryEditionContentCarriesDistinctCounts<br>ERR: TestBrowserLibraryStatusAndReadReuseServices | `0196` |
-| `op.library.job.get` | API only. /content gets job history from the download plan. | `GET /api/v1/library-browser/download-jobs/{id}` | `Service.LibraryDownloadJob` | — (pending `0196`) | read; none | OK: TestBrowserLibraryStatusAndReadReuseServices; Confirmed download plans > polls a bounded number of times and cancels hidden or unmounted reads<br>ERR: TestBrowserLibraryRequiresSession; Confirmed download plans > uses the failed job identity and resets history cursors on success | `0196` |
+| `op.library.status.get` | /content status banner | `GET /api/v1/library-browser/status` | `Service.LibraryEnabled + runtime config flags` | `get_library_status` | read; none | OK: TestMCPLibraryStatusAndMissingRoot; TestBrowserLibraryStatusAndReadReuseServices; ContentPage > reports local Watcher configuration without claiming remote health<br>ERR: TestMCPLibraryStatusAndMissingRoot; TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryRequiresSession; ContentPage > degrades cleanly when the library is unconfigured | `0196` |
+| `op.library.work.get` | API only. No separate work-content request from ContentPage. | `GET /api/v1/library-browser/works/{id}` | `Service.LibraryWork` | `get_library_work` | read; none | OK: TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryStatusAndReadReuseServices<br>ERR: TestMCPLibraryInventoryUnavailableStorage; TestMCPLibraryStatusAndMissingRoot; TestBrowserLibraryRequiresSession | `0196` |
+| `op.library.edition.get` | /content edition lookup; InboxPicker; WatchSources | `GET /api/v1/library-browser/editions/{id}` | `Service.LibraryEdition` | `get_library_edition` | read; none | OK: TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts<br>ERR: TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryStatusAndReadReuseServices; ContentPage > never invents data when the lookup fails | `0196` |
+| `op.library.source.get` | /content source lookup | `GET /api/v1/library-browser/sources/{provider}/{sourceId}` | `Service.LibrarySource` | `get_library_source` | read; none | OK: TestMCPLibraryInventoryReopenedWithTwoLanguages; TestMCPLibraryInventoryPagesLargeChapterLists; TestBrowserLibraryStatusAndReadReuseServices; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts<br>ERR: TestMCPLibraryInventoryUnavailableStorage; TestMCPLibraryInventoryReopenedWithTwoLanguages; TestMCPLibraryInventoryPagesLargeChapterLists; TestBrowserLibraryRequiresSession | `0196` |
+| `op.library.translations.list` | API only. /content renders versions from the edition response. | `GET /api/v1/library-browser/editions/{id}/translations` | `Service.LibraryTranslations` | `list_library_translations` | read; none | OK: TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows distinct translated and read counts plus real translation rows for the edition<br>ERR: TestMCPLibraryInventoryUnavailableStorage; TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryStatusAndReadReuseServices | `0196` |
+| `op.library.translation_progress.get` | API only. /content uses the edition response for translation progress. | `GET /api/v1/library-browser/editions/{id}/translation-progress` | `Service.LibraryTranslationProgress` | `get_library_translation_progress` | read; none | OK: TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryEditionContentCarriesDistinctCounts<br>ERR: TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryStatusAndReadReuseServices | `0196` |
+| `op.library.job.get` | API only. /content gets job history from the download plan. | `GET /api/v1/library-browser/download-jobs/{id}` | `Service.LibraryDownloadJob` | `get_library_job` | read; none | OK: TestMCPLibraryInventoryJobReadIsSideEffectFree; TestBrowserLibraryStatusAndReadReuseServices; Confirmed download plans > polls a bounded number of times and cancels hidden or unmounted reads<br>ERR: TestMCPLibraryInventoryJobReadIsSideEffectFree; TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryRequiresSession | `0196` |
 | `op.library.source.bind` | /content bind source card; InboxPicker bind | `POST /api/v1/library-browser/sources` | `Service.BindLibrarySource` | — (pending `0224`) | write; Explicit provider/source/edition binding; browser CSRF+session. | OK: TestBrowserLibraryMutationNeedsCSRF; ContentPage > binds a source to the edition entered in the bind card<br>ERR: TestBrowserLibraryMutationNeedsCSRF; InboxPicker > does not bind when the work or staged item changes before creation | `0224` |
 | `op.library.inbox.list` | /content inbox list; InboxPicker list | `GET /api/v1/library-browser/inbox` | `Service.BrowserInbox` | — (pending `0224`) | read; none | OK: TestBrowserInboxConfirmation; InboxPicker > reports partial and empty lists, recovers a failed list, and ignores late inspection after refresh<br>ERR: TestBrowserLibraryRequiresSession; TestBrowserInboxConfirmation | `0224` |
 | `op.library.inbox.preview` | /content inspect before import; InboxPicker preview | `POST /api/v1/library-browser/import-preview` | `Service.BrowserInboxName + BrowserPreviewBoundInbox/BrowserPreviewInboxImport` | — (pending `0224`) | read; Explicit inspect action; preview must be re-fetched when name/producer/edition context changes. | OK: TestBrowserImportPreviewDelegatesToService; ContentPage > inspects without publishing, requires a bound preview and carries only its duplicate decision<br>ERR: TestBrowserImportPreviewRequiresSessionAndStrictDecode; ContentPage > invalidates preview and override on a changed name, producer or edition context | `0224` |
@@ -264,13 +266,13 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.artwork.preview.image` | Session-gated; opaque short-lived token from search; returns cached raw image bytes with Content-Type, Cache-Control: no-store and X-Content-Type-Options: nosniff. | Unknown/expired token 404 'preview not found'; disabled 409 config_error; browser never fetches provider image host directly. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.preview.image` | pending `0222` |
 | `op.artwork.image.get` | Session-gated; numeric artwork id rejected 400 'invalid artwork id'; reads local cache ref recorded by Select; raw bytes headers no-store/nosniff. | Unknown id or missing cache file returns 404/400 cache-ref error; URL presence does not cause provider refetch; disabled 409. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.image.get` | pending `0222` |
 | `op.artwork.cache.clear` | Serialized with cover selection critical section; removes regenerable cache bytes only without touching SQLite selection rows. | Storage error 500 artwork operation failed; disabled 409; missing session/CSRF rejected. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.cache.clear` | pending `0223` |
-| `op.library.status.get` | Session-gated; reports configured/library_root/watcher/watcher_sync/narou_downloader booleans from local config only; no remote health claim. | Missing session 401; never infers remote watcher health from local configured flag. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.status.get` | pending `0196` |
-| `op.library.work.get` | Session-gated; work id path; reuses existing library summary service. | Unconfigured/temporarily unavailable returns explicit library error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.work.get` | pending `0196` |
-| `op.library.edition.get` | Session-gated; edition id path; keeps published vs downloaded vs translated vs read counts distinct; preserves source identifiers for chaining. | Unconfigured/unavailable returns explicit error; never fabricates counts. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.edition.get` | pending `0196` |
-| `op.library.source.get` | Session-gated; provider and sourceId path values; returns source identity and revisions. | Unknown source/not configured returns library error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.source.get` | pending `0196` |
-| `op.library.translations.list` | Session-gated; edition id path; lists real translation rows and versions. | Unavailable library returns explicit error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translations.list` | pending `0196` |
-| `op.library.translation_progress.get` | Session-gated; edition id path; returns per-language progress summary without inventing missing chapters. | Unavailable library returns explicit error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation_progress.get` | pending `0196` |
-| `op.library.job.get` | Session-gated; job id path; returns bounded job state used by polling. | Unknown job not_found; unavailable library explicit error; polling cancels hidden/unmounted reads. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.job.get` | pending `0196` |
+| `op.library.status.get` | Session-gated; reports configured/library_root/watcher/watcher_sync/narou_downloader booleans from local config only; no remote health claim. | Missing session 401; never infers remote watcher health from local configured flag. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.status.get` | `0196` |
+| `op.library.work.get` | Session-gated; work id path; reuses existing library summary service. | Unconfigured/temporarily unavailable returns explicit library error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.work.get` | `0196` |
+| `op.library.edition.get` | Session-gated; edition id path; keeps published vs downloaded vs translated vs read counts distinct; preserves source identifiers for chaining. | Unconfigured/unavailable returns explicit error; never fabricates counts. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.edition.get` | `0196` |
+| `op.library.source.get` | Session-gated; provider and sourceId path values; returns source identity and revisions. | Unknown source/not configured returns library error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.source.get` | `0196` |
+| `op.library.translations.list` | Session-gated; edition id path; lists real translation rows and versions. | Unavailable library returns explicit error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translations.list` | `0196` |
+| `op.library.translation_progress.get` | Session-gated; edition id path; returns per-language progress summary without inventing missing chapters. | Unavailable library returns explicit error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation_progress.get` | `0196` |
+| `op.library.job.get` | Session-gated; job id path; returns bounded job state used by polling. | Unknown job not_found; unavailable library explicit error; polling cancels hidden/unmounted reads. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.job.get` | `0196` |
 | `op.library.source.bind` | Strict 1 MiB JSON body rejecting unknown fields; provider/source_id/edition_id and source identity validated; re-reads source before creation in picker flow. | Invalid body returns invalid_argument 'invalid request body'; conflicting/stale binding rejected; picker change before creation prevents bind. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.source.bind` | pending `0224` |
 | `op.library.inbox.list` | Session-gated; rejects any query parameter with 400 'the inbox accepts no parameters'; Cache-Control no-store. | Query params invalid_argument; unconfigured/unavailable explicit error; partial/empty list reported honestly. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.inbox.list` | pending `0224` |
 | `op.library.inbox.preview` | Strict 1 MiB JSON body; name/entry_handle plus optional provider/source; read-only preview returns confirmation details, duplicates and base revision; POST route uses read wrapper (session only). | Invalid body invalid_argument; changed context invalidates preview; late preview responses ignored; no publish occurs. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.inbox.preview` | pending `0224` |
@@ -353,7 +355,6 @@ pending operation rows and the durable future features named by the plan; they a
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
-| `0196` | Read library inventory and job state through MCP | Browser library status, work, edition, source, translations, translation progress and download job reads | Expose existing browser summaries; no new store projection. |
 | `0206` | Expose a filtered change timeline on HTTP and MCP | Future change timeline reads (not registered at this SHA) | No current HTTP route or UI control; extend this inventory when registered. |
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0212` | Share batch edits and confirmed undo across web and MCP | Future grouped mutation and confirmed undo operations | No current batch/undo HTTP route; do not infer from single edits. |
@@ -415,7 +416,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 - **UI entry:** /content ContentPage and InboxPicker
 - **Covered actions:** `op.library.status.get`, `op.library.edition.get`, `op.library.source.get`, `op.library.inbox.list`, `op.library.inbox.preview`, `op.library.inbox.import`, `op.library.source.bind`
 - **Promise / edge behavior:** Status reports local configuration only. Inbox preview is read-only POST; import requires a fresh preview bound to name/producer/edition context, carries only its duplicate decision, and requires fresh approval for identical labels. Missing/stale context clears confirmation and never binds changed source/work.
-- **Pending tasks:** `0196`, `0224`
+- **Pending tasks:** `0224`
 - **Success test references:** TestBrowserImportDelegatesToService; ContentPage > inspects without publishing, requires a bound preview and carries only its duplicate decision
 - **Error test references:** TestBrowserImportPreviewRequiresSessionAndStrictDecode; InboxPicker > requires an explicit copy and fresh approval when two sources have identical labels
 - **Owner:** `0195`
@@ -425,7 +426,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 - **UI entry:** /content ContentPage Downloads, DownloadSelector, DownloadHistory
 - **Covered actions:** `op.library.status.get`, `op.library.source.get`, `op.library.edition.get`, `op.library.download_plan.get`, `op.library.download.request`, `op.library.download_job.create`, `op.library.policy.set`
 - **Promise / edge behavior:** Policy and job creation are explicit CSRF-protected browser mutations with the same rules as machine API, granting no extra execution privileges. A download request replays exactly the confirmed selection on lost reply, rejects removed numbers and stale plans, and never silently binds entered text after original changes. Job polling is bounded and cancels on hidden/unmounted reads.
-- **Pending tasks:** `0196`, `0225`
+- **Pending tasks:** `0225`
 - **Success test references:** TestBrowserDownloadPlan; Confirmed download plans > replays exactly the confirmed selection on a lost reply and refuses a removed number
 - **Error test references:** TestBrowserDownloadPlan; Reading across download changes > does not silently bind entered text to an original changed by a download
 - **Owner:** `0195`
@@ -435,7 +436,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 - **UI entry:** /read/... Reader via OriginalLinks
 - **Covered actions:** `op.library.edition.get`, `op.library.reader.original`
 - **Promise / edge behavior:** Reader uses exact edition/provider/source/revision pin and bounded chapter/page/limit query; mismatched revision or missing content is not shown as readable; reading never records progress or changes library state; no filesystem identifiers are exposed.
-- **Pending tasks:** `0196`, `0220`
+- **Pending tasks:** `0220`
 - **Success test references:** TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text
 - **Error test references:** TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable
 - **Owner:** `0195`

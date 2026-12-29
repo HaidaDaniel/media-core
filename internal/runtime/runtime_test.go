@@ -152,6 +152,29 @@ func TestDispatchUnsupported(t *testing.T) {
 	}
 }
 
+func TestMCPRuntimeConfigMapsLocalFlags(t *testing.T) {
+	if got := mcpRuntimeConfig(nil); got != (mcp.RuntimeConfig{}) {
+		t.Fatalf("nil config runtime = %+v, want zero", got)
+	}
+	cfg := &config.Config{
+		Watcher:               config.WatcherMCP{Endpoint: "http://watcher.invalid", TokenFile: "/synthetic/token"},
+		AcquireSyncMCP:        true,
+		NarouDownloaderScript: "/synthetic/downloader.mjs",
+	}
+	want := mcp.RuntimeConfig{
+		WatcherConfigured:         true,
+		WatcherSyncConfigured:     true,
+		NarouDownloaderConfigured: true,
+	}
+	if got := mcpRuntimeConfig(cfg); got != want {
+		t.Fatalf("runtime config = %+v, want %+v", got, want)
+	}
+	cfg.Watcher.TokenFile = ""
+	if got := mcpRuntimeConfig(cfg); got.WatcherConfigured {
+		t.Fatalf("partial Watcher configuration must not report configured: %+v", got)
+	}
+}
+
 func TestShutdownMCPHTTPTimedOutDrainExitsCleanly(t *testing.T) {
 	previous := mcpShutdownDrain
 	mcpShutdownDrain = 100 * time.Millisecond

@@ -1,7 +1,7 @@
 # Task 0196 - Read library inventory and job state through MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-work-20261229
 Mode: mvp
 Lane: implementation
 Type: feature

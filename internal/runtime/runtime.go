@@ -274,7 +274,7 @@ func runMCP(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	defer mount.Close()
-	srv := mcp.New(app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount)), logger)
+	srv := mcp.NewWithRuntime(app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount)), logger, mcpRuntimeConfig(cfg))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if !httpMode {
@@ -287,6 +287,19 @@ func runMCP(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	return nil
+}
+
+// mcpRuntimeConfig maps the resolved local deployment settings onto the
+// flags the MCP status tool reports. It performs no network or storage probe.
+func mcpRuntimeConfig(cfg *config.Config) mcp.RuntimeConfig {
+	if cfg == nil {
+		return mcp.RuntimeConfig{}
+	}
+	return mcp.RuntimeConfig{
+		WatcherConfigured:         cfg.Watcher.Endpoint != "" && cfg.Watcher.TokenFile != "",
+		WatcherSyncConfigured:     cfg.AcquireSyncMCP,
+		NarouDownloaderConfigured: cfg.NarouDownloaderScript != "",
+	}
 }
 
 // serveMCPHTTP runs the opt-in Streamable HTTP transport: the same

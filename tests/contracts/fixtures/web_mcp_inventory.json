@@ -4,9 +4,16 @@
     "read_tools": [
       "get_edition",
       "get_history",
+      "get_library_edition",
+      "get_library_job",
+      "get_library_source",
+      "get_library_status",
+      "get_library_translation_progress",
+      "get_library_work",
       "get_release_binding",
       "get_work",
       "list_activity",
+      "list_library_translations",
       "list_pending_imports",
       "list_related",
       "list_releases",
@@ -1226,18 +1233,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/status",
       "use_case": "Service.LibraryEnabled + runtime config flags",
-      "mcp_tool": null,
+      "mcp_tool": "get_library_status",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; reports configured/library_root/watcher/watcher_sync/narou_downloader booleans from local config only; no remote health claim.",
       "failure": "Missing session 401; never infers remote watcher health from local configured flag.",
-      "success_test": "TestBrowserLibraryStatusAndReadReuseServices; ContentPage > reports local Watcher configuration without claiming remote health",
-      "error_test": "TestBrowserLibraryRequiresSession; ContentPage > degrades cleanly when the library is unconfigured",
+      "success_test": "TestMCPLibraryStatusAndMissingRoot; TestBrowserLibraryStatusAndReadReuseServices; ContentPage > reports local Watcher configuration without claiming remote health",
+      "error_test": "TestMCPLibraryStatusAndMissingRoot; TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryRequiresSession; ContentPage > degrades cleanly when the library is unconfigured",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.status.get",
       "owner_task": "0196",
-      "notes": "Pending 0196; include configured library that is temporarily unreadable."
+      "notes": "Mapped to get_library_status (0196); local config flags only. Status still succeeds when configured storage is temporarily unreadable, while data reads return storage_error."
     },
     {
       "id": "op.library.work.get",
@@ -1247,18 +1254,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/works/{id}",
       "use_case": "Service.LibraryWork",
-      "mcp_tool": null,
+      "mcp_tool": "get_library_work",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; work id path; reuses existing library summary service.",
       "failure": "Unconfigured/temporarily unavailable returns explicit library error; missing session 401.",
-      "success_test": "TestBrowserLibraryStatusAndReadReuseServices",
-      "error_test": "TestBrowserLibraryRequiresSession",
+      "success_test": "TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryStatusAndReadReuseServices",
+      "error_test": "TestMCPLibraryInventoryUnavailableStorage; TestMCPLibraryStatusAndMissingRoot; TestBrowserLibraryRequiresSession",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.work.get",
       "owner_task": "0196",
-      "notes": "Pending 0196; same summary contract as machine API summary."
+      "notes": "Mapped to get_library_work (0196); wraps the browser summary with bounded chapter metadata pages and no chapter text."
     },
     {
       "id": "op.library.edition.get",
@@ -1268,18 +1275,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/editions/{id}",
       "use_case": "Service.LibraryEdition",
-      "mcp_tool": null,
+      "mcp_tool": "get_library_edition",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; edition id path; keeps published vs downloaded vs translated vs read counts distinct; preserves source identifiers for chaining.",
       "failure": "Unconfigured/unavailable returns explicit error; never fabricates counts.",
-      "success_test": "TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts",
-      "error_test": "TestBrowserLibraryStatusAndReadReuseServices; ContentPage > never invents data when the lookup fails",
+      "success_test": "TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts",
+      "error_test": "TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryStatusAndReadReuseServices; ContentPage > never invents data when the lookup fails",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.edition.get",
       "owner_task": "0196",
-      "notes": "Pending 0196; WatchSources and InboxPicker consume this read."
+      "notes": "Mapped to get_library_edition (0196); keeps published, downloaded, translation progress and personal reading counters distinct; WatchSources and InboxPicker consume this read."
     },
     {
       "id": "op.library.source.get",
@@ -1289,18 +1296,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/sources/{provider}/{sourceId}",
       "use_case": "Service.LibrarySource",
-      "mcp_tool": null,
+      "mcp_tool": "get_library_source",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; provider and sourceId path values; returns source identity and revisions.",
       "failure": "Unknown source/not configured returns library error; missing session 401.",
-      "success_test": "TestBrowserLibraryStatusAndReadReuseServices; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts",
-      "error_test": "TestBrowserLibraryRequiresSession; ContentPage > never invents data when the lookup fails",
+      "success_test": "TestMCPLibraryInventoryReopenedWithTwoLanguages; TestMCPLibraryInventoryPagesLargeChapterLists; TestBrowserLibraryStatusAndReadReuseServices; ContentPage > shows a configured source with its external identity and distinct published/downloaded counts",
+      "error_test": "TestMCPLibraryInventoryUnavailableStorage; TestMCPLibraryInventoryReopenedWithTwoLanguages; TestMCPLibraryInventoryPagesLargeChapterLists; TestBrowserLibraryRequiresSession",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.source.get",
       "owner_task": "0196",
-      "notes": "Pending 0196; exact identifiers preserved for MCP chaining."
+      "notes": "Mapped to get_library_source (0196); exact identifiers preserved. Optional edition_id rejects a source bound to another edition; next_cursor continues large chapter metadata lists and is bound to source and revision."
     },
     {
       "id": "op.library.translations.list",
@@ -1310,18 +1317,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/editions/{id}/translations",
       "use_case": "Service.LibraryTranslations",
-      "mcp_tool": null,
+      "mcp_tool": "list_library_translations",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; edition id path; lists real translation rows and versions.",
       "failure": "Unavailable library returns explicit error; missing session 401.",
-      "success_test": "TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows distinct translated and read counts plus real translation rows for the edition",
-      "error_test": "TestBrowserLibraryStatusAndReadReuseServices",
+      "success_test": "TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryEditionContentCarriesDistinctCounts; ContentPage > shows distinct translated and read counts plus real translation rows for the edition",
+      "error_test": "TestMCPLibraryInventoryUnavailableStorage; TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryStatusAndReadReuseServices",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.translations.list",
       "owner_task": "0196",
-      "notes": "Pending 0196; distinct from published translation version reads in 0238."
+      "notes": "Mapped to list_library_translations (0196); metadata only (draft/approved/published), no draft text. Standalone API/list tool also embedded in the edition response; optional version_id rejects a version belonging to another edition; distinct from published translation reads in 0238."
     },
     {
       "id": "op.library.translation_progress.get",
@@ -1331,18 +1338,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/editions/{id}/translation-progress",
       "use_case": "Service.LibraryTranslationProgress",
-      "mcp_tool": null,
+      "mcp_tool": "get_library_translation_progress",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; edition id path; returns per-language progress summary without inventing missing chapters.",
       "failure": "Unavailable library returns explicit error; missing session 401.",
-      "success_test": "TestBrowserLibraryEditionContentCarriesDistinctCounts",
-      "error_test": "TestBrowserLibraryStatusAndReadReuseServices",
+      "success_test": "TestMCPLibraryInventoryReopenedWithTwoLanguages; TestBrowserLibraryEditionContentCarriesDistinctCounts",
+      "error_test": "TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryStatusAndReadReuseServices",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation_progress.get",
       "owner_task": "0196",
-      "notes": "Pending 0196; summary counters remain distinct from published counts."
+      "notes": "Mapped to get_library_translation_progress (0196); translation-side counters remain distinct from published counts and personal reading progress; standalone response is also embedded in the edition response."
     },
     {
       "id": "op.library.job.get",
@@ -1352,18 +1359,18 @@
       "method": "GET",
       "route": "/api/v1/library-browser/download-jobs/{id}",
       "use_case": "Service.LibraryDownloadJob",
-      "mcp_tool": null,
+      "mcp_tool": "get_library_job",
       "mcp_action": null,
-      "pending_task": "0196",
+      "pending_task": null,
       "side_effect": "read",
       "confirmation": "none",
       "validation": "Session-gated; job id path; returns bounded job state used by polling.",
       "failure": "Unknown job not_found; unavailable library explicit error; polling cancels hidden/unmounted reads.",
-      "success_test": "TestBrowserLibraryStatusAndReadReuseServices; Confirmed download plans > polls a bounded number of times and cancels hidden or unmounted reads",
-      "error_test": "TestBrowserLibraryRequiresSession; Confirmed download plans > uses the failed job identity and resets history cursors on success",
+      "success_test": "TestMCPLibraryInventoryJobReadIsSideEffectFree; TestBrowserLibraryStatusAndReadReuseServices; Confirmed download plans > polls a bounded number of times and cancels hidden or unmounted reads",
+      "error_test": "TestMCPLibraryInventoryJobReadIsSideEffectFree; TestMCPLibraryInventoryUnavailableStorage; TestBrowserLibraryRequiresSession",
       "fixture": "tests/contracts/fixtures/web_mcp_inventory.json#op.library.job.get",
       "owner_task": "0196",
-      "notes": "Pending 0196; machine job result/claim/complete endpoints remain machine-only exclusions."
+      "notes": "Mapped to get_library_job (0196); side-effect-free polling read that never creates, schedules, claims or runs a job; machine job result/claim/complete endpoints remain machine-only exclusions."
     },
     {
       "id": "op.library.source.bind",
@@ -2146,12 +2153,6 @@
   ],
   "pending_scopes": [
     {
-      "task": "0196",
-      "title": "Read library inventory and job state through MCP",
-      "surface": "Browser library status, work, edition, source, translations, translation progress and download job reads",
-      "owner_note": "Expose existing browser summaries; no new store projection."
-    },
-    {
       "task": "0206",
       "title": "Expose a filtered change timeline on HTTP and MCP",
       "surface": "Future change timeline reads (not registered at this SHA)",
@@ -2360,7 +2361,6 @@
       ],
       "promise": "Status reports local configuration only. Inbox preview is read-only POST; import requires a fresh preview bound to name/producer/edition context, carries only its duplicate decision, and requires fresh approval for identical labels. Missing/stale context clears confirmation and never binds changed source/work.",
       "pending_tasks": [
-        "0196",
         "0224"
       ],
       "success_test": "TestBrowserImportDelegatesToService; ContentPage > inspects without publishing, requires a bound preview and carries only its duplicate decision",
@@ -2382,7 +2382,6 @@
       ],
       "promise": "Policy and job creation are explicit CSRF-protected browser mutations with the same rules as machine API, granting no extra execution privileges. A download request replays exactly the confirmed selection on lost reply, rejects removed numbers and stale plans, and never silently binds entered text after original changes. Job polling is bounded and cancels on hidden/unmounted reads.",
       "pending_tasks": [
-        "0196",
         "0225"
       ],
       "success_test": "TestBrowserDownloadPlan; Confirmed download plans > replays exactly the confirmed selection on a lost reply and refuses a removed number",
@@ -2399,7 +2398,6 @@
       ],
       "promise": "Reader uses exact edition/provider/source/revision pin and bounded chapter/page/limit query; mismatched revision or missing content is not shown as readable; reading never records progress or changes library state; no filesystem identifiers are exposed.",
       "pending_tasks": [
-        "0196",
         "0220"
       ],
       "success_test": "TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text",

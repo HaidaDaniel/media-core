@@ -14,10 +14,13 @@ Stdout on stdio is MCP only; logs go to stderr. `serve` never silently enables a
 | Task | Tools | Behavior |
 | --- | --- | --- |
 | 0038 | `search_library`, `get_work`, `get_edition` | Shared bounded filters and DTOs |
+| 0196 | `get_library_status`, `get_library_work`, `get_library_edition`, `get_library_source`, `list_library_translations`, `get_library_translation_progress`, `get_library_job` | Existing browser library summaries: local config flags only, paginated chapter metadata without chapter text, source/edition scoping, distinct published/downloaded/translation/personal counters, side-effect-free job polling |
 | 0039 | `resolve_addition`, `create_entry`, `update_catalog` | Explicit duplicate decision; add edition/title or metadata correction/archive |
 | 0040 | `record_progress`, `set_consumption`, `retract_progress`, `get_history` | Append or explicitly correct/retract; expected revisions and idempotency |
 | 0041 | `set_intention`, `set_tag`, `write_note`, `record_rating`, `write_reference`, `list_related`, `write_relation`, `write_origin`, `list_activity` | Typed action enums for add/revise/retire, propose/confirm/revoke; shared validation |
 | 0043 | `import_releases`, `bind_release`, `rebind_release`, `revoke_release`, `list_releases`, `list_pending_imports`, `get_release_binding` | Bounded JSON event batches; no arbitrary filesystem reads |
+
+Library inventory reads reuse the browser summary services. Large downloaded chapter metadata lists are returned in bounded pages with an explicit `next_cursor` bound to the source and current revision; no tool returns chapter text, draft translation text, machine paths or raw manifests. `get_library_status` reports local configuration only and still succeeds while configured storage is temporarily unreadable, whereas inventory reads fail with `storage_error`. `get_library_job` only reads job state and never creates, schedules, claims or runs a job.
 
 Each write description says it mutates the library. Set MCP read-only/destructive annotations truthfully; all tools accept narrow JSON schemas with required fields, length/enumeration constraints and additionalProperties false. `update_catalog` actions are edition metadata, title replacement or archive, not arbitrary field writes. `write_reference` supports add/retire; `write_note` add/revise/retract; `get_history` includes correction state. Errors retain the app code/retryable/details in structured tool results; tool success never hides failure. Write tools take `expected_revision` from the current view: read `get_work`/`get_edition` first, and a stale revision is a conflict that leaves the prior state intact. The same `request_id` with the same payload replays the stored result.
 
