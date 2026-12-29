@@ -1,7 +1,8 @@
 # Web to MCP operation matrix
 
 Task 0195 snapshot of the integrated repository at commit `56ea96a`, extended by task 0196 for the seven
-library inventory and job read operations and task 0218 for the three Watcher read operations. The machine-readable registry is
+library inventory and job read operations, task 0218 for the three Watcher read operations and task 0219 for the
+composed `get_book_status` answer. The machine-readable registry is
 [`tests/contracts/fixtures/web_mcp_inventory.json`](../../tests/contracts/fixtures/web_mcp_inventory.json)
 (schema `1.0`), and its contract is enforced by
 [`tests/contracts/web_mcp_inventory_test.go`](../../tests/contracts/web_mcp_inventory_test.go).
@@ -15,15 +16,16 @@ The snapshot contains **84 operation rows** covering every registered browser-vi
 **7 composed flows**, and **2 edge-evidence proofs**. A missing MCP tool/action is never assigned a
 guessed tool name: the row names exactly one pending task from the work plan, and its `owner_task` is that
 same pending task. Baseline mapped rows are owned by `0195`; the seven library inventory rows mapped by task
-0196 are owned by `0196`; the three Watcher read rows mapped by task 0218 are owned by `0218`.
+0196 are owned by `0196`; the three Watcher read rows mapped by task 0218 are owned by `0218`; the typed
+composition `get_book_status` is owned by `0219` and has no separate HTTP route.
 
 ## MCP surface at this snapshot
 
-With tasks 0196 and 0218 mapped, the MCP surface is **36 tools**: **20 read-only** and **16 write** tools. The live in-memory
+With tasks 0196, 0218 and 0219 mapped, the MCP surface is **37 tools**: **21 read-only** and **16 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `resolve_addition`, `search_library`.
+Read-only tools: `get_book_status` (typed composition), `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `resolve_addition`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -63,11 +65,21 @@ Single-action write tools (`create_entry`, `record_progress`, `set_consumption`,
 
 These rows are intentionally not converted into fake HTTP routes or UI controls. Task 0232 verifies the gaps. Edition-title correction, archive, unarchive, confirmation or revocation of an existing origin by ID and work-scoped history have MCP actions without corresponding HTTP routes here. Both creation forms can also submit state=confirmed directly. This is distinct from confirming an existing proposal.
 
+### Typed composite mapping
+
+`get_book_status` is a read-only composition of existing verified operations, not an HTTP endpoint. It has no
+operation row and is not counted as a missing route. Every component resolves to an existing mapped read
+operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
+
+| Composed tool | Kind | Owner | Component operation IDs | Success/error test references |
+| --- | --- | --- | --- | --- |
+| `get_book_status` | `composition` | `0219` | `op.catalog.work.get`, `op.catalog.edition.get`, `op.library.edition.get`, `op.library.source.get`, `op.library.translations.list`, `op.library.translation_progress.get`, `op.release.edition.list`, `op.watch.status.get`, `op.watch.history` | OK: TestBookStatusAcceptanceFixture; TestBookStatusPublishedTranslationsAndNoProgress; TestMCPBookStatusAcceptanceAndContinuations; TestMCPBookStatusLocalOnlyPublishedAndValidation<br>ERR: TestBookStatusAmbiguityValidationAndLimits; TestBookStatusWatcherUnavailableAndRemoved; TestMCPBookStatusLocalOnlyPublishedAndValidation; TestWebMCPInventoryEvolution |
+
 ## Web operation matrix
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196` or `0218`) or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -352,7 +364,7 @@ separate worker/CLI transport surface.
 
 Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
 pending operation rows and the durable future features named by the plan; they are not implemented by 0195,
-0196 or 0218.
+0196, 0218 or 0219.
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
@@ -360,7 +372,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0212` | Share batch edits and confirmed undo across web and MCP | Future grouped mutation and confirmed undo operations | No current batch/undo HTTP route; do not infer from single edits. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
-| `0219` | Summarize book availability without guessing | Future bounded get_book_status composed answer | Composes 0196 and 0218 data; not a replacement for watch history. |
 | `0220` | Read verified original chapters and contents over MCP | Embedded reader original chapter/TOC reads | Same verified pinned revision as web reader; bounded chunks, no progress writes. |
 | `0221` | Manage Watcher subscriptions via MCP with web semantics | Watch preview, confirmation and six subscription controls | Preserve serialization, trusted actor, confirmation and revision guards. |
 | `0222` | Search, preview and retrieve covers via MCP | Artwork providers, search, preview image and saved local image reads | Provider configuration and local cache semantics stay identical. |
@@ -517,7 +528,7 @@ provider, credentials, real book text, or user records are used by these checks.
 
 ## Assumptions and remaining limits
 
-- The inventory extends the integrated snapshot `56ea96a` with tasks 0196 and 0218; future `mux.Handle` registrations must update the
+- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218 and 0219; future `mux.Handle` registrations must update the
   fixture and, if a new methodless pattern is introduced, the explicit expansion map in the test. Unknown
   methodless registrations fail loudly rather than being guessed.
 - `PATCH /api/v1/works/{id}/titles` is a registered correction API with no visible title-edit control in the
@@ -527,7 +538,9 @@ provider, credentials, real book text, or user records are used by these checks.
 - `list_releases` only shows imported release events projected through active edition bindings; Watcher
   overview/status/history are mapped by `0218` (`list_watches`/`get_watch_status`/`get_watch_history`) while the
   six watcher controls remain pending operations owned by `0221`, not substitutes inferred from release history.
-- Pending rows describe ownership and expected shared semantics, not implemented MCP tools. They must be
+- `get_book_status` is represented only by the typed composite mapping above; it has no invented HTTP row and
+  its component IDs must resolve to mapped read operations. Pending rows describe ownership and expected shared
+  semantics, not implemented MCP tools. They must be
   revisited as their owner tasks complete; the route and live-MCP checks make stale coverage visible.
 - UI entries are based on source inspection and the cited tests; these contract checks
   are documentary and protocol/route parity checks, not a new end-to-end browser run.

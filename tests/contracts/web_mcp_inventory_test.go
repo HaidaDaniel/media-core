@@ -46,6 +46,7 @@ type inventoryFixture struct {
 	Operations     []inventoryOperation     `json:"operations"`
 	Exclusions     []inventoryExclusion     `json:"exclusions"`
 	ToolActionGaps []inventoryToolActionGap `json:"tool_action_gaps"`
+	ComposedTools  []inventoryComposedTool  `json:"composed_tools"`
 	PendingScopes  []inventoryPendingScope  `json:"pending_scopes"`
 	ComposedFlows  []inventoryComposedFlow  `json:"composed_flows"`
 	EdgeEvidence   []inventoryEdgeEvidence  `json:"edge_evidence"`
@@ -100,6 +101,21 @@ type inventoryToolActionGap struct {
 	Fixture     string  `json:"fixture"`
 	SuccessTest string  `json:"success_test"`
 	ErrorTest   string  `json:"error_test"`
+}
+
+type inventoryComposedTool struct {
+	Tool        string                           `json:"tool"`
+	Kind        string                           `json:"kind"`
+	OwnerTask   string                           `json:"owner_task"`
+	Summary     string                           `json:"summary"`
+	Components  []inventoryComposedToolComponent `json:"components"`
+	SuccessTest string                           `json:"success_test"`
+	ErrorTest   string                           `json:"error_test"`
+}
+
+type inventoryComposedToolComponent struct {
+	OperationID string `json:"operation_id"`
+	Role        string `json:"role"`
 }
 
 type inventoryPendingScope struct {
@@ -501,14 +517,83 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 	gapIDs := map[string]bool{}
 	usedActions := map[string]map[string]bool{}
 	usedTools := map[string]bool{}
+	operationTools := map[string]bool{}
 	for _, op := range fixture.Operations {
 		if op.MCPTool != nil && *op.MCPTool != "" {
 			usedTools[*op.MCPTool] = true
+			operationTools[*op.MCPTool] = true
 			if op.MCPAction != nil && *op.MCPAction != "" {
 				if usedActions[*op.MCPTool] == nil {
 					usedActions[*op.MCPTool] = map[string]bool{}
 				}
 				usedActions[*op.MCPTool][*op.MCPAction] = true
+			}
+		}
+	}
+	composedTools := map[string]bool{}
+	for _, composite := range fixture.ComposedTools {
+		label := composite.Tool
+		if label == "" {
+			label = "<empty composed tool>"
+		}
+		if composedTools[composite.Tool] {
+			add("composed tool %q is duplicated", composite.Tool)
+		}
+		composedTools[composite.Tool] = true
+		if composite.Tool == "" {
+			add("composed tool %s has an empty tool name", label)
+		} else {
+			if role, ok := allTools[composite.Tool]; !ok {
+				add("composed tool %s names unknown MCP tool %q", label, composite.Tool)
+			} else if role != "read" {
+				add("composed tool %s is not declared as a read tool", label)
+			}
+			if operationTools[composite.Tool] {
+				add("composed tool %s is also mapped to an HTTP operation row; do not invent a route for a composition", label)
+			}
+			usedTools[composite.Tool] = true
+		}
+		if composite.Kind != "composition" {
+			add("composed tool %s has kind %q, want composition", label, composite.Kind)
+		}
+		if !inventoryTaskPattern.MatchString(composite.OwnerTask) {
+			add("composed tool %s owner_task %q must be one four-digit task id", label, composite.OwnerTask)
+		} else if cards, err := filepath.Glob(filepath.Join("..", "..", ".tasks", composite.OwnerTask+"-*.md")); err != nil || len(cards) != 1 {
+			add("composed tool %s owner_task %s must resolve to one repository task", label, composite.OwnerTask)
+		}
+		for field, value := range map[string]string{
+			"summary": composite.Summary, "success_test": composite.SuccessTest, "error_test": composite.ErrorTest,
+		} {
+			if strings.TrimSpace(value) == "" {
+				add("composed tool %s is missing %s", label, field)
+			}
+		}
+		if len(composite.Components) == 0 {
+			add("composed tool %s has no components", label)
+		}
+		seenComponents := map[string]bool{}
+		for _, component := range composite.Components {
+			if strings.TrimSpace(component.Role) == "" {
+				add("composed tool %s component %q is missing role", label, component.OperationID)
+			}
+			if component.OperationID == "" {
+				add("composed tool %s has a component with an empty operation_id", label)
+				continue
+			}
+			if seenComponents[component.OperationID] {
+				add("composed tool %s duplicates component %q", label, component.OperationID)
+			}
+			seenComponents[component.OperationID] = true
+			op, exists := opsByID[component.OperationID]
+			if !exists {
+				add("composed tool %s component references missing operation %q", label, component.OperationID)
+				continue
+			}
+			if op.PendingTask != nil && *op.PendingTask != "" || op.MCPTool == nil || *op.MCPTool == "" {
+				add("composed tool %s component %s is not a mapped verified operation", label, component.OperationID)
+			}
+			if op.SideEffect != "read" {
+				add("composed tool %s component %s is not a read operation", label, component.OperationID)
 			}
 		}
 	}
@@ -1119,6 +1204,39 @@ func TestWebMCPInventoryEvolution(t *testing.T) {
 			expectProblem(t, f, "missing action "+name+" on POST")
 		})
 	}
+	t.Run("composed tool missing component", func(t *testing.T) {
+		f := inventoryLoadFixture(t)
+		if len(f.ComposedTools) == 0 {
+			t.Fatal("fixture has no composed tool to probe")
+		}
+		f.ComposedTools[0].Components = append(f.ComposedTools[0].Components, inventoryComposedToolComponent{
+			OperationID: "op.missing.component", Role: "missing probe",
+		})
+		expectProblem(t, f, "component references missing operation")
+		expectProblem(t, f, "op.missing.component")
+	})
+	t.Run("composed tool without components", func(t *testing.T) {
+		f := inventoryLoadFixture(t)
+		if len(f.ComposedTools) == 0 {
+			t.Fatal("fixture has no composed tool to probe")
+		}
+		f.ComposedTools[0].Components = nil
+		expectProblem(t, f, "has no components")
+	})
+	t.Run("composed tool must not invent an HTTP row", func(t *testing.T) {
+		f := inventoryLoadFixture(t)
+		if len(f.ComposedTools) == 0 {
+			t.Fatal("fixture has no composed tool to probe")
+		}
+		row := f.Operations[0]
+		row.ID = "op.test.invented_composite_route"
+		row.MCPTool = inventoryStringPtr(f.ComposedTools[0].Tool)
+		row.MCPAction = nil
+		row.PendingTask = nil
+		row.OwnerTask = f.ComposedTools[0].OwnerTask
+		f.Operations = append(f.Operations, row)
+		expectProblem(t, f, "also mapped to an HTTP operation row")
+	})
 	t.Run("mapped read tool can extend the baseline", func(t *testing.T) {
 		f := inventoryLoadFixture(t)
 		tools := inventoryLiveTools(t)

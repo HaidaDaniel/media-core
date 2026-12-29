@@ -16,6 +16,7 @@ Stdout on stdio is MCP only; logs go to stderr. `serve` never silently enables a
 | 0038 | `search_library`, `get_work`, `get_edition` | Shared bounded filters and DTOs |
 | 0196 | `get_library_status`, `get_library_work`, `get_library_edition`, `get_library_source`, `list_library_translations`, `get_library_translation_progress`, `get_library_job` | Existing browser library summaries: local config flags only, paginated chapter metadata without chapter text, source/edition scoping, distinct published/downloaded/translation/personal counters, side-effect-free job polling |
 | 0218 | `list_watches`, `get_watch_status`, `get_watch_history` | Existing Watcher read services: explicit disabled/unavailable issues, linked work summaries, checked/next times, recent verification results, inventory completeness, last confirmed active chapter; no scans, updates or private upstream handles. `list_releases` remains imported release events only |
+| 0219 | `get_book_status` | Typed composition of verified catalog, library, translation, release and Watcher reads: one bounded work/edition availability answer, choices on ambiguous work, separate upstream/local/translation/personal-progress facts, explicit partial results and detail-tool continuations |
 | 0039 | `resolve_addition`, `create_entry`, `update_catalog` | Explicit duplicate decision; add edition/title or metadata correction/archive |
 | 0040 | `record_progress`, `set_consumption`, `retract_progress`, `get_history` | Append or explicitly correct/retract; expected revisions and idempotency |
 | 0041 | `set_intention`, `set_tag`, `write_note`, `record_rating`, `write_reference`, `list_related`, `write_relation`, `write_origin`, `list_activity` | Typed action enums for add/revise/retire, propose/confirm/revoke; shared validation |
@@ -28,6 +29,23 @@ Each write description says it mutates the library. Set MCP read-only/destructiv
 Agent-found relations/origins default to proposed with source provenance. Confirm requires `confirmation:true`, expected revisions and user-instruction context. This is an explicit intent guard, not a claim that the server can infer whether an LLM is truthful; the OS-authorized agent principal is trusted like the user's CLI. A confidence number is never confirmation. No network metadata calls, shell, URL acquisition, translation execution, backup path selection or SQL through tools.
 
 Examples: “Добавь эту мангу ... прочитать позже” maps to resolve/create plus intention saved; “Я закончил читать 42-ю главу” appends chapter 42, without guessing completed status; “Какие аниме я уже посмотрел?” filters kind anime + consumption completed; translation candidates filter the tag. Related queries traverse confirmed source edges; proposals are separately labeled.
+
+### Book availability examples (RU and EN)
+
+**RU:** «Какая глава вышла, что есть по-русски и где я остановился?» → call `get_book_status` with `{"work_id":"w-demo"}`. If the work has several editions the result returns `choices` and continuations instead of choosing by title; otherwise one compact answer keeps the facts separate:
+
+```json
+{"work_id":"w-demo","edition_id":"e-demo","status":"resolved",
+ "upstreams":[{"source_key":"narou/n2166fe","state":"active","last_active_chapter":210,"observed_at":"2026-12-29T04:19:00Z"}],
+ "imported_events":0,
+ "local":[{"key":"narou/n2166fe","language":"ja","last_chapter":205,"local_chapters":204,"contiguous_through":199,"gaps":true,"gap_count":1},
+          {"key":"narou/nru1234","language":"ru","last_chapter":180,"local_chapters":180,"contiguous_through":180,"gaps":false,"gap_count":0}],
+ "translations":[{"language":"ru","status":"draft","last_chapter":190,"translated_chapters":190,"total_chapters":204,"published":false,"verified":false}],
+ "published_translations":[],"published_translation":null,
+ "progress":{"chapter":{"unit":"chapter","position":"42","total":null},"volume":null,"episode":null,"page":null,"percent":null}}
+```
+
+**EN:** “What chapter is out, what is available in Russian, and where did I stop?” → the same `get_book_status` call (or `{"edition_id":"e-demo"}` to pin one edition). The local Russian source is listed under `local`; only a `published` translation with complete non-stale coverage appears under `published_translations`/`published_translation`. A draft stays `status: "draft"`. When Watcher is disabled/unavailable or output is capped, `partial`/`issues` are explicit and `continuations` name detail tools such as `get_library_edition`, `get_library_source`, `list_library_translations`, `get_watch_status` and `get_watch_history`. No chapter bodies or automatic source fetches are returned.
 
 ## Owner-secret authentication
 
