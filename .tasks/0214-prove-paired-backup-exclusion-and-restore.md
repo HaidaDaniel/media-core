@@ -1,7 +1,7 @@
 # Task 0214 - Prove paired backup and restore boundaries with fixtures
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-work-20261229
 Mode: mvp
 Lane: testing
 Type: test

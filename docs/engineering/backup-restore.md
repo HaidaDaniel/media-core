@@ -329,3 +329,49 @@ matching database SHA-256 and original inbox bytes with dispatch false.
 The next attempt returned `conflict`. Separate v2 restore produced the
 exact catalog bytes. Neither original path was recreated. No physical
 disk failure, power cut, NAS, external source or inference was tested.
+
+## Catalog v2 versus paired v3 scheduling boundary (0214)
+
+`tests/acceptance/paired_window_test.go` freezes the scheduling boundary on
+a disposable state with one selected cover, two source languages bound to
+one edition, an updated chapter retaining its prior revision, an edited
+translation and an empty library directory.
+
+- The default `backup create` remains `media-core-snapshot-v2` even when
+  `MEDIA_CORE_LIBRARY_ROOT` is configured. Its archive contains only the
+  database snapshot, the manifest and the selected `artwork-cache/` files.
+  It excludes every library tree (sources, revisions, content-addressed
+  blobs, translation manifests and chapter bytes, inbox, quarantine,
+  snapshots and empty directories). The database snapshot still carries any
+  library rows that existed, so a v2 archive alone cannot reconstruct
+  readable library content or satisfy `restore --stage-pair`. v2 takes the
+  shared maintenance lock, so its capture succeeds while a serve or MCP
+  handle is open.
+- `backup create --with-library` writes `media-core-snapshot-v3` and holds
+  the exclusive maintenance lock from planning through publication. An open
+  serve, MCP or CLI handle makes it fail with `locked`, leaving no final
+  archive, staging directory or `.verified` marker. A source missing a
+  referenced blob also fails with no final archive or marker. A complete v3
+  manifest records `library.directories` (including empty directories),
+  `library.files` with relative names, sizes and SHA-256, `library.rows` for
+  the five content and translation tables bound to the database digest, and
+  `artwork` for the active cover bytes.
+- After capture, `restore <v3> --stage-pair <absent-target>` validates the
+  exact inventory, row counts, database digest, selected cover and content
+  references before publishing `state/` and `library/` together. The staged
+  pair opens offline with the original state and library paths absent,
+  preserving the prior and current chapter revisions, both source languages,
+  the edited translation, the empty directory and the selected cover. A
+  corrupted blob in a scratch archive is rejected without publishing a
+  target. An already-present destination is refused with `conflict`, and
+  its contents, the original archive, the source state and a live MCP handle
+  remain unchanged.
+- The existing v2 timers, smoke verification and rotation must stay
+  independent of paired capture. They use a shared lock that tolerates live
+  writers, produce a catalog-only format and run without stopping services.
+  A v2 success or its `.verified` marker proves only that catalog snapshot
+  and must never authorize v3 rotation or stand in for a complete paired
+  archive. A busy or failed v3 window must not suppress, replace or mark v2
+  backups, and v3 archives must never be fed into the existing v2 retention
+  job. Paired capture needs its own stopped-writer window, offline staging
+  verification and separate verified-pair retention contract.
