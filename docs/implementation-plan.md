@@ -229,6 +229,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0190](../.tasks/0190-improve-library-cards-and-show-work-tags-and-monitoring-settings.md) | Improve library cards and show work tags and monitoring settings | 0189 | high | W1 | todo |
 | [0191](../.tasks/0191-fix-library-search-and-restore-paged-results-after-navigation.md) | Fix library search and restore paged results after navigation | 0190 | medium | W1 | todo |
 | [0192](../.tasks/0192-enrich-book-titles-covers-and-adaptation-links.md) | Enrich book titles covers and adaptation links | 0191 | high | W1 | todo |
+| [0193](../.tasks/0193-localize-library-cards-and-show-release-watcher-history.md) | Localize library cards and show Release Watcher history | 0192 | high | W1 | todo |
 
 ## Execution path and observable increments
 
@@ -266,7 +267,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077 | G |
