@@ -873,7 +873,7 @@ evidence separately after the automated run. The final gate passed.
 
 ### 0192 · Book discovery
 
-In progress. On the installed 0191 build, Chromium followed all 33 reader
+Done. On the installed 0191 build, Chromium followed all 33 reader
 links across 28 imported works and verified the opening text hashes and
 the inventory of 13,941 segments. The cover picker returned no web novel
 covers for the same book in Russian, Japanese and English. Shikimori
@@ -901,3 +901,16 @@ ambiguous records with incomplete URLs, mismatched manga IDs and the
 cumulative link limit. Added regression cases and moved uniqueness
 before link validation. Verify each linked row and enforce the per-work
 limit in the same transaction as insertion.
+
+For the corrected build `abede2f`, all three independent counterexamples
+passed, followed by planning, nine Go targets, TypeScript, 237 web tests
+and the same packaged browser checks. The 29-work trial produced the same
+counts. Automatic matching uses up to three queries. The manual picker can
+query the original title and up to three cleaned alternatives. A separate recovery test restored the catalog and all four images
+and compared the full contents of the 43 pre-existing tables across migration.
+Linux amd64 SHA-256 was
+`56da1368078f3a522464216c9b76f8fff93b5de13a472b25f59f424a6fa58055`.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798536865846-mnjdj7","status":"done","role":"implement","commitIds":["b0cdea3","36e2aa4","711762c","abede2f"],"diffId":"candidate:b1f7cdb65500b91d66fafc618e97a8dcf989980bf426344b2e03217ed6d85f17","provenance":{"owner":"codex-catalog192","platform":"codex","model":"gpt-6","reviewer":"rv-book192b"},"evidence":["evidence-1798536926070-gpuscp","evidence-1798536926075-5k862c","evidence-1798536926077-mkmj0z","evidence-1798536977686-q4wpwa","evidence-1798537093229-l0gxst"],"reviewFindings":[],"reason":"Verified fixes for conflicting novel identities, manga URL mismatch and cumulative link bounds. All four checks passed on the final candidate."}
+```
