@@ -1,7 +1,7 @@
 # Task 0222 - Search, preview and retrieve covers via MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: opencode-work-20261229
 Mode: mvp
 Lane: implementation
 Type: feature

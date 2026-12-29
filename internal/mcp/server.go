@@ -22,6 +22,7 @@ type Server struct {
 	srv     *mcpsdk.Server
 	runtime RuntimeConfig
 	watcher *watcher.Client
+	artwork *artworkRuntime
 }
 
 // registeredTools is the tool surface the server exposes, recorded at
@@ -61,6 +62,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	RegisterWatchReadTools(s)
 	RegisterBookStatusTools(s)
 	RegisterReaderTools(s)
+	RegisterArtworkReadTools(s)
 	RegisterCatalogWriteTools(s)
 	RegisterReadingTools(s)
 	RegisterAnnotationTools(s)

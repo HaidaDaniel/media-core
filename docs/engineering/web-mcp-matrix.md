@@ -2,7 +2,8 @@
 
 Task 0195 snapshot of the integrated repository at commit `56ea96a`, extended by task 0196 for the seven
 library inventory and job read operations, task 0218 for the three Watcher read operations, task 0219 for the
-composed `get_book_status` answer and task 0220 for the pinned original reader action. The machine-readable registry is
+composed `get_book_status` answer, task 0220 for the pinned original reader action and task 0222 for the provider,
+search, preview and saved-image cover reads. The machine-readable registry is
 [`tests/contracts/fixtures/web_mcp_inventory.json`](../../tests/contracts/fixtures/web_mcp_inventory.json)
 (schema `1.0`), and its contract is enforced by
 [`tests/contracts/web_mcp_inventory_test.go`](../../tests/contracts/web_mcp_inventory_test.go).
@@ -18,15 +19,16 @@ guessed tool name: the row names exactly one pending task from the work plan, an
 same pending task. Baseline mapped rows are owned by `0195`; the seven library inventory rows mapped by task
 0196 are owned by `0196`; the three Watcher read rows mapped by task 0218 are owned by `0218`; the typed
 composition `get_book_status` is owned by `0219` and has no separate HTTP route; the two pinned original-reader
-actions (`toc` and `chapter`) are owned by `0220`.
+actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows mapped by task 0222 are owned by
+`0222`.
 
 ## MCP surface at this snapshot
 
-With tasks 0196, 0218, 0219 and 0220 mapped, the MCP surface is **38 tools**: **22 read-only** and **16 write** tools. The live in-memory
+With tasks 0196, 0218, 0219, 0220 and 0222 mapped, the MCP surface is **42 tools**: **26 read-only** and **16 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_book_status` (typed composition), `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `resolve_addition`, `search_library`.
+Read-only tools: `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -80,7 +82,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -163,14 +165,14 @@ confirmation, and note strings are in each row of the fixture.
 
 | Stable ID | UI entry | HTTP | Shared use case | MCP tool / action | Effect; confirmation | Success/error test references | Task |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `op.artwork.providers.list` | API only. getProviders is defined without a browser caller. | `GET /api/v1/artwork/providers` | `artwork.Service.Providers` | — (pending `0222`) | read; none | OK: TestArtworkRoutesRequireSessionAndRespectOptOut; cover picker > searches only on explicit user action with a bounded payload<br>ERR: TestArtworkRoutesRequireSessionAndRespectOptOut | `0222` |
-| `op.artwork.search` | /add, /works/:id and /editions/:id CoverPicker search | `POST /api/v1/artwork/search` | `artwork.Service.Search` | — (pending `0222`) | read; Explicit user search action only; no page render invokes providers. | OK: TestArtworkSearchCanonicalizesDomainKinds; cover picker > searches only on explicit user action with a bounded payload<br>ERR: TestArtworkSearchCanonicalizesDomainKinds; cover picker > shows a failed search inside the dialog without selecting anything | `0222` |
+| `op.artwork.providers.list` | API only. getProviders is defined without a browser caller. | `GET /api/v1/artwork/providers` | `artwork.Service.Providers` | `list_artwork_providers` | read; none | OK: TestMCPArtworkProvidersAndNoImplicitInternet; TestArtworkRoutesRequireSessionAndRespectOptOut; cover picker > searches only on explicit user action with a bounded payload<br>ERR: TestMCPArtworkProvidersAndNoImplicitInternet; TestArtworkRoutesRequireSessionAndRespectOptOut | `0222` |
+| `op.artwork.search` | /add, /works/:id and /editions/:id CoverPicker search | `POST /api/v1/artwork/search` | `artwork.Service.Search` | `search_artwork` | read; Explicit user search action only; no page render invokes providers. | OK: TestMCPArtworkSearchPreviewAndSavedImage; TestMCPArtworkPreviewSurvivesSeparateHTTPCalls; TestArtworkSearchCanonicalizesDomainKinds; cover picker > searches only on explicit user action with a bounded payload<br>ERR: TestMCPArtworkNegativeTargetsExpiryMalformedAndMissingCache; TestMCPArtworkProvidersAndNoImplicitInternet; TestArtworkSearchCanonicalizesDomainKinds; cover picker > shows a failed search inside the dialog without selecting anything | `0222` |
 | `op.artwork.book.discover` | /add post-create book discovery; /works/:id BookCatalog | `POST /api/v1/artwork/discover-book` | `artwork.Service.DiscoverBook` | — (pending `0223`) | write; Explicit operator/book discovery action; Quick Add runs it best-effort after create; skip_cover optional. | OK: TestDiscoverBookBoundary; quick add with cover discovery > keeps creating the work when the cover search fails<br>ERR: TestDiscoverBookBoundary; quick add failures > re-resolves a stale candidate decision and keeps the input | `0223` |
 | `op.artwork.select` | CoverPicker explicit pick and replace choice; Quick Add post-create pick; FindMissingCovers pick | `POST /api/v1/artwork/select` | `artwork.Service.Select` | — (pending `0223`) | write; Explicit candidate selection with replace=false. | OK: TestArtworkRoutesRequireSessionAndRespectOptOut; cover picker > only writes a saved cover with an explicit pick and replace choice<br>ERR: TestDiscoverBookBoundary; cover picker > does not report success when selection fails | `0223` |
 | `op.artwork.replace` | CoverPicker explicit pick and replace choice; Quick Add post-create pick; FindMissingCovers pick / replace an existing cover | `POST /api/v1/artwork/select` | `artwork.Service.Select` | — (pending `0223`) | write; Choose an active preview token and explicitly set replace=true. | OK: TestArtworkRoutesRequireSessionAndRespectOptOut<br>ERR: TestDiscoverBookBoundary | `0223` |
 | `op.artwork.missing.find` | / LibraryPage FindMissingCovers bounded batches | `POST /api/v1/artwork/find-missing` | `artwork.Service.FindMissing` | — (pending `0223`) | read; Explicit user-started batch; never auto-selects a cover. | OK: TestArtworkFindMissingWorkContract; FindMissingCovers timeout retry > retries the timed-out batch instead of advancing past it<br>ERR: TestArtworkFindMissingRejectsBadCursor; FindMissingCovers cancellation > aborts the in-flight request instead of only hiding the spinner | `0223` |
-| `op.artwork.preview.image` | CoverPicker candidate thumbnail URL | `GET /api/v1/artwork/preview/{token}/image` | `artwork.Service.Preview` | — (pending `0222`) | read; none | OK: TestArtworkRoutesRequireSessionAndRespectOptOut; cover picker > shows several candidates with cover, title, kind and source for user choice<br>ERR: TestArtworkRoutesRequireSessionAndRespectOptOut; CoverImage > renders a neutral placeholder when local bytes fail to load | `0222` |
-| `op.artwork.image.get` | CoverImage saved local URL /api/v1/artwork/{id}/image | `GET /api/v1/artwork/{id}/image` | `artwork.Service.ArtworkImage` | — (pending `0222`) | read; none | OK: TestArtworkRoutesRequireSessionAndRespectOptOut; TestLibraryRenderHasNoExternalImageURL; CoverImage > renders a neutral placeholder when no URL is supplied<br>ERR: TestArtworkRoutesRequireSessionAndRespectOptOut; CoverImage > renders a neutral placeholder when local bytes fail to load | `0222` |
+| `op.artwork.preview.image` | CoverPicker candidate thumbnail URL | `GET /api/v1/artwork/preview/{token}/image` | `artwork.Service.Preview` | `get_artwork_preview` | read; none | OK: TestMCPArtworkSearchPreviewAndSavedImage; TestMCPArtworkPreviewSurvivesSeparateHTTPCalls; TestArtworkRoutesRequireSessionAndRespectOptOut; cover picker > shows several candidates with cover, title, kind and source for user choice<br>ERR: TestMCPArtworkNegativeTargetsExpiryMalformedAndMissingCache; TestMCPArtworkProvidersAndNoImplicitInternet; TestArtworkRoutesRequireSessionAndRespectOptOut; CoverImage > renders a neutral placeholder when local bytes fail to load | `0222` |
+| `op.artwork.image.get` | CoverImage saved local URL /api/v1/artwork/{id}/image | `GET /api/v1/artwork/{id}/image` | `artwork.Service.ArtworkImage` | `get_artwork_image` | read; none | OK: TestMCPArtworkSearchPreviewAndSavedImage; TestMCPArtworkPreviewSurvivesSeparateHTTPCalls; TestArtworkRoutesRequireSessionAndRespectOptOut; TestLibraryRenderHasNoExternalImageURL; CoverImage > renders a neutral placeholder when no URL is supplied<br>ERR: TestMCPArtworkNegativeTargetsExpiryMalformedAndMissingCache; TestMCPArtworkProvidersAndNoImplicitInternet; TestArtworkRoutesRequireSessionAndRespectOptOut; CoverImage > renders a neutral placeholder when local bytes fail to load | `0222` |
 | `op.artwork.cache.clear` | No current browser control; API cleanup for cache-full recovery | `DELETE /api/v1/artwork/cache/clear` | `artwork.Service.ClearCache` | — (pending `0223`) | write; Explicit operator cleanup call; browser CSRF+session required. | OK: TestArtworkRoutesRequireSessionAndRespectOptOut<br>ERR: TestArtworkRoutesRequireSessionAndRespectOptOut | `0223` |
 
 ### Library
@@ -271,14 +273,14 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.release.binding.revoke` | Namespace/publication_id required; revokes active binding and un-projects events while retaining binding/raw history. | No active binding returns distinguishable not_found; invalid body invalid_argument. | `tests/contracts/fixtures/web_mcp_inventory.json#op.release.binding.revoke` | 0195 |
 | `op.release.binding.get` | Required publication query parameter (plus optional namespace); returns active binding or explicit null. | Missing publication query returns invalid_argument 'publication query parameter is required'; malformed query invalid_argument. | `tests/contracts/fixtures/web_mcp_inventory.json#op.release.binding.get` | 0195 |
 | `op.release.edition.list` | Edition id from path plus optional limit/cursor; bounded oldest-first keyset page of imported events made visible by active bindings of the edition. | Non-numeric limit returns invalid_argument 'limit is not a number'; bad cursor invalid_argument; unknown edition not_found. | `tests/contracts/fixtures/web_mcp_inventory.json#op.release.edition.list` | 0195 |
-| `op.artwork.providers.list` | Session-gated; artwork must be configured and enabled; returns provider metadata only, no provider network request. | Disabled returns 409 config_error 'artwork discovery is disabled'; missing session 401 unauthorized. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.providers.list` | pending `0222` |
-| `op.artwork.search` | Bounded payload title 1..200 chars, supported canonical kind, at most 5 alternatives and 5 references each <=200 chars; provider request budget 25s; previews local tokens only; canonicalizes manhwa/manhua/web_novel/light_novel/game. | Invalid payload 400 invalid_argument; provider total failure 500 'cover providers are unavailable'; disabled 409; no candidate is auto-selected. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.search` | pending `0222` |
+| `op.artwork.providers.list` | Session-gated; artwork must be configured and enabled; returns provider metadata only, no provider network request. | Disabled returns 409 config_error 'artwork discovery is disabled'; missing session 401 unauthorized. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.providers.list` | `0222` |
+| `op.artwork.search` | Bounded payload title 1..200 chars, supported canonical kind, at most 5 alternatives and 5 references each <=200 chars; provider request budget 25s; previews local tokens only; canonicalizes manhwa/manhua/web_novel/light_novel/game. | Invalid payload 400 invalid_argument; provider total failure 500 'cover providers are unavailable'; disabled 409; no candidate is auto-selected. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.search` | `0222` |
 | `op.artwork.book.discover` | Saved non-archived work with active book edition required; work_id required <=64; strict JSON; title/reference candidate resolution server-side; revision guard on catalog match. | Missing work 400 'a saved work is required'; unknown work 404 'book not found'; no active book 400 'an active book edition is required'; stale catalog 409 'book or catalog match changed, reload before retrying'; provider failure never rolls back creation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.book.discover` | pending `0223` |
 | `op.artwork.select` | Work id required; candidate identified only by short-lived preview_token (never client URL); optional edition_id; existing user selection requires replace=true; cache capacity checked atomically. | Unknown/expired preview 404 'artwork candidate or selection not found'; existing user cover without replace 409 'a user-selected cover already exists; pass replace to change it'; cache full 409; failed selection reported, no success claim. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.select` | pending `0223` |
 | `op.artwork.replace` | Choose an active preview token and explicitly set replace=true. Preserve the normal target and request checks. | Unknown/expired preview 404 'artwork candidate or selection not found'; existing user cover without replace 409 'a user-selected cover already exists; pass replace to change it'; cache full 409; failed selection reported, no success claim. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.replace` | pending `0223` |
 | `op.artwork.missing.find` | Bounded limit (default 5) and opaque cursor; current page processed sequentially; timeout/cancel behavior bounded in UI; returns suggested/ambiguous/not_found/error/timeout/unsupported items. | Bad cursor/invalid limit 400 invalid_argument; timeout retried from same batch without skipping; cancellation aborts in-flight request; upstream error 500. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.missing.find` | pending `0223` |
-| `op.artwork.preview.image` | Session-gated; opaque short-lived token from search; returns cached raw image bytes with Content-Type, Cache-Control: no-store and X-Content-Type-Options: nosniff. | Unknown/expired token 404 'preview not found'; disabled 409 config_error; browser never fetches provider image host directly. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.preview.image` | pending `0222` |
-| `op.artwork.image.get` | Session-gated; numeric artwork id rejected 400 'invalid artwork id'; reads local cache ref recorded by Select; raw bytes headers no-store/nosniff. | Unknown id or missing cache file returns 404/400 cache-ref error; URL presence does not cause provider refetch; disabled 409. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.image.get` | pending `0222` |
+| `op.artwork.preview.image` | Session-gated; opaque short-lived token from search; returns cached raw image bytes with Content-Type, Cache-Control: no-store and X-Content-Type-Options: nosniff. | Unknown/expired token 404 'preview not found'; disabled 409 config_error; browser never fetches provider image host directly. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.preview.image` | `0222` |
+| `op.artwork.image.get` | Session-gated; numeric artwork id rejected 400 'invalid artwork id'; reads local cache ref recorded by Select; raw bytes headers no-store/nosniff. | Unknown id or missing cache file returns 404/400 cache-ref error; URL presence does not cause provider refetch; disabled 409. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.image.get` | `0222` |
 | `op.artwork.cache.clear` | Serialized with cover selection critical section; removes regenerable cache bytes only without touching SQLite selection rows. | Storage error 500 artwork operation failed; disabled 409; missing session/CSRF rejected. | `tests/contracts/fixtures/web_mcp_inventory.json#op.artwork.cache.clear` | pending `0223` |
 | `op.library.status.get` | Session-gated; reports configured/library_root/watcher/watcher_sync/narou_downloader booleans from local config only; no remote health claim. | Missing session 401; never infers remote watcher health from local configured flag. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.status.get` | `0196` |
 | `op.library.work.get` | Session-gated; work id path; reuses existing library summary service. | Unconfigured/temporarily unavailable returns explicit library error; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.work.get` | `0196` |
@@ -367,7 +369,7 @@ separate worker/CLI transport surface.
 
 Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
 pending operation rows and the durable future features named by the plan; they are not implemented by 0195,
-0196, 0218, 0219 or 0220.
+0196, 0218, 0219, 0220 or 0222.
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
@@ -376,7 +378,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0212` | Share batch edits and confirmed undo across web and MCP | Future grouped mutation and confirmed undo operations | No current batch/undo HTTP route; do not infer from single edits. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
 | `0221` | Manage Watcher subscriptions via MCP with web semantics | Watch preview, confirmation and six subscription controls | Preserve serialization, trusted actor, confirmation and revision guards. |
-| `0222` | Search, preview and retrieve covers via MCP | Artwork providers, search, preview image and saved local image reads | Provider configuration and local cache semantics stay identical. |
 | `0223` | Select covers and discover titles and adaptations from MCP | Artwork select/replace, discover-book, find-missing and cache clear | Preserve explicit replacement consent and Quick Add post-create discovery. |
 | `0224` | Bind sources and import staged books through MCP | Source binding, inbox listing, import preview and confirmed import | Preserve preview binding, duplicate decisions and explicit confirmation. |
 | `0225` | Manage download history, requests and acquisition policy over MCP | Download plan/request/job creation and acquisition policy controls | Same plans, selection replay and no extra execution privileges. |
@@ -399,7 +400,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 - **UI entry:** /add QuickAddPage; CoverPicker; post-create BookCatalog
 - **Covered actions:** `op.catalog.addition.resolve`, `op.catalog.work.create`, `op.catalog.work.use_existing`, `op.catalog.work.create_distinct`, `op.catalog.edition.add`, `op.artwork.book.discover`, `op.artwork.search`, `op.artwork.select`, `op.artwork.replace`
 - **Promise / edge behavior:** Choose exactly one creation or duplicate branch. Resolve is read-only and presents candidates; create commits one explicit choice with idempotent request_id. After creating a book, POST /api/v1/artwork/discover-book is a separate best-effort request with {work_id, skip_cover}; a failed or slow cover search never rolls back creation. Candidate tokens are invalidated by form edits; retry after ambiguous failure reuses the same request_id/payload. A cover is saved only by explicit pick/replace consent.
-- **Pending tasks:** `0222`, `0223`
+- **Pending tasks:** `0223`
 - **Success test references:** TestMCPCatalogWrite; quick add outcomes > completes a title-only addition offline and navigates to the new edition; quick add with cover discovery > keeps creating the work when the cover search fails
 - **Error test references:** TestHTTPCatalogWriteCandidateFlow; quick add failures > retries an ambiguous create failure with the same idempotency key and input
 - **Owner:** `0195`
@@ -419,7 +420,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 - **UI entry:** / FindMissingCovers, /add and work and edition CoverPicker, CoverImage
 - **Covered actions:** `op.artwork.search`, `op.artwork.book.discover`, `op.artwork.missing.find`, `op.artwork.preview.image`, `op.artwork.image.get`, `op.artwork.select`, `op.artwork.replace`, `op.artwork.cache.clear`
 - **Promise / edge behavior:** Search and preview run only on explicit user action and use local preview tokens. Selection requires an explicit pick and replace consent for an existing user cover. Batch find-missing never auto-selects. Saved image_url is a local cached-bytes URL and never proves provider retrieval; clearing cache removes regenerable bytes without touching selection rows.
-- **Pending tasks:** `0222`, `0223`
+- **Pending tasks:** `0223`
 - **Success test references:** TestArtworkRoutesRequireSessionAndRespectOptOut; cover picker > only writes a saved cover with an explicit pick and replace choice
 - **Error test references:** TestLibraryRenderHasNoExternalImageURL; CoverImage > renders a neutral placeholder when local bytes fail to load
 - **Owner:** `0195`
@@ -477,7 +478,7 @@ These lists include alternatives and optional actions. They describe coverage, n
 ### `edge.saved_cover_url_not_retrievable`
 
 - **Claim:** A saved cover URL does not prove the image bytes can still be retrieved from the provider.
-- **Evidence:** Select stores local cached bytes and returns a local /api/v1/artwork/{id}/image URL with provenance fields; GET /artwork/{id}/image opens only the local cache ref and never refetches provider URLs. Clearing the cache removes bytes while selection rows remain, so URL presence is not provider availability. Preview URLs are short-lived tokens and cannot be reused as saved cover proof.
+- **Evidence:** Select stores local cached bytes and returns a local /api/v1/artwork/{id}/image URL with provenance fields; GET /artwork/{id}/image and MCP `get_artwork_image` open only the local cache ref and never refetch provider URLs. Clearing the cache or removing the cache file leaves selection rows and URL presence intact while byte retrieval fails with `os.ErrNotExist`, so URL presence is not provider availability. Preview tokens are short-lived and cannot be reused as saved cover proof.
 - **Operation IDs:** `op.artwork.search`, `op.artwork.select`, `op.artwork.preview.image`, `op.artwork.image.get`, `op.artwork.cache.clear`
 - **Success/error test references:** TestArtworkRoutesRequireSessionAndRespectOptOut; TestWebMCPInventoryEdgeEvidence
 - **Owner:** `0195`
@@ -530,7 +531,7 @@ provider, credentials, real book text, or user records are used by these checks.
 
 ## Assumptions and remaining limits
 
-- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218, 0219 and 0220; future `mux.Handle` registrations must update the
+- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218, 0219, 0220 and 0222; future `mux.Handle` registrations must update the
   fixture and, if a new methodless pattern is introduced, the explicit expansion map in the test. Unknown
   methodless registrations fail loudly rather than being guessed.
 - `PATCH /api/v1/works/{id}/titles` is a registered correction API with no visible title-edit control in the
@@ -540,6 +541,8 @@ provider, credentials, real book text, or user records are used by these checks.
 - `list_releases` only shows imported release events projected through active edition bindings; Watcher
   overview/status/history are mapped by `0218` (`list_watches`/`get_watch_status`/`get_watch_history`) while the
   six watcher controls remain pending operations owned by `0221`, not substitutes inferred from release history.
+- Artwork preview and saved-image tools return MCP image content blocks (base64 image data with MIME type); their
+  preview cache persists across separate stateless Streamable HTTP requests through the one shared service.
 - `get_book_status` is represented only by the typed composite mapping above; it has no invented HTTP row and
   its component IDs must resolve to mapped read operations. Pending rows describe ownership and expected shared
   semantics, not implemented MCP tools. They must be

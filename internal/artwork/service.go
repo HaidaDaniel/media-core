@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -74,17 +76,55 @@ func (p *PreviewStore) Get(token string, now time.Time) (previewEntry, bool) {
 // Service orchestrates the explicit discovery flows. It never starts a
 // background worker: every method runs within one user request.
 type Service struct {
-	registry *Registry
-	client   *safeClient
-	cache    *Cache
-	previews *PreviewStore
-	db       *store.Database
-	now      func() time.Time
-	selectMu sync.Mutex
+	registry   *Registry
+	client     *safeClient
+	cache      *Cache
+	previews   *PreviewStore
+	db         *store.Database
+	now        func() time.Time
+	selectMu   sync.Mutex
+	fetchImage ImageFetcher
 }
 
-func NewService(db *store.Database, registry *Registry, client *safeClient, cache *Cache) *Service {
-	return &Service{registry: registry, client: client, cache: cache, previews: NewPreviewStore(), db: db, now: time.Now}
+// ImageFetcher retrieves one allowlisted provider image for Search. The
+// production default uses safeClient; tests may inject a local fixture
+// without changing URL/target validation in Search.
+type ImageFetcher func(ctx context.Context, provider, rawURL string, allowedHosts map[string]bool, maxBytes int64, accept string) ([]byte, string, error)
+
+// ServiceOption configures one artwork service.
+type ServiceOption func(*Service)
+
+// WithImageFetcher replaces only the image byte retrieval seam. Target URL
+// and host restrictions remain enforced before the fetcher is called.
+func WithImageFetcher(fn ImageFetcher) ServiceOption {
+	return func(s *Service) {
+		if fn != nil {
+			s.fetchImage = fn
+		}
+	}
+}
+
+// WithClock sets the service clock used for preview expiry tests.
+func WithClock(now func() time.Time) ServiceOption {
+	return func(s *Service) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
+func NewService(db *store.Database, registry *Registry, client *safeClient, cache *Cache, options ...ServiceOption) *Service {
+	s := &Service{registry: registry, client: client, cache: cache, previews: NewPreviewStore(), db: db, now: time.Now}
+	s.fetchImage = func(ctx context.Context, provider, rawURL string, allowedHosts map[string]bool, maxBytes int64, accept string) ([]byte, string, error) {
+		res, err := s.client.fetch(ctx, provider, rawURL, allowedHosts, maxBytes, accept)
+		return res.Body, res.ContentType, err
+	}
+	for _, option := range options {
+		if option != nil {
+			option(s)
+		}
+	}
+	return s
 }
 
 func (s *Service) Providers() []ProviderInfo { return s.registry.Providers() }
@@ -191,8 +231,8 @@ func (s *Service) Search(ctx context.Context, in SearchInput) ([]ScoredCandidate
 		if scored[i].ImageURL == "" {
 			continue
 		}
-		hosts := imageHostsFor(scored[i].Provider)
-		if len(hosts) == 0 {
+		hosts, ok := candidateImageTarget(scored[i].Provider, scored[i].ImageURL)
+		if !ok {
 			scored[i].ImageURL = ""
 			continue
 		}
@@ -201,16 +241,16 @@ func (s *Service) Search(ctx context.Context, in SearchInput) ([]ScoredCandidate
 			defer previewWG.Done()
 			previewSem <- struct{}{}
 			defer func() { <-previewSem }()
-			res, err := s.client.fetch(ctx, scored[index].Provider+"-image", scored[index].ImageURL, hosts, maxImageBytes, "image/jpeg,image/png,image/gif")
+			body, mime, err := s.fetchImage(ctx, scored[index].Provider+"-image", scored[index].ImageURL, hosts, maxImageBytes, "image/jpeg,image/png,image/gif")
 			if err != nil {
 				scored[index].ImageURL = ""
 				return
 			}
-			if _, err := s.cache.validateImage(res.Body, res.ContentType); err != nil {
+			if _, err := s.cache.validateImage(body, mime); err != nil {
 				scored[index].ImageURL = ""
 				return
 			}
-			token := s.previews.Put(scored[index], res.Body, res.ContentType, s.now())
+			token := s.previews.Put(scored[index], body, mime, s.now())
 			if token == "" {
 				scored[index].ImageURL = ""
 				return
@@ -231,6 +271,23 @@ func (s *Service) Search(ctx context.Context, in SearchInput) ([]ScoredCandidate
 		return []ScoredCandidate{}, ErrUpstream
 	}
 	return scored, nil
+}
+
+// candidateImageTarget enforces the provider image-host allowlist and safe
+// URL shape before any fetcher (production or test fixture) receives bytes.
+func candidateImageTarget(provider, raw string) (map[string]bool, bool) {
+	hosts := imageHostsFor(provider)
+	if len(hosts) == 0 {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.User != nil {
+		return nil, false
+	}
+	if !hosts[strings.ToLower(u.Hostname())] {
+		return nil, false
+	}
+	return hosts, true
 }
 
 func referenceBoost(source string, references []string) bool {

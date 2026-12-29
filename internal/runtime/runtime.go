@@ -180,13 +180,12 @@ func runServe(args []string, out io.Writer) error {
 		appOptions = append(appOptions, app.WithAcquisitionEngine(engine))
 	}
 	srv.WithCatalog(app.NewService(db, appOptions...))
-	if cfg.Artwork {
-		cache, err := artwork.NewCache(cfg.StateDir, artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
-		if err != nil {
-			return &ExitCodeError{Exit: 1, Err: err}
-		}
-		registry, client := artwork.NewDefault()
-		srv.WithArtwork(artwork.NewService(db, registry, client, cache))
+	artService, err := newArtworkService(cfg, db)
+	if err != nil {
+		return &ExitCodeError{Exit: 1, Err: err}
+	}
+	if artService != nil {
+		srv.WithArtwork(artService)
 	}
 	// Attach the embedded UI same-origin: the single route table built at
 	// Serve then carries the session, catalog, browser and machine Library
@@ -275,7 +274,14 @@ func runMCP(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	defer mount.Close()
-	srv := mcp.NewWithRuntime(app.NewService(db, app.WithMountedLibrary(cfg.LibraryRoot, mount)), logger, mcpRuntimeConfig(cfg)).WithWatcher(mcpWatcherClient(cfg))
+	artService, err := newArtworkService(cfg, db)
+	if err != nil {
+		return &ExitCodeError{Exit: 1, Err: err}
+	}
+	catalogService := newMCPCatalogService(cfg, db, mount)
+	srv := mcp.NewWithRuntime(catalogService, logger, mcpRuntimeConfig(cfg)).
+		WithWatcher(mcpWatcherClient(cfg)).
+		WithArtwork(artService, cfg.Artwork)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if !httpMode {
@@ -288,6 +294,32 @@ func runMCP(args []string, out io.Writer) error {
 		return &ExitCodeError{Exit: 1, Err: err}
 	}
 	return nil
+}
+
+// newArtworkService builds the shared explicit artwork discovery service.
+// Disabled mode returns nil so callers keep catalog tools working and MCP
+// reports artwork discovery as disabled; construction makes no network call.
+func newArtworkService(cfg *config.Config, db *store.Database) (*artwork.Service, error) {
+	if cfg == nil || !cfg.Artwork {
+		return nil, nil
+	}
+	cache, err := artwork.NewCache(cfg.StateDir, artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
+	if err != nil {
+		return nil, err
+	}
+	registry, client := artwork.NewDefault()
+	return artwork.NewService(db, registry, client, cache), nil
+}
+
+// newMCPCatalogService applies the same artwork serving and library mount
+// configuration as serve so work/details expose equal saved-cover links.
+func newMCPCatalogService(cfg *config.Config, db *store.Database, mount *library.Mount) *app.Service {
+	artworkServing := cfg != nil && cfg.Artwork
+	root := ""
+	if cfg != nil {
+		root = cfg.LibraryRoot
+	}
+	return app.NewService(db, app.WithArtworkServing(artworkServing), app.WithMountedLibrary(root, mount))
 }
 
 // mcpRuntimeConfig maps the resolved local deployment settings onto the

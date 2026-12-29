@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/HaidaDaniel/media-core/internal/config"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/mcp"
+	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
 func TestDispatchVersion(t *testing.T) {
@@ -193,6 +195,66 @@ func TestMCPWatcherClientConfiguration(t *testing.T) {
 		Endpoint: "https://example.invalid/not-mcp", TokenFile: tokenPath,
 	}}); got != nil {
 		t.Fatalf("invalid watcher configuration produced client: %v", got)
+	}
+}
+
+func TestRuntimeArtworkConfigurationShared(t *testing.T) {
+	if got, err := newArtworkService(nil, nil); err != nil || got != nil {
+		t.Fatalf("nil config artwork service = %v, %v", got, err)
+	}
+	if got, err := newArtworkService(&config.Config{Artwork: false}, nil); err != nil || got != nil {
+		t.Fatalf("disabled artwork service = %v, %v", got, err)
+	}
+	enabled, err := newArtworkService(&config.Config{StateDir: t.TempDir(), Artwork: true}, nil)
+	if err != nil || enabled == nil {
+		t.Fatalf("enabled artwork service = %v, %v", enabled, err)
+	}
+	if len(enabled.Providers()) == 0 {
+		t.Fatal("enabled artwork service has no providers")
+	}
+
+	stateDir := t.TempDir()
+	maint, err := store.OpenForMaintenance(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RunMigrations(maint.DB()); err != nil {
+		maint.Close()
+		t.Fatal(err)
+	}
+	if err := maint.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	now := time.Date(2026, 12, 29, 6, 0, 0, 0, time.UTC)
+	work, err := db.CreateWork(ctx, now, []store.TitleInput{{
+		Text: "Artwork Serving Work", Kind: domain.TitleOriginal, Provenance: "manual",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SaveArtwork(ctx, store.ArtworkInput{
+		WorkID: work.ID, Provider: "manual", ExternalID: "fixture-1", Title: "Artwork Serving Work",
+		SourceURL: "https://example.invalid/fixture", AttributionURL: "https://example.invalid/",
+		Kind: "book", LocalRef: strings.Repeat("a", 64) + ".img", MIMEType: "image/jpeg",
+		ByteSize: 1, Provenance: "manual",
+	}, now, false); err != nil {
+		t.Fatal(err)
+	}
+	enabledCatalog := newMCPCatalogService(&config.Config{Artwork: true}, db, nil)
+	view, err := enabledCatalog.GetWork(ctx, work.ID)
+	if err != nil || view.Artwork == nil || !strings.HasSuffix(view.Artwork.ImageURL, "/image") {
+		t.Fatalf("enabled MCP catalog artwork serving = %+v, %v", view.Artwork, err)
+	}
+	disabledCatalog := newMCPCatalogService(&config.Config{Artwork: false}, db, nil)
+	view, err = disabledCatalog.GetWork(ctx, work.ID)
+	if err != nil || view.Artwork != nil {
+		t.Fatalf("disabled MCP catalog artwork serving = %+v, %v", view.Artwork, err)
 	}
 }
 
