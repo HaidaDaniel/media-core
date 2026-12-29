@@ -9,6 +9,8 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/domain"
 )
 
+const MaxCatalogLinks = 16
+
 type CatalogLink struct {
 	Kind       string `json:"kind"`
 	ExternalID string `json:"external_id"`
@@ -69,8 +71,15 @@ func (d *Database) SaveBookCatalog(ctx context.Context, work string, revision in
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return result, err
 	}
+	var count int
+	if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM work_catalog_links WHERE work_id=?", work).Scan(&count); err != nil {
+		return result, err
+	}
 	stamp := instantUTC(now)
 	for _, link := range links {
+		if count+int(result.Links) >= MaxCatalogLinks {
+			break
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO work_catalog_links(work_id,kind,external_id,title,source_url,is_anchor,created_at)
     VALUES(?,?,?,?,?,?,?) ON CONFLICT(work_id,kind,external_id) DO NOTHING`, work, link.Kind, link.ExternalID, link.Title, link.URL, link.Anchor, stamp)
 		if err != nil {

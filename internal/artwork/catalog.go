@@ -120,18 +120,20 @@ type CatalogResult struct {
 // metadata only through an explicit adaptation edge to this same book.
 func matchNovel(rows []shikiResult, names []string) (*shikiResult, bool) {
 	var match *shikiResult
+	var first *shikiResult
 	for i := range rows {
 		item := &rows[i]
 		if !item.isNovel() || !item.matches(names) {
 			continue
 		}
-		if _, ok := item.link(item.Kind); !ok {
-			continue
-		}
-		if match != nil && item.ID != match.ID {
+		// A missing or malformed link cannot disambiguate two exact hits.
+		if first != nil && (item.ID != first.ID || item.Kind != first.Kind) {
 			return nil, true
 		}
-		match = item
+		first = item
+		if _, ok := item.link(item.Kind); ok {
+			match = item
+		}
 	}
 	return match, false
 }
@@ -152,7 +154,7 @@ func catalogMetadata(hit *shikiResult, rows []shikiResult) ([]store.TitleInput, 
 	addName(hit.Name, "ja-Latn", domain.TitleRomanized, hit.URL)
 	seen := map[string]bool{}
 	add := func(m *shikiMedia, kind string) {
-		if m == nil || len(links) >= 16 {
+		if m == nil || len(links) >= store.MaxCatalogLinks {
 			return
 		}
 		l, ok := m.link(kind)
@@ -171,7 +173,7 @@ func catalogMetadata(hit *shikiResult, rows []shikiResult) ([]store.TitleInput, 
 	// Some catalogs list the anime only on the linked manga. Require the
 	// identical original title as well as the edge, even for a title fallback.
 	for _, row := range rows {
-		if row.Kind != "manga" || !seen[row.URL] || !sameName(row.Japanese, hit.Japanese) {
+		if _, valid := row.link("manga"); !valid || !seen[row.URL] || !sameName(row.Japanese, hit.Japanese) {
 			continue
 		}
 		if hit.English == "" {

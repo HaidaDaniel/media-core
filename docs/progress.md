@@ -878,3 +878,26 @@ links across 28 imported works and verified the opening text hashes and
 the inventory of 13,941 segments. The cover picker returned no web novel
 covers for the same book in Russian, Japanese and English. Shikimori
 returned the exact novel, two translations of its title and two adaptations.
+
+The installed picker mapped web and light novels to books with Open
+Library alone. Alternative titles affected ranking only. The packaged
+711762c adds Shikimori novel results, bounded alias queries and separate
+post-create discovery. Verification run `verify-1798536480993-akczhi`
+passed planning, all nine Go package targets, TypeScript and 237 web
+tests. The manual record is `evidence-1798536614286-tktg2b`.
+
+Chromium used a restored disposable library at 390px and desktop width.
+Adding 陰の実力者になりたくて！ saved three aliases, five catalog links and
+a locally decoded cover. Searching Из мечтателя в реалиста returned the
+correct poster. Existing 29 book works produced 22 matches, 65 additional
+names, 67 links and 21 missing covers. Seven misses stayed unchanged.
+The Dreaming Boy Is a Realist opened in Russian and a repeat wrote
+nothing. The linked manga supplied Arafo's English title and anime 59561.
+Library search found both new English and Russian titles. Restore and
+migration from 24 to 25 retained all old data across 43 existing tables.
+
+Independent review `review-1798536654514-qar1sp` requested checks for
+ambiguous records with incomplete URLs, mismatched manga IDs and the
+cumulative link limit. Added regression cases and moved uniqueness
+before link validation. Verify each linked row and enforce the per-work
+limit in the same transaction as insertion.

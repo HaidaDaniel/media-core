@@ -44,6 +44,16 @@ func TestCatalogRequiresExactNovel(t *testing.T) {
 	}
 	second := rows[0]
 	second.ID = "26"
+	second.URL = ""
+	for _, hits := range [][]shikiResult{{second, rows[0]}, {rows[0], second}} {
+		if hit, ambiguous := matchNovel(hits, []string{"Магия"}); !ambiguous || hit != nil {
+			t.Fatal("invalid URL hid another matching novel")
+		}
+	}
+	rows[1].ID = "99"
+	if names, links := catalogMetadata(&rows[0], rows); len(links) != 2 || len(names) != 3 {
+		t.Fatal("borrowed metadata from a manga with the wrong ID")
+	}
 	second.URL = "https://shikimori.io/ranobe/26"
 	if hit, ambiguous := matchNovel(append(rows, second), []string{"Магия"}); !ambiguous || hit != nil {
 		t.Fatal("ambiguous match")

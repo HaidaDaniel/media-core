@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/HaidaDaniel/media-core/internal/domain"
@@ -59,5 +60,22 @@ func TestCatalogIsAdditive(t *testing.T) {
 	stored, err := db.CatalogLinks(ctx, w.ID)
 	if err != nil || len(stored) != 1 || stored[0].ExternalID != "7" {
 		t.Fatal(stored, err)
+	}
+	for round := 0; round < 2; round++ {
+		batch := []CatalogLink{stored[0]}
+		for i := 1; i < MaxCatalogLinks; i++ {
+			id := strconv.Itoa(i + round)
+			batch = append(batch, CatalogLink{Kind: "anime", ExternalID: id, Title: "Book", URL: "https://shikimori.io/animes/" + id})
+		}
+		w, err = db.GetWork(ctx, w.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.SaveBookCatalog(ctx, w.ID, w.Revision, nil, batch, nil, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if stored, err = db.CatalogLinks(ctx, w.ID); err != nil || len(stored) != MaxCatalogLinks {
+		t.Fatal("cumulative link count", len(stored), err)
 	}
 }
