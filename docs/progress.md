@@ -1,5 +1,47 @@
 # Progress
 
+### 0214 · Prove paired backup and restore boundaries with fixtures
+
+Done. Added focused acceptance tests
+`TestPairedWindowBusySourceAndFreshStage` and
+`TestPairedWindowCorruptArchiveAndOccupiedTarget` plus the v2/v3 scheduling
+boundary in `docs/engineering/backup-restore.md`. The disposable fixture has
+three catalog works, one selected JPEG cover, Japanese and English sources on
+one edition, an updated chapter retaining its prior revision, an edited
+Russian translation and an empty `inbox/empty-window` directory. With a live
+MCP session/compiled handle open over the shared lock:
+`backup create --with-library` exited 4 with `locked`, published no final
+archive, staging directory or `.verified` marker, while the default v2
+capture succeeded with `media-core-snapshot-v2`, only `media-core.db`,
+`manifest.json` and `artwork-cache/` (no `library/`, `library=null` in
+manifest). Removing one referenced blob also failed capture with only the
+operational archive lock file remaining and no archive/marker. After closing
+the handle and restoring the blob, a fresh v3 archive matched schema 25,
+manifest DB size/SHA-256, five table row counts, relative inventory
+directories/files, expected content-addressed chapter/translation hashes,
+the selected cover bytes and source revision manifests. With both original
+roots renamed away, `restore <archive> --stage-pair <absent-target>` returned
+`status=staged`, `dispatch_started=false`, matching DB digest and both
+expected roots; restored DB row signatures matched the fixture, the catalog
+assertions passed, prior/current/English chapters and edited translation read
+back exactly, and the cover and empty directory survived. The counterexample
+kept an MCP session live, corrupted one blob in a copied scratch archive,
+and proved corrupt staging returned `invalid_argument` with no target or
+debris and occupied-target staging returned `conflict` twice, preserving the
+occupied sentinel/tree, original archive tree, source library tree, source
+DB digest and live MCP reads; staging the untouched archive to a fresh target
+then succeeded. Canonical verification
+`go test -count=1 -v -run '^TestPairedWindow' ./tests/acceptance` (both test
+names observed) passed on candidate `a7a6f2e` (verify-1798560096189-d4tyz2,
+evidence-1798560103869-etsleu), gate passed and APK done closed the task.
+Limits: no live mount, NAS, service management, timer activation, retention
+run or real user data was used; paired timer/view/retention work remains in
+0215/0216.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798560096189-d4tyz2","role":"implement","status":"done","reason":"Proved the v2 catalog versus v3 paired backup/stage boundary, busy and inconsistent refusals without verified markers, and preserved-input counterexamples with disposable fixtures.","commitIds":["a7a6f2e7b254a3581324f689a3ced94d5ff584e0"],"evidence":["evidence-1798560103869-etsleu","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0222 · Search, preview and retrieve covers via MCP
 
 Done. Added read-only `list_artwork_providers`, `search_artwork`,
