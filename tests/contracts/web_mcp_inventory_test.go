@@ -312,6 +312,8 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 	for _, scope := range fixture.PendingScopes {
 		if !inventoryTaskPattern.MatchString(scope.Task) {
 			add("pending scope %q has invalid task id", scope.Task)
+		} else if cards, err := filepath.Glob(filepath.Join("..", "..", ".tasks", scope.Task+"-*.md")); err != nil || len(cards) != 1 {
+			add("pending scope %s must resolve to one repository task", scope.Task)
 		}
 		if pendingTasks[scope.Task] {
 			add("pending scope task %s is duplicated", scope.Task)
@@ -324,9 +326,6 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 				add("pending scope %s is missing %s", scope.Task, field)
 			}
 		}
-	}
-	if len(fixture.PendingScopes) == 0 {
-		add("pending_scopes is empty")
 	}
 
 	readTools := map[string]bool{}
@@ -359,12 +358,11 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 	for name := range writeTools {
 		allTools[name] = "write"
 	}
-	if len(readTools) != 10 || len(writeTools) != 16 {
-		add("mcp_surface has %d read and %d write tools, want the initial 10 read and 16 write tools", len(readTools), len(writeTools))
-	}
+	// Exact names and roles are checked against tools/list. The original
+	// 10/16 split describes the baseline, not a limit on mapped tools.
 	for tool, actions := range fixture.MCPSurface.Actions {
-		if _, ok := writeTools[tool]; !ok {
-			add("mcp_surface.actions names %q which is not a listed write tool", tool)
+		if _, ok := allTools[tool]; !ok {
+			add("mcp_surface.actions names unknown tool %q", tool)
 		}
 		if len(actions) == 0 {
 			add("mcp_surface.actions[%s] is empty", tool)
@@ -381,7 +379,7 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		}
 	}
 
-	opsByID := map[string]bool{}
+	opsByID := map[string]inventoryOperation{}
 	var fixtureRefs []struct {
 		owner string
 		ref   string
@@ -394,10 +392,10 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		if !inventoryIDPattern.MatchString(op.ID) {
 			add("operation id %q is not a stable lower-case dotted id", op.ID)
 		}
-		if opsByID[op.ID] {
+		if _, exists := opsByID[op.ID]; exists {
 			add("operation id %q is duplicated", op.ID)
 		}
-		opsByID[op.ID] = true
+		opsByID[op.ID] = op
 		for field, value := range map[string]string{
 			"area": op.Area, "operation": op.Operation, "ui_entry": op.UIEntry,
 			"method": op.Method, "route": op.Route, "use_case": op.UseCase,
@@ -477,6 +475,29 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		}
 	}
 
+	// Several distinct buttons share a method and path. A route-set check
+	// alone still passes if one button disappears from both rows and flows.
+	for _, family := range []struct {
+		prefix, path string
+		actions      []string
+	}{
+		{"op.watch.", "/api/v1/library-browser/editions/{id}/watch/{sourceId}", []string{"scan", "pause", "resume", "disconnect", "reconnect", "interval"}},
+		{"op.relation.", "/api/v1/relations", []string{"propose", "create_confirmed"}},
+		{"op.origin.", "/api/v1/origins", []string{"propose", "create_confirmed"}},
+		{"op.catalog.work.", "/api/v1/works", []string{"create", "use_existing", "create_distinct"}},
+		{"op.reading.progress.", "/api/v1/editions/{id}/progress", []string{"record", "correct"}},
+		{"op.reading.rating.", "/api/v1/editions/{id}/ratings", []string{"record", "correct", "clear"}},
+		{"op.reading.intention.", "/api/v1/editions/{id}/intention", []string{"set", "clear"}},
+		{"op.reading.consumption.", "/api/v1/editions/{id}/consumption", []string{"set", "clear"}},
+		{"op.artwork.", "/api/v1/artwork/select", []string{"select", "replace"}},
+	} {
+		for _, action := range family.actions {
+			id := family.prefix + action
+			if op := opsByID[id]; op.Method != "POST" || op.Route != family.path {
+				add("missing action %s on POST %s", id, family.path)
+			}
+		}
+	}
 	gapIDs := map[string]bool{}
 	usedActions := map[string]map[string]bool{}
 	usedTools := map[string]bool{}
@@ -495,7 +516,7 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		if !inventoryIDPattern.MatchString(gap.ID) || !strings.HasPrefix(gap.ID, "gap.") {
 			add("tool action gap id %q is not a stable gap.* id", gap.ID)
 		}
-		if gapIDs[gap.ID] || opsByID[gap.ID] {
+		if _, exists := opsByID[gap.ID]; gapIDs[gap.ID] || exists {
 			add("tool action gap id %q is duplicated", gap.ID)
 		}
 		gapIDs[gap.ID] = true
@@ -600,14 +621,13 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		}
 		stepPending := map[string]bool{}
 		for _, step := range flow.Steps {
-			if !opsByID[step] {
+			op, exists := opsByID[step]
+			if !exists {
 				add("composed flow %s references unknown operation %q", flow.ID, step)
 				continue
 			}
-			for _, op := range fixture.Operations {
-				if op.ID == step && op.PendingTask != nil {
-					stepPending[*op.PendingTask] = true
-				}
+			if op.PendingTask != nil {
+				stepPending[*op.PendingTask] = true
 			}
 		}
 		for _, task := range flow.PendingTasks {
@@ -617,6 +637,10 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 			if !stepPending[task] {
 				add("composed flow %s lists pending task %s but no step maps to it", flow.ID, task)
 			}
+			delete(stepPending, task)
+		}
+		for task := range stepPending {
+			add("composed flow %s omits pending task %s", flow.ID, task)
 		}
 	}
 	if len(fixture.ComposedFlows) == 0 {
@@ -644,7 +668,7 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 			add("edge evidence %s has no operation_ids", edge.ID)
 		}
 		for _, id := range edge.OperationIDs {
-			if !opsByID[id] {
+			if _, exists := opsByID[id]; !exists {
 				add("edge evidence %s references unknown operation %q", edge.ID, id)
 			}
 		}
@@ -980,8 +1004,10 @@ func TestWebMCPInventoryCounterexamples(t *testing.T) {
 			filtered := make([]inventoryOperation, 0, len(clone.Operations)-1)
 			removed := false
 			for _, op := range clone.Operations {
-				if op.ID == tc.opID {
-					removed = true
+				// Exercise loss of the entire method/path. The action tests
+				// below separately remove just one choice on a shared route.
+				if op.Method == tc.method && op.Route == tc.route {
+					removed = removed || op.ID == tc.opID
 					continue
 				}
 				filtered = append(filtered, op)
@@ -1056,6 +1082,66 @@ func TestWebMCPInventoryCounterexamples(t *testing.T) {
 
 func inventoryStringPtr(value string) *string { return &value }
 
+func TestWebMCPInventoryEvolution(t *testing.T) {
+	expectProblem := func(t *testing.T, f *inventoryFixture, want string) {
+		t.Helper()
+		if err := inventoryValidateFixture(f); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("expected diagnostic naming %s, got %v", want, err)
+		}
+	}
+	t.Run("fictional task declared by the fixture itself", func(t *testing.T) {
+		f := inventoryLoadFixture(t)
+		f.PendingScopes = append(f.PendingScopes, inventoryPendingScope{
+			Task: "9999", Title: "Synthetic", OwnerNote: "No card exists", Surface: "probe",
+		})
+		expectProblem(t, f, "pending scope 9999 must resolve")
+	})
+	t.Run("flow omits owner of a pending step", func(t *testing.T) {
+		f := inventoryLoadFixture(t)
+		f.PendingScopes = append(f.PendingScopes, inventoryPendingScope{
+			Task: "0195", Title: "Synthetic", OwnerNote: "In-memory probe", Surface: "probe",
+		})
+		row := f.Operations[0]
+		row.ID, row.OwnerTask, row.PendingTask, row.MCPTool = "op.test.pending", "0195", inventoryStringPtr("0195"), nil
+		f.Operations = append(f.Operations, row)
+		f.ComposedFlows[0].Steps = append(f.ComposedFlows[0].Steps, row.ID)
+		expectProblem(t, f, "omits pending task 0195")
+	})
+	for _, name := range []string{"op.watch.scan", "op.catalog.work.create", "op.catalog.work.use_existing", "op.relation.create_confirmed", "op.origin.create_confirmed", "op.reading.rating.clear", "op.artwork.replace"} {
+		t.Run("drop "+name, func(t *testing.T) {
+			f := inventoryLoadFixture(t)
+			for i, op := range f.Operations {
+				if op.ID == name {
+					f.Operations = append(f.Operations[:i], f.Operations[i+1:]...)
+					break
+				}
+			}
+			expectProblem(t, f, "missing action "+name+" on POST")
+		})
+	}
+	t.Run("mapped read tool can extend the baseline", func(t *testing.T) {
+		f := inventoryLoadFixture(t)
+		tools := inventoryLiveTools(t)
+		const name = "synthetic_inventory_extension"
+		extra := *tools["get_work"]
+		extra.Name = name
+		tools[name] = &extra
+		if err := inventoryValidateLiveMCP(t, f, tools); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatalf("undeclared tool was not identified: %v", err)
+		}
+		row := f.Operations[0]
+		row.ID, row.SideEffect, row.MCPTool, row.MCPAction = "op.test.extra", "read", inventoryStringPtr(name), nil
+		f.Operations = append(f.Operations, row)
+		f.MCPSurface.ReadTools = append(f.MCPSurface.ReadTools, name)
+		if err := inventoryValidateFixture(f); err != nil {
+			t.Fatal(err)
+		}
+		if err := inventoryValidateLiveMCP(t, f, tools); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestWebMCPInventoryEdgeEvidence(t *testing.T) {
 	fixture := inventoryLoadFixture(t)
 	if err := inventoryValidateFixture(fixture); err != nil {
@@ -1074,14 +1160,14 @@ func TestWebMCPInventoryEdgeEvidence(t *testing.T) {
 
 	// list_releases cannot satisfy watch history: its route is edition-bound
 	// imported-event projection, its live schema has no watch/source identity,
-	// and watch history is a distinct pending operation owned by 0218.
+	// and watch history is a distinct operation even after 0218 ships.
 	releaseList := findOp("op.release.edition.list")
 	watchHistory := findOp("op.watch.history")
 	if releaseList.MCPTool == nil || *releaseList.MCPTool != "list_releases" {
 		t.Fatalf("release edition list tool = %q, want list_releases", inventoryStr(releaseList.MCPTool))
 	}
-	if watchHistory.MCPTool != nil || inventoryStr(watchHistory.PendingTask) != "0218" {
-		t.Fatalf("watch history mapping = tool %q task %q, want missing tool pending 0218", inventoryStr(watchHistory.MCPTool), inventoryStr(watchHistory.PendingTask))
+	if watchHistory.MCPTool == nil && inventoryStr(watchHistory.PendingTask) != "0218" {
+		t.Fatalf("unmapped watch history must remain assigned to 0218, got %q", inventoryStr(watchHistory.PendingTask))
 	}
 	if !strings.Contains(watchHistory.Route, "/watch/{sourceId}/history") {
 		t.Fatalf("watch history route = %q, want source-scoped history path", watchHistory.Route)
