@@ -15,7 +15,7 @@ type WatchAction struct {
 }
 
 func (s *Service) watchSource(ctx context.Context, edition, source string) (WatchView, *library.Store, error) {
-	v, st, err := s.watchBook(ctx, WatchBook{URL: "https://ncode.syosetu.com/" + source + "/", EditionID: edition})
+	v, st, err := s.lookupWatchBook(ctx, WatchBook{URL: "https://ncode.syosetu.com/" + source + "/", EditionID: edition}, s.libraryReadStore)
 	if err != nil {
 		return WatchView{}, nil, err
 	}

@@ -169,7 +169,7 @@ func RegisterArtworkReadTools(s *Server) {
 		Name:        ToolSearchArtwork,
 		Description: "Explicitly search configured cover providers using the supplied title and up to five alternative titles/EN aliases plus local reference matches. No page or library list invokes providers, no candidate is selected automatically and no arbitrary fetch URL is accepted. Returns compact provenance, match score/reason and a short-lived opaque preview_token selection handle for each candidate with a valid bounded preview image.",
 		InputSchema: searchArtworkSchema,
-		Annotations: readOnlyAnnotations(),
+		Annotations: externalReadAnnotations(),
 	}, s.handleSearchArtwork)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetArtworkPreview,

@@ -107,6 +107,24 @@ func (m *Mount) OriginalSnapshot(ctx context.Context, db *sql.DB, root, edition,
 
 var errReaderContent = errors.New("reader: cannot verify content")
 
+// VerifyTranslationBlob checks the immutable bytes referenced by a translation
+// row, without returning the text or opening any path supplied by a client.
+func (s *Store) VerifyTranslationBlob(chapter TranslationChapter, limit int64) (int64, error) {
+	if err := s.CheckStorage(); err != nil {
+		return 0, err
+	}
+	path, err := s.layout.blobPath(chapter.BlobSHA256)
+	if err != nil || limit <= 0 {
+		return 0, errReaderContent
+	}
+	data, err := s.layout.readerFile(path, min(limit, 2<<20))
+	n := int64(len(data))
+	if err != nil || n == 0 || !utf8.Valid(data) || SHA256(data) != chapter.BlobSHA256 {
+		return n, errReaderContent
+	}
+	return n, s.CheckStorage()
+}
+
 // Only fixed internal layout paths enter here. Keep the existing no-symlink
 // policy and bound reads even when the file grows between Stat and Read.
 func (l rootLayout) readerFile(path string, limit int64) ([]byte, error) {

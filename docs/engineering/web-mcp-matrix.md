@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **84 operation rows** covering every registered browser-visible product route in
+The snapshot contains **85 operation rows** (60 mapped and 25 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across `internal/httpapi/{routes,browser_library,watch,library_api,server}.go`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,

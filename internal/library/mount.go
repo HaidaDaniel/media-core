@@ -110,6 +110,15 @@ func (m *Mount) layout(root string) (rootLayout, error) {
 
 // NewStore validates the mount before initializing any fixed subdirectory.
 func (m *Mount) NewStore(db *sql.DB, root string) (*Store, error) {
+	return m.openStore(db, root, true)
+}
+
+// OpenExisting validates storage without creating directories.
+func (m *Mount) OpenExisting(db *sql.DB, root string) (*Store, error) {
+	return m.openStore(db, root, false)
+}
+
+func (m *Mount) openStore(db *sql.DB, root string, create bool) (*Store, error) {
 	if db == nil {
 		return nil, fmt.Errorf("library: database is required")
 	}
@@ -117,7 +126,7 @@ func (m *Mount) NewStore(db *sql.DB, root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := layout.ensureLayout(); err != nil {
+	if err := layout.checkLayout(create); err != nil {
 		return nil, err
 	}
 	return &Store{db: db, layout: layout}, nil

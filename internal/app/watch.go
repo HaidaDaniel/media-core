@@ -70,13 +70,17 @@ func (v WatchView) addition() AdditionRequest {
 // Check all aliases together. The generic catalog preserves URL case and
 // trailing slash. Only Narou book roots have the stronger equivalence here.
 func (s *Service) watchBook(ctx context.Context, req WatchBook) (WatchView, *library.Store, error) {
+	return s.lookupWatchBook(ctx, req, s.libraryStore)
+}
+
+func (s *Service) lookupWatchBook(ctx context.Context, req WatchBook, open func() (*library.Store, error)) (WatchView, *library.Store, error) {
 	out := WatchView{EditionID: req.EditionID, Title: strings.TrimSpace(req.Title)}
 	code, url, err := watcher.CanonicalBook(req.URL)
 	if err != nil || len(out.Title) > 4096 || len(req.EditionID) > 128 || len(req.WatchID) > 64 {
 		return WatchView{}, nil, NewAppError(ErrInvalidArgument, "expected a supported Narou book root and bounded metadata")
 	}
 	out.SourceID, out.CanonicalURL = code, url
-	st, err := s.libraryStore()
+	st, err := open()
 	if err != nil {
 		return WatchView{}, nil, err
 	}

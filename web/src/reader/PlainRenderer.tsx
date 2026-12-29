@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   normalizeReaderLocation,
   readerLocationsEqual,
@@ -8,19 +8,21 @@ import {
   type RendererProps,
 } from "./renderer";
 
-function visibleLocation(article: HTMLElement, text: string): ReaderLocation {
-  const nodes = article.querySelectorAll<HTMLElement>("[data-paragraph-index]");
-  if (nodes.length === 0) return { paragraph: 0, offset: 0 };
+function visibleLocation(nodes: NodeListOf<HTMLElement>): ReaderLocation | undefined {
   const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-  let lastVisible = 0;
-  for (const node of nodes) {
-    const rect = node.getBoundingClientRect();
-    if (rect.bottom <= 0) continue;
-    const index = Number(node.dataset.paragraphIndex ?? 0);
-    lastVisible = index;
-    if (rect.top < Math.max(viewportHeight, 1)) return normalizeReaderLocation(text, { paragraph: index, offset: 0 });
+  // Plain paragraphs are in document order. Find the first visible line
+  // without measuring every preceding paragraph on every scroll event.
+  let start = 0, end = nodes.length;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    if (nodes[middle].getBoundingClientRect().bottom <= 0) start = middle + 1;
+    else end = middle;
   }
-  return normalizeReaderLocation(text, { paragraph: lastVisible, offset: 0 });
+  for (let index = start; index < nodes.length; index++) {
+    const rect = nodes[index].getBoundingClientRect();
+    if (rect.top >= viewportHeight) break;
+    if (rect.bottom > rect.top) return { paragraph: index, offset: 0 };
+  }
 }
 
 /**
@@ -29,7 +31,8 @@ function visibleLocation(article: HTMLElement, text: string): ReaderLocation {
  * React text nodes so ruby-like markup, scripts and HTML stay literal.
  */
 export function PlainRenderer({ section, settings, location, onLocationChange }: RendererProps) {
-  const paragraphs = splitReaderParagraphs(section.text);
+  const paragraphs = useMemo(() => splitReaderParagraphs(section.text).map((line, index) =>
+    <p key={index} data-paragraph-index={index}>{line}</p>), [section.text]);
   const article = useRef<HTMLElement>(null);
   const callback = useRef(onLocationChange);
   callback.current = onLocationChange;
@@ -38,15 +41,16 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
     const root = article.current;
     if (!root) return;
     const initial = location === undefined ? undefined : normalizeReaderLocation(section.text, location);
-    let last = initial ?? visibleLocation(root, section.text);
+    const nodes = root.querySelectorAll<HTMLElement>("[data-paragraph-index]");
+    let last = initial ?? visibleLocation(nodes);
     if (initial !== undefined && initial.paragraph > 0) {
       root.querySelector<HTMLElement>(`[data-paragraph-index="${initial.paragraph}"]`)?.scrollIntoView?.({ block: "start" });
     }
     let disposed = false;
     const report = () => {
       if (disposed) return;
-      const next = visibleLocation(root, section.text);
-      if (readerLocationsEqual(last, next)) return;
+      const next = visibleLocation(nodes);
+      if (!next || readerLocationsEqual(last, next)) return;
       last = next;
       callback.current?.(next);
     };
@@ -62,7 +66,7 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
   }, [section.editionId, section.provider, section.sourceId, section.revision, section.chapter, section.sourceSha256, section.text]);
 
   return <article ref={article} aria-label="Original text" data-renderer="plain" data-theme={settings.theme}>
-    {paragraphs.map((line, index) => <p key={index} data-paragraph-index={index}>{line}</p>)}
+    {paragraphs}
   </article>;
 }
 

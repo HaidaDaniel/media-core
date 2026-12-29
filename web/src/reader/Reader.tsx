@@ -98,16 +98,15 @@ function ChapterView({
   endpoint,
   renderer,
   settings,
-  location,
-  onLocationChange,
 }: {
   current: Chapter;
   endpoint: string;
   renderer: ReaderRenderer;
   settings: ReaderSettings;
-  location?: ReaderLocation;
-  onLocationChange: (location: ReaderLocation) => void;
 }) {
+  // The keyed chapter instance owns its location. An earlier visit to the
+  // same URL has a different setter, even after navigating A → B → A.
+  const [location, setLocation] = useState<ReaderLocation>();
   const navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null);
   const base = "/read/" + pin(current) + "/";
@@ -152,7 +151,7 @@ function ChapterView({
       next={current.next}
       settings={settings}
       location={location}
-      onLocationChange={onLocationChange}
+      onLocationChange={next => setLocation(normalizeReaderLocation(current.text, next))}
     />
     <nav aria-label="Chapter navigation">
       {current.previous && <Link to={base + current.previous}>Previous chapter</Link>}
@@ -170,13 +169,7 @@ export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer
   const [attempt, setAttempt] = useState(0);
   const request = identity + "/" + chapter + "/" + attempt;
   const [result, setResult] = useState<{ request: string; data?: Chapter; error?: unknown }>();
-  const [location, setLocation] = useState<{ request: string; location: ReaderLocation }>();
   const confirmed = useRef<{ identity: string; chapter: number } | null>(null);
-  const activeRequest = useRef<string | null>(request);
-  // Update during render so a stale renderer callback is rejected even while
-  // the previous chapter is being committed away.
-  activeRequest.current = request;
-  useEffect(() => () => { activeRequest.current = null; }, []);
 
   useEffect(() => {
     if (!valid) return;
@@ -201,19 +194,12 @@ export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer
     if (!current) return <p role="status">Loading original…</p>;
     if (!current.data) return <ReaderFailure error={current.error} retry={() => setAttempt(n => n + 1)} />;
     if (!current.data.text || !current.data.toc.length) return <p role="status">No chapters available.</p>;
-    const data = current.data;
-    const reported = location?.request === request ? location.location : undefined;
     return <ChapterView
       key={request}
-      current={data}
+      current={current.data}
       endpoint={endpoint}
       renderer={renderer}
       settings={settings}
-      location={reported}
-      onLocationChange={next => {
-        if (activeRequest.current !== request) return;
-        setLocation({ request, location: normalizeReaderLocation(data.text, next) });
-      }}
     />;
   }
 

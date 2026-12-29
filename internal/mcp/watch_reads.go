@@ -106,20 +106,21 @@ type watchStatusView struct {
 }
 
 type watchHistoryView struct {
-	EditionID   string                `json:"edition_id"`
-	WorkID      string                `json:"work_id"`
-	WatchID     string                `json:"watch_id"`
-	SourceID    string                `json:"source_id"`
-	State       string                `json:"state"`
-	Issue       watcher.Failure       `json:"issue,omitempty"`
-	Enabled     bool                  `json:"enabled"`
-	Failed      bool                  `json:"failed"`
-	LastCheck   *time.Time            `json:"checked_at"`
-	LastSuccess *time.Time            `json:"success_at"`
-	Next        *time.Time            `json:"next_at"`
-	Removed     *time.Time            `json:"removed_at,omitempty"`
-	Scans       []watcher.ScanSummary `json:"scans"`
-	Chapter     *app.LastChapter      `json:"chapter,omitempty"`
+	EditionID      string                `json:"edition_id"`
+	WorkID         string                `json:"work_id"`
+	WatchID        string                `json:"watch_id"`
+	SourceID       string                `json:"source_id"`
+	State          string                `json:"state"`
+	Issue          watcher.Failure       `json:"issue,omitempty"`
+	Enabled        bool                  `json:"enabled"`
+	Failed         bool                  `json:"failed"`
+	LastCheck      *time.Time            `json:"checked_at"`
+	LastSuccess    *time.Time            `json:"success_at"`
+	Next           *time.Time            `json:"next_at"`
+	Removed        *time.Time            `json:"removed_at,omitempty"`
+	Scans          []watcher.ScanSummary `json:"scans"`
+	Chapter        *app.LastChapter      `json:"chapter,omitempty"`
+	InventoryState string                `json:"inventory_state,omitempty"`
 }
 
 func init() {
@@ -134,19 +135,19 @@ func RegisterWatchReadTools(s *Server) {
 		Name:        ToolListWatches,
 		Description: "List the Release Watcher subscriptions overview. Calls the same WatchOverview service as the browser: reports checked and next times, enabled/failed/removed state, the stable work_id link when the remote watch matches a local binding, total and truncation. A watcher_disabled or watcher_unavailable issue is returned explicitly instead of pretending the list is empty; this tool never scans or changes a subscription.",
 		InputSchema: listWatchesSchema,
-		Annotations: readOnlyAnnotations(),
+		Annotations: externalReadAnnotations(),
 	}, s.handleListWatches)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetWatchStatus,
 		Description: "Read the current watch status for one edition's external Narou source. Calls the same WatchStatus service as the browser without scanning or writing: reports whether a saved association exists (state saved/detached/active/paused/removed/unknown), checked/next/success times, recent verification results, inventory completeness (true, false or null when unobserved), remote schedule metadata and the local link revision. Private upstream handles and diagnostics stay internal.",
 		InputSchema: watchTargetSchema,
-		Annotations: readOnlyAnnotations(),
+		Annotations: externalReadAnnotations(),
 	}, s.handleGetWatchStatus)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetWatchHistory,
 		Description: "Read the verification log and last confirmed active chapter for one edition's external Narou source. Calls the same WatchHistory service as the browser on demand; no watcher scan, event enqueue, download job or subscription update occurs. Reports checked/success/next times, state, recent scan results and the last confirmed active chapter only from a complete consistent inventory; removed watches and missing logs are distinguished. Private upstream handles and diagnostics stay internal.",
 		InputSchema: watchTargetSchema,
-		Annotations: readOnlyAnnotations(),
+		Annotations: externalReadAnnotations(),
 	}, s.handleGetWatchHistory)
 }
 
@@ -276,6 +277,6 @@ func projectWatchHistory(history app.WatchHistory, editionID string) watchHistor
 		Enabled: history.Enabled, Failed: history.Failed,
 		LastCheck: history.LastCheck, LastSuccess: history.LastSuccess,
 		Next: history.Next, Removed: history.Removed, Scans: scans,
-		Chapter: history.Chapter,
+		Chapter: history.Chapter, InventoryState: history.InventoryState,
 	}
 }

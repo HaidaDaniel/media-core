@@ -16,7 +16,7 @@ func TestLatestChapter(t *testing.T) {
 	item := func(id string, n int64, removed bool) watcher.Item {
 		return watcher.Item{Kind: "chapter", ExternalID: "N1234A/" + strconv.FormatInt(n, 10), Title: &id, Order: n, Number: &n, Removed: &removed}
 	}
-	check := func(change func(*watcher.InventoryPage)) *LastChapter {
+	check := func(change func(*watcher.InventoryPage)) (*LastChapter, bool) {
 		done, next := "", "more"
 		total := int64(3)
 		complete := true
@@ -45,7 +45,7 @@ func TestLatestChapter(t *testing.T) {
 			return p, nil
 		}, b)
 	}
-	if ch := check(func(*watcher.InventoryPage) {}); ch == nil || ch.Number != 41 || ch.Title != "extra" {
+	if ch, ok := check(func(*watcher.InventoryPage) {}); !ok || ch == nil || ch.Number != 41 || ch.Title != "extra" {
 		t.Fatal(ch)
 	}
 	for _, f := range []func(*watcher.InventoryPage){
@@ -63,7 +63,7 @@ func TestLatestChapter(t *testing.T) {
 		func(p *watcher.InventoryPage) { p.Items = p.Items[:1] },
 		func(p *watcher.InventoryPage) { p.Next = new("more") },
 	} {
-		if got := check(f); got != nil {
+		if got, ok := check(f); ok || got != nil {
 			t.Fatal("unconfirmed result", got)
 		}
 	}

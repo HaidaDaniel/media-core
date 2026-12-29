@@ -1,5 +1,12 @@
 # Progress
 
+### 0246 · Batch review and read corrections
+
+In progress. Reviewed cc2f248..2b11ffc. All seven completion gates match
+their candidate commits. A separate browser report completed the evidence
+for 0233. Reproduced incorrect read results and stale renderer events on
+synthetic data. No publication or production access.
+
 ### 0233 · Isolate a renderer interface around the working text reader
 
 Done. Added `web/src/reader/renderer.ts` with the replaceable

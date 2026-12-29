@@ -380,6 +380,14 @@ func TestBookStatusAcceptanceFixture(t *testing.T) {
 	}
 }
 
+func TestTranslationVerificationBudget(t *testing.T) {
+	for _, b := range []translationCheckBudget{{files: 0, bytes: 1}, {files: 1, bytes: 0}} {
+		if issue := b.check(t.Context(), nil, []library.TranslationChapter{{}}); issue != "translation_check_limit" {
+			t.Fatalf("budget exhaustion = %q", issue)
+		}
+	}
+}
+
 func TestBookStatusPublishedTranslationsAndNoProgress(t *testing.T) {
 	svc, _ := newBookStatusService(t)
 	ctx := context.Background()

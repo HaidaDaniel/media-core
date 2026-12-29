@@ -68,9 +68,9 @@ func layoutAt(abs string, m *Mount) rootLayout {
 	}
 }
 
-// ensureLayout creates the fixed directories with restricted permissions and
-// refuses to follow an existing symlinked component.
-func (l rootLayout) ensureLayout() error {
+// Read requests must validate the same directories without bootstrapping
+// an empty replacement tree when the configured volume disappears.
+func (l rootLayout) checkLayout(create bool) error {
 	for _, dir := range []string{l.root, l.blobs, l.sources, l.translations, l.artwork, l.staging, l.inbox, l.quarantine, l.snapshots} {
 		if err := l.mount.Check(); err != nil {
 			return err
@@ -78,8 +78,10 @@ func (l rootLayout) ensureLayout() error {
 		if l.mount != nil && dir == l.root {
 			continue
 		}
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return fmt.Errorf("library: create %q: %w", dir, err)
+		if create {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return fmt.Errorf("library: create %q: %w", dir, err)
+			}
 		}
 		info, err := os.Lstat(dir)
 		if err != nil {

@@ -129,6 +129,26 @@ it("unmounts the old renderer and ignores late location callbacks after switchin
   expect(renders.get(5)).toBe(before);
 });
 
+it("ignores callbacks from an earlier visit to the same pinned chapter", async () => {
+  let old: RendererProps["onLocationChange"];
+  const Fake = ({ section, location, onLocationChange }: RendererProps) => {
+    if (section.chapter === 3 && !old) old = onLocationChange;
+    return <div data-testid="location">{section.chapter}:{location?.paragraph ?? "none"}</div>;
+  };
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, next: 5 })
+    .mockResolvedValueOnce({ ...chapter, chapter: 5, previous: 3, toc: [{ number: 5 }], text: "Пять" })
+    .mockResolvedValueOnce({ ...chapter, next: 5 });
+  openReaderWithNavigation("3", { id: "fake", label: "Fake", Component: Fake });
+  expect((await screen.findByTestId("location")).textContent).toBe("3:none");
+  expect(old).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Go chapter 5" }));
+  expect((await screen.findByTestId("location")).textContent).toBe("5:none");
+  fireEvent.click(screen.getByRole("link", { name: "Previous chapter" }));
+  expect((await screen.findByTestId("location")).textContent).toBe("3:none");
+  act(() => { old?.({ paragraph: 1, offset: 2 }); });
+  expect(screen.getByTestId("location").textContent).toBe("3:none");
+});
+
 it("retries a missing revision at the pin and ignores its late response after the route changes", async () => {
   let resolveRetry!: (value: typeof chapter) => void;
   const retry = new Promise<typeof chapter>(resolve => { resolveRetry = resolve; });

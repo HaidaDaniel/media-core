@@ -28,6 +28,14 @@ func readOnlyAnnotations() *mcpsdk.ToolAnnotations {
 	}
 }
 
+// Watcher queries and explicit provider searches reach outside the local
+// library even though they do not change the user's catalog.
+func externalReadAnnotations() *mcpsdk.ToolAnnotations {
+	a := readOnlyAnnotations()
+	a.OpenWorldHint = new(true)
+	return a
+}
+
 // stringArray builds a bounded array-of-string schema; enum constrains the
 // items to the defined v1 values.
 func stringArray(description string, enum ...string) map[string]any {

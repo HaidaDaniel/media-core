@@ -19,6 +19,8 @@ const (
 	MaxBookStatusChoices      = 20
 	MaxBookStatusSources      = 16
 	MaxBookStatusTranslations = 32
+	maxTranslationChecks      = 2048
+	maxTranslationBytes       = 32 << 20
 )
 
 // BookStatusRequest selects one work or one exact edition.
@@ -63,6 +65,7 @@ type BookUpstreamStatus struct {
 	EditionID         string          `json:"edition_id"`
 	Language          string          `json:"language"`
 	State             string          `json:"state"`
+	InventoryState    string          `json:"inventory_state,omitempty"`
 	LastActiveChapter *int64          `json:"last_active_chapter"`
 	LastActiveTitle   *string         `json:"last_active_title"`
 	ObservedAt        *time.Time      `json:"observed_at"`
@@ -95,8 +98,8 @@ type BookProgress struct {
 // BookTranslationAvailability reports one translation version's status and
 // verified coverage against its source. Published is true only for the
 // published version status; Verified means no missing or stale chapters
-// against the current source revision. A local source is never a published
-// translation.
+// against the current source revision and readable translation files.
+// A local source is never a published translation.
 type BookTranslationAvailability struct {
 	VersionID          string `json:"version_id"`
 	Language           string `json:"language"`
@@ -116,6 +119,7 @@ type BookTranslationAvailability struct {
 	GapCount           int    `json:"gap_count"`
 	Published          bool   `json:"published"`
 	Verified           bool   `json:"verified"`
+	VerificationIssue  string `json:"verification_issue,omitempty"`
 }
 
 // BookStatus is the bounded composed answer. Nullable fields distinguish an
@@ -216,10 +220,6 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 	out.EditionLanguage = edition.Language
 	out.Progress = bookProgressFrom(edition.Progress)
 
-	content, err := s.LibraryEdition(ctx, edition.ID)
-	if err != nil {
-		return BookStatus{}, err
-	}
 	releases, err := s.ListReleases(ctx, ReleaseQuery{EditionID: edition.ID, Limit: 1})
 	if err != nil {
 		return BookStatus{}, err
@@ -227,12 +227,33 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 	imported := int(releases.Total)
 	out.ImportedEvents = &imported
 
+	content, err := s.LibraryEdition(ctx, edition.ID)
+	if err != nil {
+		if ctx.Err() != nil {
+			return BookStatus{}, ctx.Err()
+		}
+		var appErr *AppError
+		if errors.As(err, &appErr) {
+			switch appErr.Code {
+			case ErrConfigError:
+				addBookIssue(&out, "library_unconfigured")
+				return out, nil
+			case ErrStorageError, ErrUnsafePath:
+				addBookIssue(&out, "library_unavailable")
+				return out, nil
+			}
+		}
+		return BookStatus{}, err
+	}
+
 	sourceViews := content.Sources
 	if len(sourceViews) > MaxBookStatusSources {
 		sourceViews = sourceViews[:MaxBookStatusSources]
 		addBookIssue(&out, "source_limit_reached")
 	}
 	sourceKeys := map[string]string{}
+	watchCtx, cancel := context.WithTimeout(ctx, 22*time.Second)
+	defer cancel()
 	for _, source := range sourceViews {
 		local := bookLocalAvailabilityFrom(source)
 		out.Local = append(out.Local, local)
@@ -240,7 +261,13 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 		if source.Source.Identity.Provider != "narou" {
 			continue
 		}
-		history, err := s.WatchHistory(ctx, c, edition.ID, source.Source.Identity.ID)
+		history, err := s.WatchHistory(watchCtx, c, edition.ID, source.Source.Identity.ID)
+		if ctx.Err() != nil {
+			return BookStatus{}, ctx.Err()
+		}
+		if watchCtx.Err() != nil {
+			history, err = WatchHistory{Issue: watcher.Unavailable}, nil
+		}
 		if err != nil {
 			var appErr *AppError
 			if errors.As(err, &appErr) && appErr.Code == ErrNotFound {
@@ -257,6 +284,10 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 		if history.Issue != "" {
 			addBookIssue(&out, string(history.Issue))
 		}
+		switch history.InventoryState {
+		case "incomplete", "missing", "unavailable":
+			addBookIssue(&out, "watch_inventory_"+history.InventoryState)
+		}
 	}
 
 	versions := content.Translations
@@ -264,22 +295,70 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 		versions = versions[:MaxBookStatusTranslations]
 		addBookIssue(&out, "translation_limit_reached")
 	}
+	if len(versions) == 0 {
+		return out, nil
+	}
+	st, err := s.libraryReadStore()
+	if err != nil {
+		addBookIssue(&out, "library_unavailable")
+		return out, nil
+	}
+	budget := translationCheckBudget{files: maxTranslationChecks, bytes: maxTranslationBytes}
+	allPublishedChecked := len(versions) == len(content.Translations)
 	for _, version := range versions {
-		detail, err := s.LibraryTranslation(ctx, edition.ID, version.ID)
+		detail, err := st.GetTranslation(ctx, edition.ID, version.ID)
 		if err != nil {
-			return BookStatus{}, err
+			return BookStatus{}, mapLibraryError(err)
 		}
 		availability := bookTranslationAvailabilityFrom(detail, sourceKeys)
+		if availability.Verified {
+			availability.VerificationIssue = budget.check(ctx, st, detail.Chapters)
+			if ctx.Err() != nil {
+				return BookStatus{}, ctx.Err()
+			}
+			if availability.VerificationIssue != "" {
+				availability.Verified = false
+				addBookIssue(&out, availability.VerificationIssue)
+				if availability.Published {
+					allPublishedChecked = false
+				}
+			}
+		}
 		out.Translations = append(out.Translations, availability)
 		if availability.Published && availability.Verified {
 			out.PublishedTranslations = append(out.PublishedTranslations, availability)
 		}
 	}
-	if len(out.PublishedTranslations) == 1 {
+	if allPublishedChecked && len(out.PublishedTranslations) == 1 {
 		published := out.PublishedTranslations[0]
 		out.PublishedTranslation = &published
 	}
 	return out, nil
+}
+
+// A single request shares the budget across all versions. Stop on a
+// missing chapter or exhausted budget instead of claiming full coverage.
+type translationCheckBudget struct {
+	files int
+	bytes int64
+}
+
+func (b *translationCheckBudget) check(ctx context.Context, st *library.Store, chapters []library.TranslationChapter) string {
+	if len(chapters) > b.files {
+		return "translation_check_limit"
+	}
+	for _, chapter := range chapters {
+		if b.bytes <= 0 || ctx.Err() != nil {
+			return "translation_check_limit"
+		}
+		b.files--
+		n, err := st.VerifyTranslationBlob(chapter, b.bytes)
+		b.bytes -= n
+		if err != nil {
+			return "translation_content_unverified"
+		}
+	}
+	return ""
 }
 
 func bookPreferredTitle(work WorkView) string {
@@ -358,7 +437,7 @@ func bookLocalAvailabilityFrom(view LibrarySourceView) BookLocalAvailability {
 func bookUpstreamFrom(history WatchHistory, sourceKey, editionID, language string) BookUpstreamStatus {
 	out := BookUpstreamStatus{
 		SourceKey: sourceKey, EditionID: editionID, Language: language,
-		State: "unknown", Issue: history.Issue,
+		State: "unknown", Issue: history.Issue, InventoryState: history.InventoryState,
 		Failed: history.Failed, RemovedAt: history.Removed,
 		CheckedAt: history.LastCheck, NextAt: history.Next,
 	}

@@ -85,23 +85,24 @@ type LastChapter struct {
 	Observed time.Time `json:"observed_at"`
 }
 type WatchHistory struct {
-	Removed     *time.Time            `json:"removed_at,omitempty"`
-	WorkID      string                `json:"work_id"`
-	WatchID     string                `json:"watch_id"`
-	SourceID    string                `json:"source_id"`
-	Issue       watcher.Failure       `json:"issue,omitempty"`
-	Enabled     bool                  `json:"enabled"`
-	Failed      bool                  `json:"failed"`
-	LastCheck   *time.Time            `json:"checked_at"`
-	LastSuccess *time.Time            `json:"success_at"`
-	Next        *time.Time            `json:"next_at"`
-	Scans       []watcher.ScanSummary `json:"scans"`
-	Chapter     *LastChapter          `json:"chapter,omitempty"`
+	Removed        *time.Time            `json:"removed_at,omitempty"`
+	WorkID         string                `json:"work_id"`
+	WatchID        string                `json:"watch_id"`
+	SourceID       string                `json:"source_id"`
+	Issue          watcher.Failure       `json:"issue,omitempty"`
+	Enabled        bool                  `json:"enabled"`
+	Failed         bool                  `json:"failed"`
+	LastCheck      *time.Time            `json:"checked_at"`
+	LastSuccess    *time.Time            `json:"success_at"`
+	Next           *time.Time            `json:"next_at"`
+	Scans          []watcher.ScanSummary `json:"scans"`
+	Chapter        *LastChapter          `json:"chapter,omitempty"`
+	InventoryState string                `json:"inventory_state,omitempty"`
 }
 
 // Only a complete, consistent inventory can establish the last numbered
 // chapter. The release count and local reader progress are independent.
-func latestChapter(ctx context.Context, page func(context.Context, watcher.Binding, string, string, int) (watcher.InventoryPage, error), binding watcher.Binding) *LastChapter {
+func latestChapter(ctx context.Context, page func(context.Context, watcher.Binding, string, string, int) (watcher.InventoryPage, error), binding watcher.Binding) (*LastChapter, bool) {
 	// Stream the validated pages. Keep only the last chapter, identity sets
 	// and generation metadata, never the entire list of titles.
 	const size = 100
@@ -114,37 +115,37 @@ func latestChapter(ctx context.Context, page func(context.Context, watcher.Bindi
 	budget := library.MaxWatchInventoryBytes
 	for i := 0; i < library.MaxWatchInventory/size; i++ {
 		if ctx.Err() != nil {
-			return nil
+			return nil, false
 		}
 		p, err := page(ctx, binding, after, generation, size)
 		if err != nil || p.Binding != binding || p.Complete == nil || !*p.Complete ||
 			p.Observed == nil || p.Observed.IsZero() || p.Total == nil || *p.Total < 0 ||
 			*p.Total > library.MaxWatchInventory || p.Generation == "" ||
 			p.Generation == "unknown" || p.Next == nil || len(p.Items) > size {
-			return nil
+			return nil, false
 		}
 		if i == 0 {
 			generation, total, observed = p.Generation, *p.Total, *p.Observed
 		}
 		if p.Generation != generation || *p.Total != total || !observed.Equal(*p.Observed) {
-			return nil
+			return nil, false
 		}
 		for _, ch := range p.Items {
 			// Bind every item, including tombstones, to this Narou source.
 			if ch.Kind != "chapter" || ch.Number == nil || *ch.Number < 1 || *ch.Number > 9007199254740991 ||
 				ch.Removed == nil || ch.Order <= order || numbers[*ch.Number] ||
 				ch.ExternalID != prefix+strconv.FormatInt(*ch.Number, 10) {
-				return nil
+				return nil, false
 			}
 			budget -= len(ch.ExternalID)
 			if ch.Title != nil {
 				if len(*ch.Title) > 4096 {
-					return nil
+					return nil, false
 				}
 				budget -= len(*ch.Title)
 			}
 			if budget < 0 {
-				return nil
+				return nil, false
 			}
 			order = ch.Order
 			numbers[*ch.Number] = true
@@ -161,16 +162,16 @@ func latestChapter(ctx context.Context, page func(context.Context, watcher.Bindi
 		after = *p.Next
 		if after == "" {
 			if int64(len(numbers)) != total {
-				return nil
+				return nil, false
 			}
-			return last
+			return last, true
 		}
 		if cursors[after] || len(p.Items) == 0 || int64(len(numbers)) >= total {
-			return nil
+			return nil, false
 		}
 		cursors[after] = true
 	}
-	return nil
+	return nil, false
 }
 
 func (s *Service) WatchHistory(ctx context.Context, c *watcher.Client, edition, source string) (WatchHistory, error) {
@@ -194,10 +195,25 @@ func (s *Service) WatchHistory(ctx context.Context, c *watcher.Client, edition, 
 		out.Next = w.NextCheck
 	}
 	out.Scans = w.Recent
-	if w.Removed == nil && w.Complete != nil && *w.Complete {
-		read, cancel := context.WithTimeout(ctx, 10*time.Second)
-		out.Chapter = latestChapter(read, c.Inventory, watchBinding(*v.Link))
-		cancel()
+	if w.Removed == nil {
+		switch {
+		case w.Complete == nil:
+			out.InventoryState = "missing"
+		case !*w.Complete:
+			out.InventoryState = "incomplete"
+		default:
+			read, cancel := context.WithTimeout(ctx, 10*time.Second)
+			chapter, confirmed := latestChapter(read, c.Inventory, watchBinding(*v.Link))
+			cancel()
+			switch {
+			case !confirmed:
+				out.InventoryState = "unavailable"
+			case chapter == nil:
+				out.InventoryState = "empty"
+			default:
+				out.Chapter, out.InventoryState = chapter, "complete"
+			}
+		}
 	}
 	// Do not return a stale association after the paginated read.
 	current, _, err := s.watchSource(ctx, edition, source)

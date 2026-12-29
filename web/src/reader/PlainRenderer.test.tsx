@@ -80,6 +80,13 @@ it("reports visible paragraph changes and releases its listeners on unmount", ()
   />);
   expect(onLocationChange).not.toHaveBeenCalled();
 
+  for (let i = 0; i < 4; i++) {
+    const top = window.innerHeight + i * 100;
+    rects.set(i, { top, bottom: top + 100 });
+  }
+  fireEvent.scroll(window);
+  expect(onLocationChange).not.toHaveBeenCalled();
+
   rects.set(0, { top: -200, bottom: -100 });
   rects.set(1, { top: -100, bottom: 0 });
   rects.set(2, { top: 0, bottom: 100 });
@@ -88,6 +95,11 @@ it("reports visible paragraph changes and releases its listeners on unmount", ()
   expect(onLocationChange).toHaveBeenCalledTimes(1);
   expect(onLocationChange).toHaveBeenLastCalledWith({ paragraph: 2, offset: 0 });
 
+  fireEvent.scroll(window);
+  expect(onLocationChange).toHaveBeenCalledTimes(1);
+
+  rects.set(2, { top: -200, bottom: -100 });
+  rects.set(3, { top: -100, bottom: 0 });
   fireEvent.scroll(window);
   expect(onLocationChange).toHaveBeenCalledTimes(1);
 

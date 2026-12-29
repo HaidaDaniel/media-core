@@ -364,12 +364,48 @@ func (s *Server) handleGetLibraryTranslationProgress(ctx context.Context, _ *mcp
 	return nil, progress, nil
 }
 
-func (s *Server) handleGetLibraryJob(ctx context.Context, _ *mcpsdk.CallToolRequest, in getLibraryJobInput) (*mcpsdk.CallToolResult, library.DownloadJob, error) {
+// Project job state explicitly. Downloader error messages, operator names,
+// run diagnostics and internal refresh handles can contain local data.
+type jobStatusView struct {
+	ID                string         `json:"id"`
+	Provider          string         `json:"provider"`
+	SourceID          string         `json:"source_id"`
+	MissingChapters   []int          `json:"missing_chapters"`
+	RefreshChapters   []int          `json:"refresh_chapters"`
+	RemoveChapters    []int          `json:"remove_chapters"`
+	Status            string         `json:"status"`
+	Trigger           string         `json:"trigger"`
+	Attempts          int            `json:"attempts"`
+	MaxAttempts       int            `json:"max_attempts"`
+	LeaseUntil        string         `json:"lease_until,omitempty"`
+	PublishedRevision string         `json:"published_revision,omitempty"`
+	Result            *jobResultView `json:"result,omitempty"`
+	CreatedAt         string         `json:"created_at"`
+	UpdatedAt         string         `json:"updated_at"`
+	CompletedAt       string         `json:"completed_at,omitempty"`
+}
+
+type jobResultView struct {
+	Status   string                       `json:"status"`
+	Chapters []library.DownloadJobChapter `json:"chapters"`
+}
+
+func (s *Server) handleGetLibraryJob(ctx context.Context, _ *mcpsdk.CallToolRequest, in getLibraryJobInput) (*mcpsdk.CallToolResult, jobStatusView, error) {
 	job, err := s.Service().LibraryDownloadJob(ctx, in.JobID)
 	if err != nil {
-		return Failure(err), library.DownloadJob{}, nil
+		return Failure(err), jobStatusView{}, nil
 	}
-	return nil, job, nil
+	view := jobStatusView{
+		ID: job.ID, Provider: job.Provider, SourceID: job.SourceID, Status: job.Status,
+		Trigger: job.Trigger, Attempts: job.Attempts, MaxAttempts: job.MaxAttempts,
+		MissingChapters: job.MissingChapters, RefreshChapters: job.RefreshChapters, RemoveChapters: job.RemoveChapters,
+		LeaseUntil: job.LeaseUntil, PublishedRevision: job.PublishedRevision,
+		CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt, CompletedAt: job.CompletedAt,
+	}
+	if job.Result != nil {
+		view.Result = &jobResultView{Status: job.Result.Status, Chapters: job.Result.Chapters}
+	}
+	return nil, view, nil
 }
 
 func projectWorkContent(view app.LibraryWorkContent) (libraryWorkContentView, error) {

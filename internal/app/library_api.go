@@ -140,6 +140,17 @@ func (s *Service) libraryStore() (*library.Store, error) {
 	return st, nil
 }
 
+func (s *Service) libraryReadStore() (*library.Store, error) {
+	if s.libraryRoot == "" {
+		return nil, NewAppError(ErrConfigError, "the content library is not configured")
+	}
+	st, err := s.libraryMount.OpenExisting(s.db.DB(), s.libraryRoot)
+	if err != nil {
+		return nil, mapLibraryError(err)
+	}
+	return st, nil
+}
+
 // mapLibraryError maps a library failure to a stable application error. Unsafe
 // paths are reported without echoing the caller's input.
 func mapLibraryError(err error) *AppError {
@@ -247,7 +258,7 @@ func (s *Service) PublishLibraryRevision(ctx context.Context, req PublishRevisio
 
 // LibrarySource returns one source with its current inventory and revisions.
 func (s *Service) LibrarySource(ctx context.Context, provider, sourceID string) (LibrarySourceView, error) {
-	st, err := s.libraryStore()
+	st, err := s.libraryReadStore()
 	if err != nil {
 		return LibrarySourceView{}, err
 	}
@@ -257,7 +268,7 @@ func (s *Service) LibrarySource(ctx context.Context, provider, sourceID string) 
 	}
 	view := LibrarySourceView{Source: src, Revisions: []library.RevisionSummary{}}
 	if src.CurrentRevision != "" {
-		inv, err := st.GetInventory(ctx, provider, sourceID, "")
+		inv, err := st.GetInventory(ctx, provider, sourceID, src.CurrentRevision)
 		if err != nil {
 			return LibrarySourceView{}, mapLibraryError(err)
 		}
@@ -320,7 +331,7 @@ func (s *Service) LibraryEdition(ctx context.Context, editionID string) (Library
 	if err != nil {
 		return LibraryEditionContent{}, err
 	}
-	st, err := s.libraryStore()
+	st, err := s.libraryReadStore()
 	if err != nil {
 		return LibraryEditionContent{}, err
 	}
@@ -336,7 +347,7 @@ func (s *Service) LibraryEdition(ctx context.Context, editionID string) (Library
 	for _, src := range sources {
 		view := LibrarySourceView{Source: src, Revisions: []library.RevisionSummary{}}
 		if src.CurrentRevision != "" {
-			inv, err := st.GetInventory(ctx, src.Identity.Provider, src.Identity.ID, "")
+			inv, err := st.GetInventory(ctx, src.Identity.Provider, src.Identity.ID, src.CurrentRevision)
 			if err != nil {
 				return LibraryEditionContent{}, mapLibraryError(err)
 			}
@@ -364,7 +375,7 @@ func (s *Service) LibraryEdition(ctx context.Context, editionID string) (Library
 
 // LibraryTranslations lists an edition's translation versions.
 func (s *Service) LibraryTranslations(ctx context.Context, editionID string) ([]library.TranslationVersion, error) {
-	st, err := s.libraryStore()
+	st, err := s.libraryReadStore()
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +388,7 @@ func (s *Service) LibraryTranslations(ctx context.Context, editionID string) ([]
 
 // LibraryTranslation returns one version with chapters and progress.
 func (s *Service) LibraryTranslation(ctx context.Context, editionID, versionID string) (library.TranslationDetail, error) {
-	st, err := s.libraryStore()
+	st, err := s.libraryReadStore()
 	if err != nil {
 		return library.TranslationDetail{}, err
 	}
@@ -403,7 +414,7 @@ func (s *Service) ReadLibraryTranslationChapter(ctx context.Context, editionID, 
 
 // LibraryTranslationProgress returns an edition's aggregate progress.
 func (s *Service) LibraryTranslationProgress(ctx context.Context, editionID string) (library.TranslationProgress, error) {
-	st, err := s.libraryStore()
+	st, err := s.libraryReadStore()
 	if err != nil {
 		return library.TranslationProgress{}, err
 	}
@@ -608,7 +619,7 @@ func mapAcquisitionError(err error) error {
 
 // LibraryDownloadJob returns one job.
 func (s *Service) LibraryDownloadJob(ctx context.Context, id string) (library.DownloadJob, error) {
-	st, err := s.libraryStore()
+	st, err := s.libraryReadStore()
 	if err != nil {
 		return library.DownloadJob{}, err
 	}
