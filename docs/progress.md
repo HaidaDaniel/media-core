@@ -1,5 +1,37 @@
 # Progress
 
+### 0219 · Summarize book availability without guessing
+
+Done. Added `app.Service.GetBookStatus` and read-only MCP
+`get_book_status` composing existing catalog, edition, library, translation,
+imported-release and Watcher reads. It accepts exactly one of `work_id` or
+`edition_id`, returns edition `choices` instead of guessing for multi-edition
+works, keeps upstream last active chapter/timestamp, local source
+last/count/contiguous/gaps, translation status/coverage (draft, approved,
+published; verified only when complete and non-stale) and personal progress
+per unit in separate fields, and declares partial results plus continuations
+to detail tools. Added the typed `composed_tools` inventory mapping with
+component operation IDs and negative tests for a missing component, absent
+components and an invented HTTP row; normalized the large 0195 inventory
+fixture to compact JSON so the existing app fixture round-trip test passes
+without changing its content. Focused tests cover the invented work
+(upstream 210 at observed timestamp, JA last 205 with 204 chapters and gap,
+RU source last 180, draft last 190, published translations empty, personal
+position 42), published-vs-draft/approved verification, no personal record,
+Watcher disabled/unavailable, removed watch, ambiguous editions, two
+same-language originals, source fan-out limit, cache/validation negatives and
+no body/path/private-handle leaks. Synthetic observed values matched the
+acceptance fixture exactly; no Watcher scans, writes or source website fetches
+occurred. Canonical verification
+`go test -count=1 ./internal/app ./internal/mcp ./tests/contracts` passed on
+candidate `f60a4de` (verify-1798558865023-r4zx4u), gate passed and APK done
+closed the task. Limits: published translation selection/comparison and
+reader chapter retrieval remain later tasks; no live datasource was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798558865023-r4zx4u","role":"implement","status":"done","reason":"Added the bounded composed book status answer, typed composite inventory mapping and focused tests.","commitIds":["f60a4defdf55b4b87976745895de0f7a9a6a2bf0"],"evidence":["evidence-1798558880888-lv32h9","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0218 · Read Watcher subscriptions and verification logs over MCP
 
 Done. Added read-only `list_watches`, `get_watch_status` and

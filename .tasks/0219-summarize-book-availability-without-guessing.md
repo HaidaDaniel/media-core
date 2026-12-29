@@ -1,6 +1,6 @@
 # Task 0219 - Summarize book availability without guessing
 
-State: doing
+State: done
 Owner: opencode-work-20261229
 Mode: mvp
 Lane: implementation
