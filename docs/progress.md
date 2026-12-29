@@ -1,5 +1,39 @@
 # Progress
 
+### 0222 · Search, preview and retrieve covers via MCP
+
+Done. Added read-only `list_artwork_providers`, `search_artwork`,
+`get_artwork_preview` and `get_artwork_image`. Runtime now shares artwork
+service construction and `WithArtworkServing` behavior between `serve` and
+`mcp`; disabled mode is explicit without affecting catalog tools, and
+construction/provider listing make no network calls. Artwork search validates
+the same bounded payload, enforces the provider image-host allowlist before
+fetching, and returns compact provenance plus short-lived preview handles.
+Preview and saved-image tools return bounded MCP `ImageContent` blocks (image
+bytes and MIME type) without browser cookies; preview tokens survive separate
+stateless MCP HTTP requests through the one shared service, expire on the
+clock, and saved reads only open local cached bytes. Added a service clock and
+image-fetcher seam for deterministic local fixtures while preserving URL/host
+restrictions. Focused tests cover providers/no implicit Internet, disabled and
+catalog-only modes, EN alias match, repeated preview read, selection left
+unchanged by search/preview, saved image without cookie, separate HTTP client
+preview retrieval, expired/unknown handles, cross-target image host rejection,
+malformed provider image, numeric/unknown artwork ids, missing-cache failure
+without refetch, and runtime parity. Synthetic observed values: one fake
+candidate matched `English Alias`, preview bytes matched the fixture JPEG and
+MIME `image/jpeg`, artwork row count stayed 0 until explicit fixture seed;
+cross-target candidate produced 0 candidates and 0 fetches; expired handle and
+removed cache returned `not_found`. Canonical verification
+`go test -count=1 ./internal/mcp ./internal/runtime ./internal/artwork ./tests/contracts`
+passed on candidate `f6abb4f` (verify-1798559664521-hhohod), gate passed and
+APK done closed the task. Limits: explicit cover selection/replacement,
+discover-book, find-missing and cache-clear remain pending 0223; no live
+provider, network or real user data was used.
+
+```json
+{"protocol":"apk-worker-v1","runId":"verify-1798559664521-hhohod","role":"implement","status":"done","reason":"Exposed artwork provider list, explicit search, preview and saved-image reads over MCP with shared runtime configuration and local image content.","commitIds":["f6abb4fd064b43ecbd98a492c941b3f349e31dd5"],"evidence":["evidence-1798559676057-9bstdy","docs/progress.md"],"provenance":{"owner":"opencode-work-20261229","platform":"opencode","model":"deepseek-v4.1-flash-free"},"reviewFindings":[]}
+```
+
 ### 0220 · Read verified original chapters and contents over MCP
 
 Done. Added read-only `read_original` with explicit actions `toc` and
