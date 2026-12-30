@@ -1,5 +1,15 @@
 # Progress
 
+### 0240 · Verified book exports over MCP
+
+Done. TestBookExportSurface initially reported missing export_book. The same preview and permissions now serve MCP preview and chunk, with 24 KiB parts, structured bytes and a short text summary.
+- TestBookExportParity used an in-memory stdio adapter, stateless authenticated HTTP requests and a loopback web session with one shared fixture. Both clients matched browser EPUB (40287 bytes) and TXT (70437 bytes) byte for byte including a pinned earlier translation with an accepted gap. The last chunk replayed identically. Wrong cursor, changed version, cross-transport permission, missing rights, unaccepted gap and source replacement yielded no successful continuation. Reading state stayed unchanged.
+- Go 1.27.5 MCP and contracts passed. Focused race tests TestBookExportPlan and TestBookExportParity passed including expiry against the service clock. 50 registered tools, 72 of 97 operations mapped. The server retains at most one cached file and revalidates the live plan even on a hit. The client must handle structured results, assembly and digest verification. No external client or NAS used.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798633260474-itvzuy","status":"done","commitIds":["18826afab35b34d72005f30acf10ed80164f62ca"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. TestBookExportSurface initially reported missing export_book. The same preview and permissions now serve MCP preview and chunk, with 24 KiB parts, structured bytes and a short text summary.","evidence":["evidence-1798633274573-3lsr8a"],"diffId":"candidate:e740a775f32468481ca8f30bfc7db2622d9bfd9d7512a0a343353362c98c0a68"}
+```
+
 ### 0239 · Download a verified book in Reader
 
 Done. readerExport.spec.ts originally timed out waiting for Скачать книгу on an earlier translation. The packaged SPA now offered the exact pinned publication, range, selectable chapters and separate export and omission confirmation.

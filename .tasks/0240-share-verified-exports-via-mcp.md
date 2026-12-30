@@ -1,6 +1,6 @@
 # Task 0240 - Share verified book exports over MCP
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
