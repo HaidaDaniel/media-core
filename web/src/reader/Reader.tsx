@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { matchesChoice, PublicationLinks, readerQuery, type Choices } from "./Publications";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ReaderFrame } from "./ReaderFrame";
 import { plainRenderer } from "./PlainRenderer";
 import { normalizeReaderLocation, type ReaderLocation, type ReaderRenderer, type ReaderSettings } from "./renderer";
@@ -15,7 +16,7 @@ interface Contents {
   limit: number;
   toc: { number: number; title?: string }[];
 }
-interface Chapter extends Contents {
+interface Chapter extends Contents, Choices {
   chapter: number;
   text: string;
   source_sha256: string;
@@ -28,7 +29,7 @@ function failureMessage(error: unknown) {
     if (error.isUnauthorized) return "Session expired.";
     if (error.code === "not_found") return "Chapter or revision missing.";
   }
-  return "Original unavailable. Check library storage and try again.";
+  return "Chapter unavailable. Check library storage and try again.";
 }
 
 function pin(data: Contents) {
@@ -41,11 +42,12 @@ function ReaderFailure({ error, retry }: { error: unknown; retry: () => void }) 
   useEffect(() => { alert.current?.focus(); }, []);
   return <div role="alert" tabIndex={-1} ref={alert}>
     <p>{failureMessage(error)}</p>
-    {expired ? <a href={window.location.pathname}>Sign in again</a> : <Button onClick={retry}>Retry</Button>}
+    {expired ? <a href={window.location.pathname + window.location.search}>Sign in again</a> : <Button onClick={retry}>Retry</Button>}
   </div>;
 }
 
 function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: string }) {
+  const { next } = readerQuery(useLocation().search);
   const [page, setPage] = useState(current.page);
   const [result, setResult] = useState<Contents>(current);
   const [error, setError] = useState<unknown>(null);
@@ -85,7 +87,7 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
     {!loading && <ul>{result.toc.map(entry => (
       <li key={entry.number}>
         <Link aria-current={entry.number === current.chapter ? "page" : undefined}
-          to={"/read/" + pin(current) + "/" + entry.number}>
+          to={"/read/" + pin(current) + "/" + entry.number + next}>
           Chapter {entry.number}{entry.title ? " · " + entry.title : ""}
         </Link>
       </li>
@@ -108,6 +110,7 @@ function ChapterView({
   // same URL has a different setter, even after navigating A → B → A.
   const [location, setLocation] = useState<ReaderLocation>();
   const navigate = useNavigate();
+  const { next } = readerQuery(useLocation().search);
   const heading = useRef<HTMLHeadingElement>(null);
   const base = "/read/" + pin(current) + "/";
   useEffect(() => {
@@ -120,21 +123,22 @@ function ChapterView({
       const target = event.key === "ArrowLeft" ? current.previous : event.key === "ArrowRight" ? current.next : undefined;
       if (target) {
         event.preventDefault();
-        navigate(base + target);
+        navigate(base + target + next);
       }
     };
     window.addEventListener("keydown", move);
     return () => window.removeEventListener("keydown", move);
-  }, [base, current, navigate]);
+  }, [base, current, navigate, next]);
 
   const title = current.toc.find(item => item.number === current.chapter)?.title;
   const RendererComponent = renderer.Component;
   return <>
     <header>
-      <p className="reader-meta">Original · {current.source.provider} / {current.source.id}</p>
+      <p className="reader-meta">{current.translation ? "Published translation" : "Original"} · {current.source.provider} / {current.source.id}</p>
       <h1 tabIndex={-1} ref={heading}>Chapter {current.chapter}</h1>
       {title && <p>{title}</p>}
     </header>
+    <PublicationLinks data={current} path={base + current.chapter} />
     <TableOfContents current={current} endpoint={endpoint} />
     <RendererComponent
       section={{
@@ -154,8 +158,8 @@ function ChapterView({
       onLocationChange={next => setLocation(normalizeReaderLocation(current.text, next))}
     />
     <nav aria-label="Chapter navigation">
-      {current.previous && <Link to={base + current.previous}>Previous chapter</Link>}
-      {current.next ? <Link to={base + current.next}>Next chapter</Link> : <span>End of this revision</span>}
+      {current.previous && <Link to={base + current.previous + next}>Previous chapter</Link>}
+      {current.next ? <Link to={base + current.next + next}>Next chapter</Link> : <span>End of this revision</span>}
     </nav>
   </>;
 }
@@ -163,27 +167,29 @@ function ChapterView({
 export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer } = {}) {
   const { edition = "", provider = "", source = "", revision = "", chapter = "" } = useParams();
   const identity = [edition, provider, source, revision].map(encodeURIComponent).join("/");
-  const valid = [edition, provider, source].every(value => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
+  const { search } = useLocation();
+  const valid = readerQuery(search).valid && [edition, provider, source].every(value => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
     && /^[0-9a-f]{64}$/.test(revision) && /^[1-9]\d*$/.test(chapter) && Number.isSafeInteger(Number(chapter));
   const endpoint = "/library-browser/editions/" + edition + "/reader/" + provider + "/" + source + "/" + revision;
   const [attempt, setAttempt] = useState(0);
-  const request = identity + "/" + chapter + "/" + attempt;
+  const request = identity + "/" + chapter + search + "/" + attempt;
   const [result, setResult] = useState<{ request: string; data?: Chapter; error?: unknown }>();
-  const confirmed = useRef<{ identity: string; chapter: number } | null>(null);
+  const confirmed = useRef<{ identity: string; chapter: number; search: string } | null>(null);
 
   useEffect(() => {
     if (!valid) return;
     const controller = new AbortController();
-    get<Chapter>(endpoint + "?chapter=" + chapter, controller.signal).then(data => {
+    get<Chapter>(endpoint + "?chapter=" + chapter + readerQuery(search).api, controller.signal).then(data => {
       if (controller.signal.aborted) return;
-      if (pin(data) !== identity || data.chapter !== Number(chapter) || !/^[0-9a-f]{64}$/.test(data.source_sha256)) {
+      if (pin(data) !== identity || data.chapter !== Number(chapter) || !matchesChoice(data, readerQuery(search)) ||
+          (data.translation?.original_available !== false && !/^[0-9a-f]{64}$/.test(data.source_sha256))) {
         throw new Error("Inconsistent chapter");
       }
-      if (data.text && data.toc.length) confirmed.current = { identity, chapter: data.chapter };
+      if (data.text && data.toc.length) confirmed.current = { identity, chapter: data.chapter, search };
       setResult({ request, data });
     }).catch(error => { if (!controller.signal.aborted) setResult({ request, error }); });
     return () => controller.abort();
-  }, [valid, identity, request, endpoint, chapter]);
+  }, [valid, identity, request, endpoint, chapter, search]);
 
   const last = confirmed.current;
   const previous = last && last.identity === identity && last.chapter !== Number(chapter);
@@ -191,8 +197,12 @@ export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer
 
   function renderBody(settings: ReaderSettings): ReactNode {
     if (!valid) return <p role="alert">Invalid chapter link.</p>;
-    if (!current) return <p role="status">Loading original…</p>;
+    if (!current) return <p role="status">Loading chapter…</p>;
     if (!current.data) return <ReaderFailure error={current.error} retry={() => setAttempt(n => n + 1)} />;
+    if (current.data.translation && !current.data.text) return <section aria-label="Translation unavailable">
+      <h1>Chapter {chapter}</h1>
+      <PublicationLinks data={current.data} path={"/read/" + identity + "/" + chapter} />
+    </section>;
     if (!current.data.text || !current.data.toc.length) return <p role="status">No chapters available.</p>;
     return <ChapterView
       key={request}
@@ -206,6 +216,6 @@ export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer
   return <ReaderFrame>{settings => <>
     {renderBody(settings)}
     {previous && !current?.data &&
-      <Link to={"/read/" + identity + "/" + last.chapter}>Return to chapter {last.chapter}</Link>}
+      <Link to={"/read/" + identity + "/" + last.chapter + last.search}>Return to chapter {last.chapter}</Link>}
   </>}</ReaderFrame>;
 }

@@ -1,5 +1,9 @@
 # Progress
 
+### 0163 · Published translations in Content and Reader
+
+In progress. Exercise session reads, version pinning and explicit unavailable states on disposable content.
+
 ### 0162 · Read only published translation chapters
 
 Done. The session reader can discover up to 50 selections with translations=1 and a more_publications flag. language=ru follows the current published choice. Adding selection=N pins a specific published sequence against that exact original chapter, including older choices. Missing or stale translations never substitute different text.

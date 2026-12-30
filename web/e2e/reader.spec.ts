@@ -233,3 +233,94 @@ test("device reading preferences persist, reflow at double zoom and reset", asyn
   await expect(reader).toHaveAttribute("data-theme", "dark");
   await expect(article).toHaveCSS("font-size", defaultSize);
 });
+
+// There is no browser publication command. Seed the two choices through the
+// same Library API used by the publisher, against this test's database only.
+function seedPublications() {
+  const scratch = path.join(repo, "tmp/apk");
+  mkdirSync(scratch, { recursive: true });
+  const dir = mkdtempSync(path.join(scratch, "reader-seed-"));
+  try {
+    const fixture = path.join(dir, "main.go");
+    writeFileSync(fixture, `package main
+import (
+ "context"
+ "os"
+ "github.com/HaidaDaniel/media-core/internal/store"
+ "github.com/HaidaDaniel/media-core/internal/library"
+)
+func must[T any](v T, err error) T {
+ if err != nil {panic(err)}
+ return v
+}
+func main() {
+ ctx := context.Background()
+ db := must(store.Open(os.Args[1]))
+ defer db.Close()
+ st := must(library.New(db.DB(), os.Args[2]))
+ src := must(st.Source(ctx, "narou", "n1234a"))
+ order := must(st.ChapterOrder(ctx, src.SourceID, src.CurrentRevision, 0))
+ var previous int64
+ for _, text := range []string{"Первая версия", "Вторая версия", "Закрытый черновик"} {
+  version := must(st.CreateTranslationVersion(ctx, library.CreateTranslationRequest{
+   EditionID:src.EditionID, SourceRevision:src.CurrentRevision, Language:"ru", TranslatorRunID:text,
+  }))
+  chapter := must(st.PutTranslationChapter(ctx,version.ID,1,[]byte(text),""))
+  if previous > 0 && text == "Закрытый черновик" {
+   must(st.PutTranslationChapter(ctx,version.ID,3,[]byte(text),""))
+   break
+  }
+  choice := must(st.SelectChapter(ctx,library.ChapterChoice{
+   EditionID:src.EditionID, SourceID:src.SourceID, Revision:src.CurrentRevision, Key:order.Entries[0].Key,
+   Language:"ru", VersionID:version.ID, SourceSHA256:chapter.SourceSHA256, BlobSHA256:chapter.BlobSHA256, PreviousSeq:previous,
+  }))
+  previous = choice.Seq
+ }
+}`);
+    execFileSync("go", ["run", fixture, path.join(workDir, "state"), library], { cwd: repo });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("published choices stay pinned across reload and never expose a pending chapter", async ({ page }) => {
+  seedPublications();
+  await page.goto(origin + "/login");
+  await login(page);
+  await page.waitForURL(origin + "/");
+  await page.goto(origin + "/content");
+  await page.getByLabel("Source id", {exact: true}).fill("n1234a");
+  await page.getByRole("button", {name:"Find source"}).click();
+  const lookup = page.getByRole("button", {name:"Find published translations"});
+  await page.getByLabel("Translation chapter").fill("2");
+  await expect(lookup).toBeDisabled();
+  await page.getByLabel("Translation chapter").fill("1");
+  await lookup.click();
+  const choose = async (version: RegExp) => {
+    await page.getByText(/Published translations \(/).click();
+    await page.getByRole("link", {name:version}).click();
+  };
+  const article = page.getByRole("article");
+  await choose(/ru #.*current/);
+  await expect(article).toHaveText("Вторая версия");
+  await choose(/ru #.*earlier/);
+  await expect(article).toHaveText("Первая версия");
+  const older = page.url();
+  await page.reload();
+  await expect(article).toHaveText("Первая версия");
+  await expect(page.getByText(/Earlier publication/)).toBeVisible();
+  await page.getByRole("link", {name:"Read original"}).click();
+  await expect(article).toContainText("第一章");
+  await choose(/ru #.*current/);
+  await expect(article).toHaveText("Вторая версия");
+  await page.getByRole("link", {name:"Next chapter"}).click();
+  await expect(page.getByText("Translation pending publication.")).toBeVisible();
+  await expect(article).toHaveCount(0);
+  await expect(page.getByText("Закрытый черновик")).toHaveCount(0);
+  await expect(page.getByRole("heading", {name:"Chapter 3"})).toBeVisible();
+  const bad = new URL(older);
+  bad.searchParams.set("key", "unrelated");
+  await page.goto(bad.href);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(article).toHaveCount(0);
+});
