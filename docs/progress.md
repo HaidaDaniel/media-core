@@ -1,5 +1,13 @@
 # Progress
 
+### 0235 · Offer optional pages with stable locations
+
+Done. Chromium 159.0.8154.6 on 390×844 advanced from page 30 to 31 without saving before the fix. The lazy CSS layout now saves deliberate turns. Paragraph 80 offset 1422 survived 844×390 and 360×740. ArrowRight advanced to 1622, a tap saved once more and reload retained the point. Selection suppressed turns. Four total writes through the last paragraph 160 at offset 2421 remained unchanged across four rotations and a turn at the end. TypeScript, reader unit tests and five browser tests passed. Observer codex-observe-235 additionally held module arrival through chapter navigation. Late success opened chapter 2 in pages. Failure or cancellation retained plain text. All three showed 161 paragraphs, zero anchor writes and zero page errors. Plain scrolling stays default. The isolated Foliate trial still fails its style policy check as expected.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798636754823-k8ude1","status":"done","commitIds":["f70be64268ad6addbe420e90936ef7ac54ab4a06"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. Chromium 159.0.8154.6 on 390\u00d7844 advanced from page 30 to 31 without saving before the fix. The lazy CSS layout now saves deliberate turns. Paragraph 80 offset 1422 survived 844\u00d7390 and 360\u00d7740. ArrowRight advanced to 1622, a tap saved once more and reload retained the point. Selection suppressed turns. Four total writes through the last paragraph 160 at offset 2421 remained unchanged across four rotations and a turn at the end. TypeScript, reader unit tests and five browser tests passed. Observer codex-observe-235 additionally held module arrival through chapter navigation. Late success opened chapter 2 in pages. Failure or cancellation retained plain text. All three showed 161 paragraphs, zero anchor writes and zero page errors. Plain scrolling stays default. The isolated Foliate trial still fails its style policy check as expected.","evidence":["evidence-1798636783132-w6pfeh","evidence-1798636783136-7rohad","evidence-1798636913396-cyjl90"],"diffId":"candidate:7f963f53bd866969babd47267f7bbbbaec1b4fc56e3ef76f23b2575e5450b582"}
+```
+
 ### 0171 · Large-book continuation and response measurements
 
 Done. A deliberate page-two interruption initially left chapter 51 absent. readerLoad.spec.ts verified that keyboard retry restored the bounded contents without changing chapters. See docs/engineering/load-profile.md for methodology and the initial 21 / 106 ms p95 pair.

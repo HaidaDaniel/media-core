@@ -1,6 +1,6 @@
 # Task 0235 - Offer switchable paged and scrolling reading
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
