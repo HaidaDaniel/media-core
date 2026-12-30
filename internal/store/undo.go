@@ -25,13 +25,23 @@ type UndoTarget struct {
 	EditionID string `json:"edition_id,omitempty"`
 	Revision  int64  `json:"revision"`
 }
+
+// Use pointer fields for optional progress attributes so an explicitly
+// empty label remains distinguishable from an absent label.
+type UndoValue struct {
+	ChangeValue
+	Total         *string `json:"total,omitempty"`
+	ProgressLabel *string `json:"progress_label,omitempty"`
+	ObservedAt    string  `json:"observed_at,omitempty"`
+}
+
 type UndoPreview struct {
 	Target     UndoTarget          `json:"target"`
 	Operation  ChangeOperation     `json:"operation"`
 	Correction ChangeOperation     `json:"correction"`
 	Unit       domain.ProgressUnit `json:"unit,omitempty"`
-	Current    ChangeValue         `json:"current"`
-	Restore    ChangeValue         `json:"restore"`
+	Current    UndoValue           `json:"current"`
+	Restore    UndoValue           `json:"restore"`
 }
 type UndoReceipt struct {
 	Seq      int64 `json:"seq"`
@@ -160,6 +170,14 @@ func (d *Database) ApplyUndo(ctx context.Context, now time.Time, target UndoTarg
 	if err = recordJournalTx(ctx, tx, j, now); err != nil {
 		return receipt, err
 	}
+	var persisted UndoReceipt
+	found, err := replayUndo(ctx, tx, j, &persisted)
+	if err != nil {
+		return receipt, err
+	}
+	if !found || persisted != result {
+		return receipt, errors.New("undo: missing receipt")
+	}
 	if err = tx.Commit(); err != nil {
 		return receipt, err
 	}
@@ -265,6 +283,11 @@ func (d *Database) planReadingUndo(ctx context.Context, tx *sql.Tx, p *undoPlan)
 	if err != nil {
 		return err
 	}
+	if active.label != nil && len(*active.label) > 1024 || prior.label != nil && len(*prior.label) > 1024 {
+		return ErrUndoUnsupported
+	}
+	p.Current.Total, p.Current.ProgressLabel, p.Current.ObservedAt = active.total, active.label, active.observed
+	p.Restore.Total, p.Restore.ProgressLabel, p.Restore.ObservedAt = prior.total, prior.label, prior.observed
 	if active.value != nil {
 		p.Current.Value = *active.value
 	}

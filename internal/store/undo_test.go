@@ -214,3 +214,38 @@ func TestUndoProcesses(t *testing.T) {
 	}
 	t.Log("receipt failure rolled back; two processes: one applied, one already reversed")
 }
+
+func TestUndoProgressAttributes(t *testing.T) {
+	db := openMigrated(t, t.TempDir())
+	defer db.Close()
+	e := undoFixture(t, db)
+	now := libraryNow()
+	for _, a := range [][2]string{{"100", "old"}, {"200", "new"}} {
+		e = mustRecordProgress(t, db, now, e, e.Revision, ProgressInput{Unit: domain.UnitChapter, Position: "42", Total: &a[0], Label: &a[1]})
+	}
+	p, err := db.PreviewUndo(t.Context(), getHigh(t, db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview struct {
+		Current, Restore struct {
+			Value, Total string
+			Label        string `json:"progress_label"`
+		}
+	}
+	if err = json.Unmarshal(data, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Current.Value != "42" || preview.Current.Total != "200" || preview.Current.Label != "new" || preview.Restore.Value != "42" || preview.Restore.Total != "100" || preview.Restore.Label != "old" {
+		t.Fatal(string(data))
+	}
+	e = checkUndo(t, db, "attributes")
+	if *e.Progress[0].Total != "100" || *e.Progress[0].Label != "old" {
+		t.Fatal(e.Progress)
+	}
+	t.Log("preview and result: 42/200 new to 42/100 old")
+}

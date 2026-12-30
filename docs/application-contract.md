@@ -284,6 +284,9 @@ receipt, even after another edit. The receipt carries seq, reverses_seq
 and the resulting revision. Conflict reasons include stale, already_reversed,
 unsupported and request_conflict.
 
+Reading previews include the original observation times. Progress includes
+optional total and progress_label, preserving an empty label. A label over
+1024 bytes makes automatic correction unavailable.
 For progress, a normal append is retracted in its own unit. A correction
 or retraction of the previous effective observation is compensated by
 copying its retained position, label, total and observation time.
