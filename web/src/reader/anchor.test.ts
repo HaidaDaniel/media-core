@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
-import { resumeLocation, type ReadingStatus } from "./anchor";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import * as api from "../api/client";
+import { resumeLocation, useReadingPosition, type ReadingStatus } from "./anchor";
 
 const pin = {
   provider:"local", source_id:"work", content_revision:"a".repeat(64),
@@ -20,4 +22,29 @@ it("resumes only the exact verified paragraph and code point", () => {
     expect(resumeLocation(pin,{...status,anchor:{...pin,...at,...other}},text)).toBeUndefined();
   }
   expect(resumeLocation(pin,{...status,relocation_required:true},text)).toBeUndefined();
+});
+
+it("records a page turn without scroll input and ignores layout and modal navigation", async () => {
+  const get = vi.spyOn(api, "get").mockResolvedValue(status);
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+  const hook = renderHook(() => useReadingPosition("page-example", pin, text, false));
+  const dialog = document.createElement("dialog");
+  try {
+    await waitFor(() => expect(hook.result.current.state).toBe("ready"));
+    const point = { paragraph: 1, offset: 1 };
+    act(() => hook.result.current.move(point));
+    expect(hook.result.current.state).toBe("ready");
+    dialog.open = true;
+    document.body.append(dialog);
+    act(() => hook.result.current.move(point, "turn"));
+    expect(hook.result.current.state).toBe("ready");
+    dialog.remove();
+    act(() => hook.result.current.move(point, "turn"));
+    expect(hook.result.current.state).toBe("pending");
+  } finally {
+    dialog.remove();
+    hook.unmount();
+    get.mockRestore();
+    fetch.mockRestore();
+  }
 });

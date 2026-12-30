@@ -52,7 +52,8 @@ export interface RendererProps {
   /** Starting logical location when a renderer mounts; optional future resume seam. */
   location?: ReaderLocation;
   /** Called only when the visible logical location changes after initial layout. */
-  onLocationChange?: (location: ReaderLocation) => void;
+  /** Only a reader-initiated page turn supplies the optional intent. */
+  onLocationChange?: (location: ReaderLocation, intent?: "turn") => void;
 }
 
 /**

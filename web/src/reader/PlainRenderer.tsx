@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
+import { Button } from "../ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   normalizeReaderLocation,
   readerLocationsEqual,
@@ -62,7 +63,7 @@ function visibleLocation(nodes: NodeListOf<HTMLElement>): ReaderLocation | undef
  * including an empty line, has a stable index; chapter text is rendered as
  * React text nodes so ruby-like markup, scripts and HTML stay literal.
  */
-export function PlainRenderer({ section, settings, location, onLocationChange }: RendererProps) {
+function ScrollText({ section, settings, location, onLocationChange }: RendererProps) {
   const paragraphs = useMemo(() => splitReaderParagraphs(section.text).map((line, index) =>
     <p key={index} data-paragraph-index={index}>{line}</p>), [section.text]);
   const article = useRef<HTMLElement>(null);
@@ -101,6 +102,53 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
   return <article ref={article} aria-label={section.translationLanguage ? "Published translation" : "Original text"} lang={section.translationLanguage} data-renderer="plain" data-theme={settings.theme}>
     {paragraphs}
   </article>;
+}
+
+const flowKey = "media-core.reader.flow.v1";
+type PageModule = typeof import("./PagedText");
+
+function wantsPages() {
+  try { return localStorage.getItem(flowKey) === "pages"; }
+  catch { return false; }
+}
+
+export function PlainRenderer(props: RendererProps) {
+  const [paged, setPaged] = useState(wantsPages);
+  const [module, setModule] = useState<PageModule>();
+  const [failed, setFailed] = useState(false);
+  const [temporary, setTemporary] = useState(false);
+  function switchMode(pages: boolean, fallback = false) {
+    setPaged(pages);
+    setFailed(fallback);
+    try {
+      localStorage.setItem(flowKey, pages ? "pages" : "scroll");
+      setTemporary(false);
+    } catch { setTemporary(true); }
+  }
+
+  useEffect(() => {
+    if (!paged || module) return;
+    let current = true;
+    import("./PagedText").then(value => {
+      if (current) setModule(value);
+    }, () => {
+      if (current) switchMode(false, true);
+    });
+    return () => { current = false; };
+  }, [paged, module]);
+
+  const Pages = module?.PagedText;
+  return <>
+    {temporary && <p>Режим действует только в этой вкладке.</p>}
+    {failed && <p role="alert">Страницы недоступны. Оставлена прокрутка.</p>}
+    {paged && Pages ? <Pages {...props} scroll={() => switchMode(false)} fallback={() => switchMode(false, true)} /> :
+      <div>
+        <div className="reader-mode">
+          <Button size="sm" onClick={() => switchMode(!paged)}>{paged ? "Отменить загрузку" : "Страницы"}</Button>
+        </div>
+        <ScrollText {...props} />
+      </div>}
+  </>;
 }
 
 export const plainRenderer: ReaderRenderer = {

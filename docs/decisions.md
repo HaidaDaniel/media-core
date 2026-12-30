@@ -469,3 +469,17 @@ inventory and downloads.
 The owner reviews the exact edition, source revision, published version if any, confirmed chapter order, included keys and omissions. A short-lived preview is bound to this selection and the authenticated caller with a service-local signing key. The final request explicitly affirms export rights and, separately, any declared gaps. Neither reading nor transferring a chapter for translation grants export permission. This is the owner's permission for this export only. The service cannot establish third-party rights for them. Session changes and process restarts invalidate existing previews. A five-minute lifetime bounds retries.
 
 TXT and EPUB use the same verified snapshot and distinct download MIME types. The library verifies the inventory once per planning pass, resolves only published choices for the selected version and checks content hashes for every selected file. Freshness is rechecked before publishing any bytes. A request spans at most 128 positions in confirmed reading order, with an 8 MiB limit on the selected text, generated contents and final artifact. A larger book requires smaller ranges. The response is assembled in memory, leaving no partial file on the server. Export includes public-facing source and chapter labels only. JSON backup, publication state and reading progress remain independent.
+
+## ADR-0039 — Optional page layout within the plain reader
+
+The 0234 qualification ruled out deploying the pinned Foliate.js adapter
+with our CSP. Keep that experiment isolated. The ordinary reader continues
+to render text nodes and defaults to scrolling. Its optional page layout
+uses CSS columns in a local module imported on demand. Both layouts receive
+the same verified chapter and logical Unicode position. Only the layout
+preference lives on this device. The host still owns progress and navigation.
+The module has no library, network or storage API of its own.
+
+A failed module or unavailable column layout falls back to scrolling. Keep
+this mode opt-in pending 0241. Withdrawing the import and mode control
+requires no data changes. Retain normal scrolling on unsupported browsers.
