@@ -478,6 +478,7 @@ func (d *Database) AddRelation(ctx context.Context, now time.Time, in RelationIn
 	if err != nil {
 		return RelationResult{}, err
 	}
+	ctx = ChangeGroup(ctx)
 	replaced := false
 	if in.ReplacesID != nil {
 		target, err := findRelationAny(ctx, tx, *in.ReplacesID)
@@ -497,6 +498,9 @@ func (d *Database) AddRelation(ctx context.Context, now time.Time, in RelationIn
 			`UPDATE media_relations SET state = 'revoked', revoked_by = ?, revoked_at = ? WHERE id = ?`,
 			actor.Principal, nowS, target.ID); err != nil {
 			return RelationResult{}, fmt.Errorf("store: revoke replaced relation: %w", err)
+		}
+		if err := appendLink(ctx, tx, now, relationChange(RelationReplaced, target, string(target.State), nil)); err != nil {
+			return RelationResult{}, err
 		}
 		replaced = true
 	}
@@ -545,6 +549,9 @@ func (d *Database) AddRelation(ctx context.Context, now time.Time, in RelationIn
 	}
 	created, err := findRelationAny(ctx, tx, id)
 	if err != nil {
+		return RelationResult{}, err
+	}
+	if err := appendLink(ctx, tx, now, relationChange(RelationCreated, created, "absent", &revision)); err != nil {
 		return RelationResult{}, err
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON(entityResultKey(in.Scope), fromID, revision+1)); err != nil {
@@ -611,6 +618,9 @@ func (d *Database) ConfirmRelation(ctx context.Context, now time.Time, relationI
 	if err != nil {
 		return RelationResult{}, err
 	}
+	if err := appendLink(ctx, tx, now, relationChange(RelationConfirmed, confirmed, string(rel.State), &revision)); err != nil {
+		return RelationResult{}, err
+	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON(entityResultKey(rel.Scope), rel.FromID, revision+1)); err != nil {
 		return RelationResult{}, err
 	}
@@ -661,6 +671,9 @@ func (d *Database) RevokeRelation(ctx context.Context, now time.Time, relationID
 	}
 	revoked, err := findRelationAny(ctx, tx, relationID)
 	if err != nil {
+		return RelationResult{}, err
+	}
+	if err := appendLink(ctx, tx, now, relationChange(RelationRevoked, revoked, string(rel.State), &revision)); err != nil {
 		return RelationResult{}, err
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON(entityResultKey(rel.Scope), rel.FromID, revision+1)); err != nil {
@@ -820,6 +833,7 @@ func (d *Database) RecordOrigin(ctx context.Context, now time.Time, in OriginInp
 	if err != nil {
 		return OriginResult{}, err
 	}
+	ctx = ChangeGroup(ctx)
 	replaced := false
 	if in.ReplacesID != nil {
 		target, err := findActiveOrigin(tx, ctx, in.EditionID, *in.ReplacesID)
@@ -836,6 +850,9 @@ func (d *Database) RecordOrigin(ctx context.Context, now time.Time, in OriginInp
 			`UPDATE origin_claims SET state = 'revoked', revoked_by = ?, revoked_at = ? WHERE id = ?`,
 			actor.Principal, nowS, target.ID); err != nil {
 			return OriginResult{}, fmt.Errorf("store: revoke replaced claim: %w", err)
+		}
+		if err := appendLink(ctx, tx, now, originChange(OriginReplaced, target, string(target.State), nil)); err != nil {
+			return OriginResult{}, err
 		}
 		replaced = true
 	}
@@ -876,6 +893,9 @@ func (d *Database) RecordOrigin(ctx context.Context, now time.Time, in OriginInp
 	}
 	created, err := findOriginAny(tx, ctx, id)
 	if err != nil {
+		return OriginResult{}, err
+	}
+	if err := appendLink(ctx, tx, now, originChange(OriginCreated, created, "absent", &revision)); err != nil {
 		return OriginResult{}, err
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", in.EditionID, revision+1)); err != nil {
@@ -933,6 +953,9 @@ func (d *Database) ConfirmOrigin(ctx context.Context, now time.Time, editionID, 
 	if err != nil {
 		return OriginResult{}, err
 	}
+	if err := appendLink(ctx, tx, now, originChange(OriginConfirmed, confirmed, string(claim.State), &revision)); err != nil {
+		return OriginResult{}, err
+	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision+1)); err != nil {
 		return OriginResult{}, err
 	}
@@ -983,6 +1006,9 @@ func (d *Database) RevokeOrigin(ctx context.Context, now time.Time, editionID, c
 	}
 	revoked, err := findOriginAny(tx, ctx, claimID)
 	if err != nil {
+		return OriginResult{}, err
+	}
+	if err := appendLink(ctx, tx, now, originChange(OriginRevoked, revoked, string(claim.State), &revision)); err != nil {
 		return OriginResult{}, err
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision+1)); err != nil {

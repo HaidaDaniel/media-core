@@ -1,15 +1,15 @@
 # Task 0202 - Track references, relationships and release binding changes
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal
+Scope: internal,docs
 Risk: high
 Parallel: false
 Depends on: 0198
-Tags: history,w6
+Tags: history,w6,migration
 
 ## Goal
 
@@ -39,6 +39,15 @@ Explain why links, origins and imported releases appeared or disappeared while k
 - internal/store/link_changes_test.go
 - internal/app/imports.go
 - internal/app/import_binding.go
+- internal/store/change_log.go
+- internal/store/editions.go
+- internal/store/link_changes.go
+- internal/store/migrations/0028_link_changes.sql
+- internal/store/migrations_test.go
+- internal/app/export.go
+- internal/app/import_changes_test.go
+- docs/application-contract.md
+- docs/decisions.md
 - .tasks/0202-track-relations-references-and-release-bindings.md
 - docs/progress.md
 
@@ -92,7 +101,7 @@ Explain why links, origins and imported releases appeared or disappeared while k
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/mcp","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/mcp ./tests/migrations ./internal/backup","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -101,5 +110,6 @@ Explain why links, origins and imported releases appeared or disappeared while k
 
 ## Notes
 
+- Reconciled before claim at 9947393. Publication writes use editions.go. Schema 27 has only one work target and requires revisions even for unbound imported events. Extend the typed writer and store secondary endpoints plus lifecycle states in migration 0028. Cover export, mixed import outcomes, migrations and archives.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

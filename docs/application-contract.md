@@ -181,3 +181,19 @@ transitions between absent, active, preferred and retired. The original
 text stays in its title row. A retired title has no active preference.
 No older snapshot is inferred for rows without catalog details.
 These records do not authorize deleting a work or starting a remote job.
+
+## Relationship and release history (schema 28)
+
+A reference, edge, origin or binding change points to retained records.
+The detail holds the old and new state, a reason automatic undo is
+unavailable, and any supported correction. Rebinding records one event
+with the new edition as primary and the previous edition as secondary.
+A publication observation remains distinct from reading progress.
+Filtering uses EXISTS on change_targets for either endpoint.
+
+Each accepted producer row is one part of the bounded import command.
+Its record_id resolves the immutable event ID. Accepted events without
+a binding have a null work and edition. Replays and conflicts stay in
+the per-delivery import result and do not create successful edits.
+A later binding does not rewrite an earlier pending event. Changes to a
+local projection never claim to remove the producer's original release.

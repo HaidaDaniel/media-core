@@ -47,6 +47,17 @@ type Change struct {
 
 var changeUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+type groupKey struct{}
+
+// ChangeGroup gives a multi-part command with no adapter a single group.
+// It never assigns an identity or overrides a trusted channel.
+func ChangeGroup(ctx context.Context) context.Context {
+	if domain.ChangeFrom(ctx).RequestID != "" || ctx.Value(groupKey{}) != nil {
+		return ctx
+	}
+	return context.WithValue(ctx, groupKey{}, [2]string{rand.Text()[:26], rand.Text()[:26]})
+}
+
 // AppendChange uses the caller's open SQLite transaction. Propagate errors
 // before commit. BEGIN IMMEDIATE serializes allocation of each request part.
 // Server request IDs are distinct from the client's replay key.
@@ -54,7 +65,11 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	if tx == nil || now.IsZero() {
 		return 0, fmt.Errorf("store: missing change transaction or time")
 	}
+	var revision any = e.AfterRevision
 	switch e.Operation {
+	case ReleaseBound, ReleaseRebound, ReleaseRevoked, ReleaseImported, RelationReplaced, OriginReplaced:
+		revision = nil
+	case ReferenceAdded, ReferenceRetired, RelationCreated, RelationConfirmed, RelationRevoked, OriginCreated, OriginConfirmed, OriginRevoked, PublicationRecorded:
 	case ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
 		ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
 	default:
@@ -67,8 +82,8 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	}
 	c := domain.ChangeFrom(ctx)
 	if c.RequestID == "" {
-		c.RequestID = rand.Text()[:26]
-		c.GroupID = rand.Text()[:26]
+		ids := ChangeGroup(ctx).Value(groupKey{}).([2]string)
+		c.RequestID, c.GroupID = ids[0], ids[1]
 	}
 	if c.Channel == domain.MachineAPI && !changeUUID.MatchString(strings.TrimPrefix(c.Actor, "api_key/")) {
 		return 0, fmt.Errorf("store: invalid machine key identifier")
@@ -83,10 +98,10 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
    operation, work_id, edition_id, before_revision, after_revision, record_id, before_known, before_id, after_id,
    outcome, undo, reverses_seq)
  VALUES(1,?,?,?,?,?,?,(SELECT coalesce(max(part),0)+1 FROM change_log WHERE request_id=?),
-   ?,?,nullif(?,''),?,?,nullif(?,''),?,nullif(?,''),nullif(?,''),
+   ?,nullif(?,''),nullif(?,''),?,?,nullif(?,''),?,nullif(?,''),nullif(?,''),
    'applied',?,?)
  RETURNING seq`, instantUTC(now), c.Channel, c.Actor, c.Origin, c.RequestID, c.GroupID, c.RequestID,
-		e.Operation, e.WorkID, e.EditionID, e.BeforeRevision, e.AfterRevision, e.RecordID, e.BeforeKnown, e.BeforeID, e.AfterID,
+		e.Operation, e.WorkID, e.EditionID, e.BeforeRevision, revision, e.RecordID, e.BeforeKnown, e.BeforeID, e.AfterID,
 		undo, e.ReversesSeq).Scan(&seq)
 	if err != nil {
 		return 0, fmt.Errorf("store: append change: %w", err)

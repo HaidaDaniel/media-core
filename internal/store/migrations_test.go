@@ -28,8 +28,8 @@ func TestMigrationLoadOrdersAndValidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(migs) != 27 {
-		t.Fatalf("embedded migrations = %d, want 27 (0001 baseline, 0002 works/titles, 0003 editions, 0004 identity, 0005 consumption, 0006 progress, 0007 intention/tags, 0008 notes, 0009 ratings, 0010 references, 0011 relations, 0012 imports, 0013 release bindings, 0014 artwork, 0015 library, 0016 library api, 0017 translation version identity, 0018 acquisition, 0019 acquisition refresh token, 0020 import external editions, 0021_watch_links.sql, 0022_chapter_keys.sql, 0023_watch_inventory.sql, 0024_watch_replay.sql, 0025_work_catalog_links.sql, 0026_change_log.sql, 0027_catalog_changes.sql)", len(migs))
+	if len(migs) != 28 {
+		t.Fatalf("embedded migrations = %d, want 28 (0001 baseline, 0002 works/titles, 0003 editions, 0004 identity, 0005 consumption, 0006 progress, 0007 intention/tags, 0008 notes, 0009 ratings, 0010 references, 0011 relations, 0012 imports, 0013 release bindings, 0014 artwork, 0015 library, 0016 library api, 0017 translation version identity, 0018 acquisition, 0019 acquisition refresh token, 0020 import external editions, 0021_watch_links.sql, 0022_chapter_keys.sql, 0023_watch_inventory.sql, 0024_watch_replay.sql, 0025_work_catalog_links.sql, 0026_change_log.sql, 0027_catalog_changes.sql, 0028_link_changes.sql)", len(migs))
 	}
 	if migs[0].Version != 1 || migs[0].Name != "0001_schema.sql" {
 		t.Fatalf("migration 1 = %+v, want version 1 named 0001_schema.sql", migs[0])
@@ -109,6 +109,9 @@ func TestMigrationLoadOrdersAndValidates(t *testing.T) {
 	if migs[26].Version != 27 || migs[26].Name != "0027_catalog_changes.sql" {
 		t.Fatalf("migration 27 = %+v", migs[26])
 	}
+	if migs[27].Version != 28 || migs[27].Name != "0028_link_changes.sql" {
+		t.Fatalf("migration 28 = %+v", migs[27])
+	}
 	for _, m := range migs {
 		if strings.TrimSpace(m.SQL) == "" {
 			t.Fatalf("migration %s SQL is empty", m.Name)
@@ -147,8 +150,8 @@ func TestMigrationRunAppliesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunMigrations: %v", err)
 	}
-	if version != 27 {
-		t.Fatalf("schema version = %d, want 27", version)
+	if version != 28 {
+		t.Fatalf("schema version = %d, want 28", version)
 	}
 	for _, want := range []struct {
 		version int
@@ -181,6 +184,7 @@ func TestMigrationRunAppliesOnce(t *testing.T) {
 		{25, "0025_work_catalog_links.sql"},
 		{26, "0026_change_log.sql"},
 		{27, "0027_catalog_changes.sql"},
+		{28, "0028_link_changes.sql"},
 	} {
 		var name, appliedAt string
 		if err := db.QueryRow(`SELECT name, applied_at FROM schema_migrations WHERE version = ?`, want.version).Scan(&name, &appliedAt); err != nil {
@@ -206,15 +210,15 @@ func TestMigrationRunRepeatIsNoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second RunMigrations: %v", err)
 	}
-	if version != 27 {
-		t.Fatalf("schema version = %d, want 27", version)
+	if version != 28 {
+		t.Fatalf("schema version = %d, want 28", version)
 	}
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatalf("read ledger: %v", err)
 	}
-	if count != 27 {
-		t.Fatalf("ledger rows = %d, want 27", count)
+	if count != 28 {
+		t.Fatalf("ledger rows = %d, want 28", count)
 	}
 }
 
@@ -227,8 +231,8 @@ func TestMigrationRunRollsBackInvalid(t *testing.T) {
 		t.Fatalf("baseline RunMigrations: %v", err)
 	}
 	bad := migration{
-		Version: 28,
-		Name:    "0028_bad.sql",
+		Version: 29,
+		Name:    "0029_bad.sql",
 		SQL:     "CREATE TABLE rollback_probe (x INTEGER); INSERT INTO rollback_probe VALUES (1); SELECT * FROM no_such_table;",
 	}
 	if err := applyMigration(db, bad); err == nil {
@@ -245,8 +249,8 @@ func TestMigrationRunRollsBackInvalid(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatalf("read ledger: %v", err)
 	}
-	if count != 27 {
-		t.Fatalf("ledger rows = %d, want 27 (failed migration must not be recorded)", count)
+	if count != 28 {
+		t.Fatalf("ledger rows = %d, want 28 (failed migration must not be recorded)", count)
 	}
 }
 

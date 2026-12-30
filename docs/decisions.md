@@ -403,3 +403,19 @@ Capture active title states before and after each correction inside the
 write transaction. An ignored detail insert also aborts the command. Old
 catalog events remain without detail. Reconstruction from current state
 would incorrectly attribute later edits to earlier commands.
+
+## ADR-0034 — Keep a single event for a cross-work change
+
+Accepted for 0202. Schema 28 allows imported evidence without a work
+target. Release bindings, imports and the replaced part of an edge or
+claim have no separate entity revision. SQLite 3.54.1 in the pinned Go
+driver supports dropping these NOT NULL constraints transactionally.
+An insert trigger restricts the exceptions. Do not use a placeholder work
+or attach past imports to the current binding.
+
+Keep secondary endpoints and the lifecycle transition in link_changes.
+A query can test membership with EXISTS on change_targets without counting
+an event twice when both endpoints are editions of the same work. The
+readable export includes the detail table. The view is derived.
+A replacement retains both actions in the same group. Raw payloads,
+labels and actor claims stay out of the change summary.

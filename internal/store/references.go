@@ -312,6 +312,9 @@ func (d *Database) AddReference(ctx context.Context, now time.Time, editionID st
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
 		return Edition{}, err
 	}
+	if err := appendLink(ctx, tx, now, linkChange{op: ReferenceAdded, scope: domain.ScopeEdition, target: editionID, record: id, revision: &revision, from: "absent", to: "active"}); err != nil {
+		return Edition{}, err
+	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision+1)); err != nil {
 		return Edition{}, err
 	}
@@ -394,6 +397,9 @@ func (d *Database) RetireReference(ctx context.Context, now time.Time, editionID
 			}
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+			return Edition{}, err
+		}
+		if err := appendLink(ctx, tx, now, linkChange{op: ReferenceRetired, scope: domain.ScopeEdition, target: editionID, record: referenceID, previous: referenceID, revision: &revision, from: "active", to: "retired"}); err != nil {
 			return Edition{}, err
 		}
 		revision++

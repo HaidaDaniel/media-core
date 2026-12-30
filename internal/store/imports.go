@@ -272,6 +272,21 @@ func (d *Database) InsertEvent(ctx context.Context, in EventInput) (EventOutcome
 		in.DetectionTime, in.WorkHint, in.EditionHint, nowS); err != nil {
 		return EventOutcome{}, fmt.Errorf("store: insert import event: %w", err)
 	}
+	link := linkChange{op: ReleaseImported, record: id, scope: domain.ScopeEdition, from: "absent", to: "pending"}
+	if in.PublicationID != nil {
+		link.canBind = strings.TrimSpace(*in.PublicationID) != ""
+		binding, err := activeBindingTx(ctx, tx, in.Namespace, *in.PublicationID)
+		if err != nil {
+			return EventOutcome{}, err
+		}
+		if binding != nil {
+			link.target = binding.EditionID
+			link.to = "bound"
+		}
+	}
+	if err := appendLink(ctx, tx, in.CreatedAt, link); err != nil {
+		return EventOutcome{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return EventOutcome{}, fmt.Errorf("store: commit import event: %w", err)
 	}

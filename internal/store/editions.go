@@ -314,6 +314,10 @@ func (d *Database) ListEditions(ctx context.Context, workID string) ([]Edition, 
 // supersedes it; the superseding correction row itself is live. A
 // past-dated observation never overtakes a newer one.
 func (d *Database) currentPublication(ctx context.Context, editionID string) (*PublicationObservation, error) {
+	return publicationOn(ctx, d.db, editionID)
+}
+
+func publicationOn(ctx context.Context, q queryer, editionID string) (*PublicationObservation, error) {
 	var (
 		p          PublicationObservation
 		observedAt string
@@ -322,7 +326,7 @@ func (d *Database) currentPublication(ctx context.Context, editionID string) (*P
 		supersedes sql.NullString
 		value      string
 	)
-	err := d.db.QueryRowContext(ctx, `
+	err := q.QueryRowContext(ctx, `
 		SELECT o.id, o.value, o.observed_at, o.recorded_at, o.source, o.provenance, o.supersedes_id
 		FROM publication_observations o
 		WHERE o.edition_id = ?
@@ -579,12 +583,30 @@ func (d *Database) RecordPublication(ctx context.Context, now time.Time, edition
 			return Edition{}, fmt.Errorf("%w: %s is already superseded", ErrSupersedeConflict, *in.SupersedesID)
 		}
 	}
+	before, err := publicationOn(ctx, tx, editionID)
+	if err != nil {
+		return Edition{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO publication_observations (id, edition_id, value, observed_at, recorded_at, source, provenance, supersedes_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, editionID, string(in.Value), instantUTC(observedAt), instantUTC(now), in.Source, in.Provenance, in.SupersedesID); err != nil {
 		return Edition{}, fmt.Errorf("store: insert publication observation: %w", err)
 	}
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+		return Edition{}, err
+	}
+	after, err := publicationOn(ctx, tx, editionID)
+	if err != nil {
+		return Edition{}, err
+	}
+	if after == nil {
+		return Edition{}, fmt.Errorf("store: missing publication after write")
+	}
+	var previous string
+	if before != nil {
+		previous = before.ID
+	}
+	if err := appendEditionObservation(ctx, tx, now, PublicationRecorded, editionID, revision, id, previous, after.ID); err != nil {
 		return Edition{}, err
 	}
 	if err := tx.Commit(); err != nil {

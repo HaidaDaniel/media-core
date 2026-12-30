@@ -1,5 +1,9 @@
 # Progress
 
+### 0202 · Relationship and release history
+
+In verification. TestLinkChangeMixedEnvelope accepted two events and found no corresponding changes before implementation.
+
 ### 0201 · Catalog history
 
 Done. Schema 27 retains the catalog details for title, archive and

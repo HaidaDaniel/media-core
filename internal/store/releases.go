@@ -192,6 +192,10 @@ func (d *Database) BindReleaseBinding(ctx context.Context, namespace, publicatio
 		id, namespace, publicationID, editionID, BindingStateActive, actor, instantUTC(now)); err != nil {
 		return ReleaseBinding{}, fmt.Errorf("store: insert release binding: %w", err)
 	}
+	link := linkChange{op: ReleaseBound, scope: domain.ScopeEdition, record: id, target: editionID, from: "absent", to: "active"}
+	if err := appendLink(ctx, tx, now, link); err != nil {
+		return ReleaseBinding{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return ReleaseBinding{}, fmt.Errorf("store: commit release binding: %w", err)
 	}
@@ -251,6 +255,16 @@ func (d *Database) RebindReleaseBinding(ctx context.Context, namespace, publicat
 		id, namespace, publicationID, newEditionID, BindingStateActive, actor, instantUTC(now), replacesID); err != nil {
 		return ReleaseBinding{}, fmt.Errorf("store: insert replaced release binding: %w", err)
 	}
+	link := linkChange{op: ReleaseBound, scope: domain.ScopeEdition, record: id, target: newEditionID, from: "absent", to: "active"}
+	if existing != nil {
+		link.op = ReleaseRebound
+		link.previous = existing.ID
+		link.other = existing.EditionID
+		link.from = "active"
+	}
+	if err := appendLink(ctx, tx, now, link); err != nil {
+		return ReleaseBinding{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return ReleaseBinding{}, fmt.Errorf("store: commit rebind: %w", err)
 	}
@@ -284,6 +298,10 @@ func (d *Database) RevokeReleaseBinding(ctx context.Context, namespace, publicat
 		`UPDATE import_bindings SET state = ?, revoked_by = ?, revoked_at = ? WHERE id = ?`,
 		BindingStateRevoked, actor, instantUTC(now), existing.ID); err != nil {
 		return fmt.Errorf("store: revoke release binding: %w", err)
+	}
+	link := linkChange{op: ReleaseRevoked, scope: domain.ScopeEdition, record: existing.ID, previous: existing.ID, target: existing.EditionID, from: "active", to: "revoked"}
+	if err := appendLink(ctx, tx, now, link); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit release binding revoke: %w", err)
