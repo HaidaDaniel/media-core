@@ -182,4 +182,55 @@ func TestReadingAnchorPublication(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+	req.RequestID = "back_to_original"
+	*req.ExpectedRevision = 2
+	req.Anchor = a
+	req.Anchor.Offset = 1
+	resp, raw = doJSON(t, srv, "POST", path, h, req)
+	if resp.StatusCode != 409 {
+		t.Errorf("source 2 -> translation 4 -> source 1 without reread: %d %s", resp.StatusCode, raw)
+	}
+}
+func TestReadingAnchorConfirmedOrder(t *testing.T) {
+	srv, svc, db := startLibraryServer(t)
+	h, _ := browserSession(t, srv)
+	_, id, rev := seedContent(t, svc, "reorder", "n164r", map[int]string{1: "once", 3: "three"})
+	ctx := t.Context()
+	st, err := library.New(db.DB(), filepath.Join(filepath.Dir(srv.cfg.StateDir), "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := st.Source(ctx, "narou", "n164r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := st.ChapterOrder(ctx, src.SourceID, rev, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order.Entries[0], order.Entries[1] = order.Entries[1], order.Entries[0]
+	if _, err = st.ConfirmChapterOrder(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/library-browser/editions/" + id + "/reading-anchor"
+	for i, n := range []int{1, 3} {
+		ch, err := svc.ReadChapterForReader(ctx, id, "narou", "n164r", rev, n, 1, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := app.ReadingAnchor{Provider: "narou", SourceID: "n164r", ContentRevision: rev, Chapter: n, ChapterKey: ch.ChapterKey, TextSHA256: ch.SourceSHA256}
+		r := int64(i)
+		req := app.SaveAnchorRequest{RequestID: ch.ChapterKey, AnchorUpdate: app.AnchorUpdate{ExpectedRevision: &r, Anchor: a}}
+		resp, raw := doJSON(t, srv, "POST", path, h, req)
+		if i == 0 {
+			expectSuccess(t, resp, raw)
+			continue
+		}
+		if resp.StatusCode != 409 {
+			t.Fatalf("confirmed [3,1], 1 to 3 without reread: %d %s", resp.StatusCode, raw)
+		}
+		req.Reread = true
+		resp, raw = doJSON(t, srv, "POST", path, h, req)
+		expectSuccess(t, resp, raw)
+	}
 }

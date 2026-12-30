@@ -138,13 +138,16 @@ func (d *Database) SaveReadingAnchor(ctx context.Context, now time.Time, id stri
 	if err != nil {
 		return out, err
 	}
-	if b := old.Anchor; b != nil && b.Provider == a.Provider && b.SourceID == a.SourceID {
-		same := b.ChapterKey == a.ChapterKey
-		if same && old.RelocationRequired && (!u.Relocate || a.Paragraph != 0 || a.Offset != 0) {
-			return out, ErrAnchorRelocate
+	if err := checkReadingMove(ctx, tx, source, old, u); err != nil {
+		return out, err
+	}
+	if b := old.Anchor; b != nil && (b.Provider != a.Provider || b.SourceID != a.SourceID || b.Selection != a.Selection) {
+		target, err := loadReadingStatus(ctx, tx, id, &AnchorScope{Provider: a.Provider, SourceID: a.SourceID, Selection: a.Selection})
+		if err != nil {
+			return out, err
 		}
-		if !u.Reread && (a.Chapter < b.Chapter || same && !old.RelocationRequired && b.TextSHA256 == a.TextSHA256 && (a.Paragraph < b.Paragraph || a.Paragraph == b.Paragraph && a.Offset < b.Offset)) {
-			return out, ErrAnchorBackward
+		if err := checkReadingMove(ctx, tx, source, target, u); err != nil {
+			return out, err
 		}
 	}
 	if old.Anchor == nil || *old.Anchor != a || u.Complete {
@@ -207,4 +210,40 @@ func (d *Database) SaveReadingAnchor(ctx context.Context, now time.Time, id stri
 		return out, err
 	}
 	return out, tx.Commit()
+}
+
+// Compare both the last edition position and the one we are replacing.
+// A chapter number is a legacy alias. Only a confirmed order can tell
+// whether a move in the current inventory is forward.
+func checkReadingMove(ctx context.Context, tx *sql.Tx, source string, old ReadingStatus, u AnchorUpdate) error {
+	a, b := u.Anchor, old.Anchor
+	if b == nil || a.Provider != b.Provider || a.SourceID != b.SourceID {
+		return nil
+	}
+	if b.ChapterKey == a.ChapterKey {
+		if old.RelocationRequired && (!u.Relocate || a.Paragraph != 0 || a.Offset != 0) {
+			return ErrAnchorRelocate
+		}
+		if !old.RelocationRequired && !u.Reread && a.Selection == b.Selection && a.TextSHA256 == b.TextSHA256 && (a.Paragraph < b.Paragraph || a.Paragraph == b.Paragraph && a.Offset < b.Offset) {
+			return ErrAnchorBackward
+		}
+		return nil
+	}
+	if u.Reread {
+		return nil
+	}
+	var forward bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM content_sources s
+ JOIN chapter_order dst ON dst.source_id=s.id AND dst.revision_id=s.current_revision AND dst.number=?
+ JOIN chapter_order prev ON prev.source_id=s.id AND prev.revision_id=dst.revision_id AND prev.generation=dst.generation AND prev.number=?
+ WHERE s.id=? AND dst.position>prev.position AND dst.generation=(
+ SELECT MAX(generation) FROM chapter_order WHERE source_id=s.id AND revision_id=s.current_revision))`, a.Chapter, b.Chapter, source).Scan(&forward)
+	if err != nil {
+		return err
+	}
+	if !forward {
+		return ErrAnchorBackward
+	}
+	return nil
 }
