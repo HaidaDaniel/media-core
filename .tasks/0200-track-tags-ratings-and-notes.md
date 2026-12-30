@@ -1,6 +1,6 @@
 # Task 0200 - Track tag, rating and note revisions
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

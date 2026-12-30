@@ -1,5 +1,25 @@
 # Progress
 
+### 0200 · Tag, rating and note history
+
+Done. Tag assignments, rating observations and note revisions now link to
+the same transaction as their change records. A normalized duplicate or
+missing detach creates no change. Detaching a nonexistent tag leaves the
+dictionary unchanged. Retraction records the resulting note revision.
+TestAnnotationChanges initially found zero tag events instead of three.
+After reopen it found three tag events, three rating events including an
+explicit clear and a historical value, and four note events. The same
+tag on an edition stayed separate. An identical long note on another
+work survived retraction. Only IDs and revisions are recorded in history.
+TestAnnotationChangeRollback preserved no orphan note on append failure.
+Both tests passed three times with the race detector.
+TestTagReplayAndErrors with an additional count observed one event on
+retry. Store, app and MCP tests passed on a synthetic library.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798618061218-o7y5jy","status":"done","commitIds":["f1aa0ddc4a6ac4d1b05f9074f811c14755cb5a6d"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. Tag assignments, rating observations and note revisions now link to","evidence":["evidence-1798618105930-kxlp10"],"diffId":"candidate:87984325404a963316c2fa7bbb47e234b836e7ad32f822e00387a560abeab2c3"}
+```
+
 ### 0199 · Reading and intention history
 
 Done. Progress writes and retractions, consumption and intention changes now
