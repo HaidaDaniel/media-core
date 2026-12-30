@@ -355,3 +355,20 @@ the affected scope send the unchanged preview to `confirm_access` with
 review. On a lost response read the status before deciding again.
 Only the web or CLI owner can resume or unlock. Issuance, rotation and
 revocation remain local. A pause does not cancel queued jobs.
+
+### Optional progress and rating proposals
+
+Use `propose_edits` with a new request ID and the same edits array as
+`preview_edits`. Reuse both exactly on retry. Full, admin, editor and
+assistant can propose. The assistant can only read and submit proposals.
+Direct owner edits do not need a proposal. Read `list_proposals` with an
+optional status and pass next as before. Only full owners see other
+clients' submissions. Review the proposer, work and edition, expiry,
+current and proposed values. With explicit approval use `decide_proposal`
+with seq, version, action approve or reject, and confirm set to true.
+
+Only applied indicates a saved batch. Rejected, expired and stale have
+no library effect. A pending proposal expires after 24 hours. Refresh
+after conflict and never approve an obsolete diff. Use receipt.group_id
+with `preview_edits` for undo. Roles and locks are checked again on
+decision. Web owners can reject while MCP writes are paused.

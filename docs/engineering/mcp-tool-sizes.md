@@ -101,3 +101,6 @@ The new description, input, output, error and descriptor sizes are 238, 1145,
 | confirm_access | 0242 | —/148 | —/571 | —/346 | —/158 | —/1243 | error | 1344 | 256 |
 | get_access | 0242 | —/143 | —/89 | —/990 | —/242 | —/1395 | ok | 1472 | 320 |
 | preview_access | 0242 | —/173 | —/301 | —/437 | —/400 | —/1088 | ok | 1152 | 512 |
+| decide_proposal | 0231 | —/157 | —/258 | —/2848 | —/163 | —/3441 | error | 3520 | 256 |
+| list_proposals | 0231 | —/147 | —/116 | —/2999 | —/86 | —/3439 | ok | 3520 | 192 |
+| propose_edits | 0231 | —/159 | —/480 | —/2848 | —/160 | —/3664 | error | 3776 | 256 |

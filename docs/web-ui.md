@@ -285,3 +285,14 @@ library edits. Each decision has a confirmation dialog. Review the scope
 again after a conflict. A failed status read is shown as unknown.
 Web owners can resume writes and lift individual locks during a pause.
 New installations allow full access. Existing jobs continue running.
+
+### Review proposed progress and ratings
+
+On the edition page preview a chapter and rating together. Choose
+«Сохранить обе правки» to commit directly or «Предложить без сохранения»
+to send a proposal. A lost response can be retried with the same ID.
+Open «Предложения правок» in history to filter by status. Review the
+original snapshot, proposer and expiration before accepting or declining.
+Escape cancels a dialog before submission. A stale proposal cannot overwrite
+a later manual edit. Applied proposals link to the saved history group
+and its undo preview.

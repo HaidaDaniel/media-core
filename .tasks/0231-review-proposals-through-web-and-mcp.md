@@ -1,7 +1,7 @@
 # Task 0231 - Review optional proposals through web and MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -28,6 +28,17 @@ Expose optional proposal creation, listing, diff, accept and decline on equal te
 
 ## Files allowed to edit
 
+- internal/mcp/policy.go
+- internal/store/write_policy.go
+- internal/mcp/batch_reads_test.go
+- internal/mcp/size_test.go
+- docs/engineering/mcp-tool-sizes.md
+- tests/contracts/parity_test.go
+- tests/contracts/proposals_test.go
+- web/src/history/BatchEdit.tsx
+- web/src/history/UndoDialog.tsx
+- web/src/history/history.css
+- web/src/history/ClientAccess.tsx
 - internal/httpapi/proposals.go
 - internal/httpapi/proposals_test.go
 - internal/mcp/proposals.go
@@ -107,5 +118,6 @@ Expose optional proposal creation, listing, diff, accept and decline on equal te
 
 ## Notes
 
+- Use the existing batch preview and diff renderer, MCP authorization and limits, and a shared database for real Web to MCP tests. Keep direct confirmation intact.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

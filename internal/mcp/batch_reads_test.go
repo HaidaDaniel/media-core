@@ -212,7 +212,7 @@ func TestMCPWriteHints(t *testing.T) {
 		t.Fatal(err)
 	}
 	external := map[string]bool{"change_watch": true, "confirm_watch": true, "discover_book": true, "create_entry": true, "create_download_job": true, "request_downloads": true, "set_acquisition_policy": true}
-	additive := map[string]bool{"bind_release": true, "import_releases": true, "create_translation_draft": true, "import_translation": true}
+	additive := map[string]bool{"propose_edits": true, "bind_release": true, "import_releases": true, "create_translation_draft": true, "import_translation": true}
 	for _, tool := range result.Tools {
 		a := tool.Annotations
 		if a == nil {

@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **110 operation rows** (110 mapped and 0 pending) covering every registered browser-visible product route in
+The snapshot contains **114 operation rows** (114 mapped and 0 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across all production Go files under `internal/httpapi`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
@@ -26,14 +26,16 @@ actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows ma
 
 [Wire measurements](mcp-tool-sizes.md) cover every tool at 0227. Keep the per-tool limits and action registry current together.
 
-With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238, 0237, 0240, 0221 and 0223, 0212, 0224, 0225, 0226, 0242 mapped, the MCP surface is **72 tools** including **40 read-only** and **32 write** tools. The live in-memory
+With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238, 0237, 0240, 0221 and 0223, 0212, 0224, 0225, 0226, 0242, 0231 mapped, the MCP surface is **75 tools** including **41 read-only** and **34 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_access`, `preview_access`, `get_download_plan`, `list_inbox`, `preview_inbox`, `preview_edits`, `find_missing_artwork`, `preview_watch`, `export_book` (actions `preview`, `chunk`), `get_reading_position`, `list_bookmarks`, `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `read_translation` (actions `versions`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
+Read-only tools: `list_proposals`, `get_access`, `preview_access`, `get_download_plan`, `list_inbox`, `preview_inbox`, `preview_edits`, `find_missing_artwork`, `preview_watch`, `export_book` (actions `preview`, `chunk`), `get_reading_position`, `list_bookmarks`, `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `read_translation` (actions `versions`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
+| `propose_edits` | single action |
+| `decide_proposal` | `approve`, `reject` |
 | `confirm_access` | single action |
 | `create_translation_draft` | single action |
 | `import_translation` | single action |
@@ -100,7 +102,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240`, `0221`, `0223`, `0212`, `0224`, `0225`, `0226`, `0232`, `0242` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240`, `0221`, `0223`, `0212`, `0224`, `0225`, `0226`, `0232`, `0242`, `0231` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -181,6 +183,10 @@ confirmation, and note strings are in each row of the fixture.
 | `op.access.preview.unlock` | History and work access controls | `POST /api/v1/access/preview` | `Service.PreviewAccess` | `preview_access` / `unlock` | read, Owner recovery via web or local CLI | TestClientPolicyParity; TestAccessCredentials | `0242` |
 | `op.access.preview.assign` | History and work access controls | `POST /api/v1/access/preview` | `Service.PreviewAccess` | `preview_access` / `assign` | read, No grant changes | TestClientPolicyParity; TestAccessCredentials | `0242` |
 | `op.access.confirm` | History and work access controls | `POST /api/v1/access/confirm` | `Service.ConfirmAccess` | `confirm_access` | write, Explicit review and five-minute confirmation | TestClientPolicyParity; TestAccessCredentials | `0242` |
+| `op.proposal.list` | History proposals and edition batch review | `GET /api/v1/proposals` | `Service.ListProposals` | `list_proposals` | read, No side effects | TestProposalParity; TestProposalCredentials | `0231` |
+| `op.proposal.submit` | History proposals and edition batch review | `POST /api/v1/proposals` | `Service.ProposeEdits` | `propose_edits` | write, Explicit submission only | TestProposalParity; TestProposalCredentials | `0231` |
+| `op.proposal.approve` | History proposals and edition batch review | `POST /api/v1/proposals/decision` | `Service.DecideProposal` | `decide_proposal` / `approve` | write, Explicit decision on reviewed proposal | TestProposalParity; TestProposalCredentials | `0231` |
+| `op.proposal.reject` | History proposals and edition batch review | `POST /api/v1/proposals/decision` | `Service.DecideProposal` | `decide_proposal` / `reject` | write, Explicit decision on reviewed proposal | TestProposalParity; TestProposalCredentials | `0231` |
 
 ### Releases
 
@@ -318,6 +324,10 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.access.preview.unlock` | Web owner recovery for an existing lock | Reject invalid scope, revoked client or stale intent. MCP cannot lift its blocks. | `tests/contracts/fixtures/web_mcp_inventory.json#op.access.preview.unlock` | `0242` |
 | `op.access.preview.assign` | Another active client and supported profile | Reject invalid scope, revoked client or stale intent. MCP cannot lift its blocks. | `tests/contracts/fixtures/web_mcp_inventory.json#op.access.preview.assign` | `0242` |
 | `op.access.confirm` | Exact actor, intent, policy revision and unexpired token. Web or CLI only for recovery. | Reject invalid scope, revoked client or stale intent. MCP cannot lift its blocks. | `tests/contracts/fixtures/web_mcp_inventory.json#op.access.confirm` | `0242` |
+| `op.proposal.list` | Optional status and exclusive cursor | Refuse wrong role, stale decision or invalid fields. Restricted clients see only their proposals. | `tests/contracts/fixtures/web_mcp_inventory.json#op.proposal.list` | `0231` |
+| `op.proposal.submit` | Request ID and 1–16 typed edits | Refuse wrong role, stale decision or invalid fields. Restricted clients see only their proposals. | `tests/contracts/fixtures/web_mcp_inventory.json#op.proposal.submit` | `0231` |
+| `op.proposal.approve` | Active grant, target policy and exact version | Refuse wrong role, stale decision or invalid fields. Restricted clients see only their proposals. | `tests/contracts/fixtures/web_mcp_inventory.json#op.proposal.approve` | `0231` |
+| `op.proposal.reject` | Active grant, target policy and exact version | Refuse wrong role, stale decision or invalid fields. Restricted clients see only their proposals. | `tests/contracts/fixtures/web_mcp_inventory.json#op.proposal.reject` | `0231` |
 | `op.relation.propose` | Scope work/edition, relation type enum, from_id, to_id, provenance and expected_revision; symmetric relation guard uses lower-sorting work revision; confidence is never confirmation. | Invalid type/scope/shape invalid_argument; stale revision conflict; server failure keeps form input. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.propose` | 0195 |
 | `op.relation.create_confirmed` | Validate the same endpoints, provenance and revision as a proposal. Apply the confirmed state checks immediately. MCP requires confirmation=true and a nonblank user_instruction. | Reject invalid provenance or a stale revision without creating a proposal. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.create_confirmed` | `0232` |
 | `op.relation.confirm` | relation_id from path; confirmation flag and user_instruction required by shared/MCP guard; cycle check runs at confirmation; expected_revision guard. | Missing confirmation/user_instruction invalid_argument; cycle or stale revision conflict; prior state stays intact. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.confirm` | 0195 |
@@ -444,13 +454,7 @@ MCP rejects resume and unlock even when a client knows the action name. Verify u
 
 ## Pending scopes and ownership
 
-Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
-pending operation rows and the durable future features named by the plan; they are not implemented by 0195,
-0196, 0218, 0219, 0220, 0222, 0206 or 0238.
-
-| Task | Title | Surface | Owner note |
-| --- | --- | --- | --- |
-| `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
+No outstanding web-to-MCP task scopes. Proposals remain optional.
 
 ## Composed flows
 

@@ -79,6 +79,11 @@ func startMCPParity(t *testing.T) *mcpDriver {
 		db.Close()
 		t.Fatalf("run migrations: %v", err)
 	}
+	return connectMCPParity(t, db)
+}
+
+func connectMCPParity(t *testing.T, db *store.Database) *mcpDriver {
+	t.Helper()
 	srv := mcp.New(app.NewService(db), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srvT, cliT := mcpsdk.NewInMemoryTransports()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -141,6 +146,7 @@ func titles(jp, ru string) []map[string]any {
 
 // httpDriver talks to the loopback API server with one owner session.
 type httpDriver struct {
+	db     *store.Database
 	base   string
 	cookie string
 	csrf   string
@@ -192,7 +198,7 @@ func startHTTPParity(t *testing.T) *httpDriver {
 		<-done
 	})
 
-	d := &httpDriver{base: "http://" + addr.String(), client: &http.Client{Timeout: 5 * time.Second}}
+	d := &httpDriver{db: db, base: "http://" + addr.String(), client: &http.Client{Timeout: 5 * time.Second}}
 	resp, raw := d.raw(t, http.MethodPost, "/api/v1/session", map[string]string{"owner_secret": secret}, true)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("login failed: %d %s", resp.StatusCode, raw)

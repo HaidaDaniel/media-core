@@ -10,6 +10,7 @@ import {
   type HistoryList,
 } from "./historyApi";
 import "./history.css";
+import { Proposals } from "./Proposals";
 import { ClientAccess } from "./ClientAccess";
 import { UndoDialog } from "./UndoDialog";
 import type { Intent } from "./historyApi";
@@ -555,6 +556,7 @@ function localTime(iso: string | null) {
 export function HistoryPage() {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
+  if (params.has("proposals")) return <Proposals />;
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = new URLSearchParams(params);
@@ -577,6 +579,7 @@ export function HistoryPage() {
     <section className="changes-page" lang="ru">
       <div className="changes-event-top">
         <h2>История изменений</h2>
+        <Link to="/history?proposals">Предложения правок</Link>
         {query && <Link to="/history">Сбросить фильтры</Link>}
       </div>
       <ClientAccess key={params.get("work_id")} work={params.get("work_id") ?? undefined} />

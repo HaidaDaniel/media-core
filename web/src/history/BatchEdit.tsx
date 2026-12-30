@@ -14,6 +14,7 @@ export function BatchEdit({ edition, revision, busy, refresh }: Props) {
   const [chapter, setChapter] = useState("");
   const [rating, setRating] = useState("");
   const [intent, select] = useState<Intent>();
+  const [proposal, setProposal] = useState(0);
   const [path, setPath] = useState("");
   return (
     <details className="edit-batch">
@@ -61,6 +62,12 @@ export function BatchEdit({ edition, revision, busy, refresh }: Props) {
           Проверить изменения
         </Button>
       </form>
+      {proposal > 0 && (
+        <p role="status">
+          Предложение №{proposal} отправлено на проверку.{" "}
+          <Link to="/history?proposals">Проверить статус</Link>
+        </p>
+      )}
       {path && (
         <p role="status">
           Сохранено. <Link to={path}>Открыть изменения</Link>
@@ -70,7 +77,13 @@ export function BatchEdit({ edition, revision, busy, refresh }: Props) {
         <UndoDialog
           intent={intent}
           onClose={() => select(undefined)}
+          onProposed={(seq) => {
+            setProposal(seq);
+            setPath("");
+            select(undefined);
+          }}
           onSaved={(result) => {
+            setProposal(0);
             select(undefined);
             setPath(result.history_path);
             setChapter("");

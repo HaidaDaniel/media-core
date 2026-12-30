@@ -1,5 +1,9 @@
 # Progress
 
+### 0231 · Web and MCP proposal review
+
+In progress. Exercise one library through both clients and an optional assistant key.
+
 ### 0230 · Optional personal edit proposals
 
 Done. TestChangeProposalsUpgrade failed before migration 0037, then checked a populated 36 → 37, rollback on index collision, repeated migration and reopen. Application, store and migrations packages passed. TestProposalRace verified an assistant could submit but could not approve. Two independent connections returned one receipt and two timeline events, 42 → 145 and rating 8 → 42 without rating after group undo. Retry after undo did not reapply. Export held one decision without request hash or raw input.

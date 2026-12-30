@@ -185,3 +185,43 @@ export function previewAccess(change: AccessChange) {
 export function confirmAccess(preview: AccessPreview) {
   return post("/access/confirm", { preview, confirm: true });
 }
+
+export interface Proposal {
+  seq: number;
+  version: string;
+  proposer: string;
+  profile: ClientRole;
+  created_at: number;
+  expires_at: number;
+  plan: { members: EditMember[] };
+  status: "pending" | "applied" | "stale" | "expired" | "rejected";
+  reason?: string;
+  reviewer?: string;
+  decided_at?: number;
+  receipt?: Omit<Commit, "history_path">;
+}
+export type Decision = "approve" | "reject";
+export function proposeEdits(edits: PersonalEdit[], request_id: string) {
+  return post<Proposal>("/proposals", { edits, request_id });
+}
+export function decideProposal(p: Proposal, action: Decision) {
+  return post<Proposal>("/proposals/decision", {
+    seq: p.seq,
+    version: p.version,
+    action,
+    confirm: true,
+  });
+}
+export function listProposals(
+  status: string,
+  before: number,
+  signal: AbortSignal,
+) {
+  const q = new URLSearchParams();
+  if (status) q.set("status", status);
+  if (before) q.set("before", String(before));
+  return get<{ items: Proposal[]; next?: number }>(
+    "/proposals?" + q.toString(),
+    signal,
+  );
+}

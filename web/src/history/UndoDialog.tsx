@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { useNotify } from "../ui/Notifications";
 import {
+  proposeEdits,
   previewEdits,
   confirmEdits,
   type Commit,
@@ -34,7 +35,8 @@ const reasons: Record<string, string> = {
   unsupported: "Для этой записи нет автоматической отмены.",
   manual_relationship: "Проверьте связь на странице произведения.",
   edition_kept: "Удаление издания не поддерживается.",
-  missing_catalog_history: "Для этой старой записи не сохранены прежние значения.",
+  missing_catalog_history:
+    "Для этой старой записи не сохранены прежние значения.",
   manual_identity: "Проверьте издание вручную.",
   work_in_use: "У произведения есть связанные данные.",
   duplicate_title: "Такое название уже используется.",
@@ -122,7 +124,13 @@ function display(v: EditValue, m: EditMember) {
     .join(" · ");
 }
 
-function Diff({ member: m }: { member: EditMember }) {
+export function Diff({
+  member: m,
+  snapshot,
+}: {
+  member: EditMember;
+  snapshot?: boolean;
+}) {
   const t = m.target;
   return (
     <li>
@@ -141,12 +149,12 @@ function Diff({ member: m }: { member: EditMember }) {
       </div>
       <div className="edit-values">
         <div>
-          <small>Сейчас</small>
+          <small>{snapshot ? "На момент предложения" : "Сейчас"}</small>
           {display(m.current, m)}
         </div>
         <span aria-hidden="true">→</span>
         <div>
-          <small>Станет</small>
+          <small>{snapshot ? "Предложено" : "Станет"}</small>
           {display(m.restore, m)}
         </div>
       </div>
@@ -164,8 +172,9 @@ interface Props {
   intent: Intent;
   onClose: () => void;
   onSaved: (out: Commit) => void;
+  onProposed?: (seq: number) => void;
 }
-export function UndoDialog({ intent, onClose, onSaved }: Props) {
+export function UndoDialog({ intent, onClose, onSaved, onProposed }: Props) {
   const batch = "edits" in intent,
     group = "group_id" in intent;
   const notify = useNotify();
@@ -176,6 +185,7 @@ export function UndoDialog({ intent, onClose, onSaved }: Props) {
     "preview" | "ready" | "sending" | "unknown" | "failed"
   >("preview");
   const sending = useRef(false);
+  const proposing = useRef(false);
   const key = useRef("");
   const live = useRef(false);
   useEffect(() => {
@@ -210,7 +220,7 @@ export function UndoDialog({ intent, onClose, onSaved }: Props) {
     };
   }, [intent, attempt]);
 
-  async function confirm() {
+  async function confirm(propose = false) {
     if (
       sending.current ||
       !plan?.token ||
@@ -218,10 +228,21 @@ export function UndoDialog({ intent, onClose, onSaved }: Props) {
     )
       return;
     sending.current = true;
+    proposing.current = propose;
     setProblem("");
     setPhase("sending");
     let result: Commit;
     try {
+      if (propose && "edits" in intent && onProposed) {
+        const item = await proposeEdits(intent.edits, key.current);
+        if (!item?.seq) throw new Error("missing proposal");
+        notify({
+          tone: "success",
+          message: "Предложение отправлено на проверку",
+        });
+        if (live.current) onProposed(item.seq);
+        return;
+      }
       result = await confirmEdits(intent, plan.token, key.current);
       if (!result?.group_id || !result.members?.length)
         throw new Error("missing receipt");
@@ -237,7 +258,9 @@ export function UndoDialog({ intent, onClose, onSaved }: Props) {
       ) {
         setPhase("unknown");
         setProblem(
-          "Ответ не получен. Запись могла сохраниться. Повторите тот же запрос или проверьте историю.",
+          propose
+            ? "Ответ не получен. Проверьте предложения или повторите тот же запрос."
+            : "Ответ не получен. Запись могла сохраниться. Повторите тот же запрос или проверьте историю.",
         );
       } else {
         setPhase("failed");
@@ -276,13 +299,20 @@ export function UndoDialog({ intent, onClose, onSaved }: Props) {
               Проверить заново
             </Button>
           )}
+          {phase === "ready" && batch && onProposed && (
+            <Button onClick={() => void confirm(true)}>
+              Предложить без сохранения
+            </Button>
+          )}
           {(phase === "ready" ||
             phase === "unknown" ||
             phase === "sending") && (
             <Button
               variant="primary"
               disabled={phase === "sending"}
-              onClick={() => void confirm()}
+              onClick={() =>
+                void confirm(phase === "unknown" && proposing.current)
+              }
             >
               {phase === "sending"
                 ? "Сохраняем…"
@@ -316,7 +346,7 @@ export function UndoDialog({ intent, onClose, onSaved }: Props) {
         <>
           <p>
             {batch
-              ? "Сохраним обе правки одновременно."
+              ? "Можно сохранить обе правки сразу или отправить их на проверку."
               : group
                 ? "В обратном порядке будут исправлены все записи группы."
                 : "Будет исправлена только выбранная запись."}{" "}

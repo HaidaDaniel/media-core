@@ -124,6 +124,7 @@ type Targets struct {
 	Works, Editions, Notes, Relations, Claims []string
 	SourceProvider, SourceID                  string
 	Intent                                    EditIntent
+	Proposal                                  int64
 	NewOnly                                   bool
 	Unresolved                                bool
 }
@@ -160,6 +161,14 @@ func (d *Database) unlocked(ctx context.Context, targets Targets) bool {
 	}
 	if targets.SourceProvider != "" || targets.SourceID != "" {
 		editions = append(editions, one("SELECT edition_id FROM content_sources WHERE provider=? AND external_id=?", targets.SourceProvider, targets.SourceID))
+	}
+	if targets.Proposal > 0 {
+		var unlocked bool
+		err := d.db.QueryRowContext(ctx, `SELECT NOT EXISTS(
+ SELECT 1 FROM change_proposals p,json_each(p.plan,'$.members') m
+ JOIN mcp_work_locks l ON l.work_id=json_extract(m.value,'$.target.work_id')
+ WHERE p.seq=?) AND EXISTS(SELECT 1 FROM change_proposals WHERE seq=?)`, targets.Proposal, targets.Proposal).Scan(&unlocked)
+		return err == nil && unlocked
 	}
 	in := targets.Intent
 	for _, edit := range in.Edits {
@@ -206,10 +215,14 @@ type AccessRequest struct {
 	Resolve        func() Targets
 }
 
+func (r AccessRequest) permits(profile string) bool {
+	return FullAccess(profile) || profile == "editor" && r.Personal || profile == "assistant" && r.Tool == "propose_edits"
+}
+
 func (d *Database) PermitMCP(ctx context.Context, r AccessRequest) (func(), error) {
 	// Even if a profile changed after HTTP authentication or while waiting,
 	// only the current grant inside the fence can authorize a handler.
-	if c := connection(ctx); c.ID != "" && !r.Read && !FullAccess(c.Profile) && !(c.Profile == "editor" && r.Personal) {
+	if c := connection(ctx); c.ID != "" && !r.Read && !r.permits(c.Profile) {
 		return nil, d.deny(ctx, r.Tool, "profile")
 	}
 	// The access decision itself rechecks identity and all authorization
@@ -231,7 +244,7 @@ func (d *Database) PermitMCP(ctx context.Context, r AccessRequest) (func(), erro
 		}
 	}()
 	p, err := d.effectiveProfile(ctx)
-	if err != nil || !FullAccess(p) && !(p == "editor" && r.Personal) {
+	if err != nil || !r.permits(p) {
 		return nil, d.deny(ctx, r.Tool, "profile")
 	}
 	var paused, locks bool
