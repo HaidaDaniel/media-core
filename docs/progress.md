@@ -1,5 +1,9 @@
 # Progress
 
+### 0251 · Isolate the systemd packaging probe
+
+In progress. Test identical overrides inside and outside a temporary unit directory.
+
 ### 0244 · Integrated local release rehearsal
 
 Done. [Release handoff and matched rollback](engineering/parity-release-checklist.md) identifies the binaries and rehearsal. Initially the TestParityUpgrade selector found zero tests. The committed test and contract suite now pass. Reviewer codex-review-244a independently confirmed the two-CLI path, old and new hashes, rejection of downgrade, cancelled or incomplete capture and missing storage. The original roots were offline during v3 recovery. The restored 21-byte chapter, observations 41 and 42 and schema 25 rollback matched. No retrospective change log entries. Separate real child termination during staging left no final archive. A fresh 32 MiB pair restored with matching hash.

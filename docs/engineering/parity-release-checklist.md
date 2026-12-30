@@ -56,7 +56,7 @@ set -eu
 python3 scripts/check-planning.py
 go build ./cmd/... ./internal/... ./tests/...
 go vet ./cmd/... ./internal/... ./tests/...
-SYSTEMD_UNIT_PATH=/usr/lib/systemd/system go test -race -count=1 ./cmd/... ./internal/... ./tests/...
+go test -race -count=1 ./cmd/... ./internal/... ./tests/...
 python3 -m unittest discover -s scripts -p 'test_*.py'
 pnpm --dir web exec tsc --noEmit
 pnpm --dir web exec vitest run
@@ -92,7 +92,10 @@ go test -count=1 -v -run '^TestParityUpgrade' ./tests/acceptance
   Go с детектором гонок запускались по группам. На хосте с локальным
   переопределением systemd контрольный пустой ExecStart ошибочно считался
   допустимым. В изолированной проверке пакета все четыре повреждения
-  распознаны. При подготовке 0244 выделена отдельная правка изоляции 0251.
+  распознаны. В [0251](../../.tasks/0251-isolate-systemd-verification-from-local-overrides.md)
+  валидатор ограничен временным каталогом. Тест TestDeploymentUnitSearchPath
+  отклоняет чужое переопределение и принимает то же самое внутри проверяемого
+  набора. Службы и файлы установки не менялись.
   Вывод Vite предупреждает о размере части пакета свыше 500 кБ.
 
 ## Публикация кода

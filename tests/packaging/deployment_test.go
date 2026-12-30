@@ -188,8 +188,35 @@ func verifyUnitsInSandbox(t *testing.T, units map[string]string) (string, error)
 	}
 	sort.Strings(paths)
 	args := append([]string{"verify", "--recursive-errors=no"}, paths...)
-	out, err := exec.Command(analyzer, args...).CombinedOutput()
+	cmd := exec.Command(analyzer, args...)
+	// Explicit unit paths alone still allow matching host drop-ins.
+	// Limit lookup to this fixture, including its optional overrides.
+	cmd.Env = append(os.Environ(), "SYSTEMD_UNIT_PATH="+filepath.Join(base, "units"))
+	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+func TestDeploymentUnitSearchPath(t *testing.T) {
+	const name = "media-core.service"
+	const drop = name + ".d/override.conf"
+	const replacement = "[Service]\nExecStart=\nExecStart=/bin/true\n"
+	foreign := t.TempDir()
+	path := filepath.Join(foreign, drop)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(replacement), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SYSTEMD_UNIT_PATH", foreign)
+	units := map[string]string{name: "[Unit]\nDescription=Fixture\n[Service]\nType=simple\nExecStart=\n"}
+	if _, err := verifyUnitsInSandbox(t, units); err == nil {
+		t.Fatal("an inherited drop-in supplied the missing command")
+	}
+	units[drop] = replacement
+	if out, err := verifyUnitsInSandbox(t, units); err != nil {
+		t.Fatalf("explicit fixture drop-in was ignored: %v (%s)", err, out)
+	}
 }
 
 func TestDeploymentUnitsDetectCorruption(t *testing.T) {
