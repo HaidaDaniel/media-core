@@ -2,7 +2,26 @@
 
 ### 0198 · Transactional change log
 
-In progress. TestChangeLogAtomic failed on schema 25 because change_log did not exist.
+Done. Migration 0026 adds an append-only library log to the existing database.
+The first writer covers AttemptEntry. Before upgrade TestChangeLogAtomic
+could not find change_log. With the migration the forced append failure
+left 0 works, 0 journal entries and 0 events, then 1 of each on commit and
+reopen. TestChangeLogConcurrent committed six groups at one instant.
+TestChangeLogPartAndBounds verified a two-part group and rejected mutation.
+TestChangeLogExportReplay saw one web change after an HTTP MCP retry,
+a changed stdio retry failed, and private fixture markers were absent.
+TestChangeLogUpgrade preserved old data across a failed upgrade and two
+successful runs. TestChangeLogPairedRecovery restored the same work and
+explicit unknown channel. The store, app, migrations and backup suites
+passed. No retroactive attribution or live migration was performed.
+The first review found acquisition_event_state.detail in readable export.
+TestReview198AcquisitionPublicProjection failed on 656bf89 and passed on
+eff35a9. Independent re-review also confirmed rollback on a silently ignored
+insert and sequential parts 1 through 14 over two database handles.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798617552159-l3w8y2","status":"done","commitIds":["656bf8912d8eedc4d8c6b760088c4f97c59dc7c3","eff35a97009423cfd8d730e18c46c38f3a453b5b"],"provenance":{"owner":"codex-next","reviewer":"codex-review-198b","review":"review-1798617632155-yfy7hy"},"reviewFindings":["Resolved diagnostic projection in eff35a9 after review-1798617451185-xdbfdj"],"reason":"Done. Migration 0026 adds an append-only library log to the existing database.","evidence":["evidence-1798617593820-fio255","evidence-1798617614578-art5cx","evidence-1798617672617-9prlhl"],"diffId":"candidate:6609938afd158b5b256ec6aa5505c4d8bee46f9662b2edc7620d2b085cb2eeca"}
+```
 
 ### 0234 · Foliate.js qualification
 
