@@ -1,5 +1,9 @@
 # Progress
 
+### 0244 · Integrated local release rehearsal
+
+In progress. Verify schema upgrade, recovery and rollback without changing services or publishing.
+
 ### 0231 · Web and MCP proposal review
 
 Done. TestProposalParity first returned no such route, then used a common disposable database with a browser owner session and an independent MCP connection. Web → MCP declined. MCP → Web applied 145 and 8 with one receipt, two revisions and two undo members. Both opposing decisions conflicted. TestProposalCredentials blocked a reader, allowed an assistant to submit only, refused approval during a work lock and let a full client apply 8 and directly set 9.
