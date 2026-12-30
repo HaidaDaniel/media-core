@@ -1,5 +1,9 @@
 # Progress
 
+### 0241 · Reproduce lost viewport during rotation
+
+Released unfinished. At 2fd831a run verify-1798637142769-zu6e1a reproduced offset 358 below the 360 px viewport at y=513.5 during a single held write. Keep the failing assertion. Resume after the renderer correction in 0250.
+
 ### 0235 · Offer optional pages with stable locations
 
 Done. Chromium 159.0.8154.6 on 390×844 advanced from page 30 to 31 without saving before the fix. The lazy CSS layout now saves deliberate turns. Paragraph 80 offset 1422 survived 844×390 and 360×740. ArrowRight advanced to 1622, a tap saved once more and reload retained the point. Selection suppressed turns. Four total writes through the last paragraph 160 at offset 2421 remained unchanged across four rotations and a turn at the end. TypeScript, reader unit tests and five browser tests passed. Observer codex-observe-235 additionally held module arrival through chapter navigation. Late success opened chapter 2 in pages. Failure or cancellation retained plain text. All three showed 161 paragraphs, zero anchor writes and zero page errors. Plain scrolling stays default. The isolated Foliate trial still fails its style policy check as expected.
