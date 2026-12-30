@@ -1,7 +1,7 @@
 # Task 0247 - Verify localized reading links, library titles and both Watcher panels
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: bugfix

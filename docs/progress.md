@@ -13,7 +13,7 @@ Done. Chromium passed both dark UI cases including 360px and both history cases 
 In progress. All six cases from run 52710648749 now pass locally on d927aac.
 Verification verify-1798620140726-93bylu found an independent fixture issue.
 Dark UI and reading history require occupied browser ports 8789 and 8787.
-Resume the full suite after 0248. No services may be stopped to free ports.
+0248 passed all four port-sensitive cases. Resume full verification on the managed checkout, retaining the original two commits.
 
 ### 0203 · Cover selection and catalog discovery
 
