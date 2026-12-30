@@ -56,6 +56,7 @@ type undoPlan struct {
 	UndoPreview
 	record  string
 	details func(int64) error
+	release func()
 	write   func(time.Time, JournalInput) (Change, error)
 }
 
@@ -66,6 +67,9 @@ func (d *Database) PreviewUndo(ctx context.Context, seq int64) (UndoPreview, err
 	}
 	defer tx.Rollback()
 	plan, err := d.planUndo(ctx, tx, seq)
+	if plan.release != nil {
+		defer plan.release()
+	}
 	if err != nil {
 		return UndoPreview{}, err
 	}
@@ -103,6 +107,8 @@ func (d *Database) planUndo(ctx context.Context, tx *sql.Tx, seq int64) (undoPla
 	}
 	p.Target.Revision = revision.Int64
 	switch p.Operation {
+	case CoverSelected, CoverRetired:
+		err = d.planCoverUndo(ctx, tx, &p)
 	case ChangeArchived, ChangeUnarchived, ChangeMetadata, ChangeTitles, ChangeEntryCreated:
 		err = d.planCatalogUndo(ctx, tx, &p)
 	case NoteCreated, NoteEdited, NoteRetracted:
@@ -178,6 +184,9 @@ func (d *Database) ApplyUndo(ctx context.Context, now time.Time, target UndoTarg
 		return receipt, nil
 	}
 	plan, err := d.planUndo(ctx, tx, target.Seq)
+	if plan.release != nil {
+		defer plan.release()
+	}
 	if err != nil {
 		return receipt, err
 	}

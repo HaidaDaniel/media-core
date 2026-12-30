@@ -282,6 +282,11 @@ func (s *Service) DiscoverBook(ctx context.Context, workID string, skipCover boo
 		var cover *store.ArtworkInput
 		if len(res.Body) > 0 {
 			ref := Ref(p.ID(), fmt.Sprintf("%s#%x", hit.URL, sha256.Sum256(res.Body)))
+			unlock, err := s.cache.LockSelections()
+			if err != nil {
+				return out, err
+			}
+			defer unlock()
 			protected, err := s.db.AllLocalRefs(ctx)
 			if err != nil {
 				return out, err

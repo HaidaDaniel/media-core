@@ -337,6 +337,11 @@ func (s *Service) Select(ctx context.Context, workID, editionID, token string, r
 	}
 	c := entry.Candidate
 	ref := Ref(c.Provider, fmt.Sprintf("%s#%x", c.SourceURL, sha256.Sum256(entry.Data)))
+	unlock, err := s.cache.LockSelections()
+	if err != nil {
+		return store.ArtworkRecord{}, err
+	}
+	defer unlock()
 	protected, err := s.db.AllLocalRefs(ctx)
 	if err != nil {
 		return store.ArtworkRecord{}, err
@@ -527,6 +532,11 @@ func ParseKind(raw string) (Kind, bool) {
 func (s *Service) ClearCache() (int, int64, error) {
 	s.selectMu.Lock()
 	defer s.selectMu.Unlock()
+	unlock, err := s.cache.LockSelections()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer unlock()
 	return s.cache.Clear()
 }
 

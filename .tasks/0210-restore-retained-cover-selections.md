@@ -1,7 +1,7 @@
 # Task 0210 - Restore retained covers with explicit availability checks
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -36,6 +36,9 @@ Restore a previous manual cover when its bytes are still verifiable or explain h
 - internal/artwork/undo_test.go
 - internal/backup/artwork_test.go
 - docs/engineering/artwork-providers.md
+- internal/artwork/service.go
+- internal/artwork/catalog.go
+- internal/app/undo_test.go
 - .tasks/0210-restore-retained-cover-selections.md
 - docs/progress.md
 
@@ -99,5 +102,6 @@ Restore a previous manual cover when its bytes are still verifiable or explain h
 
 ## Notes
 
+- Reconciled by codex-next before claim. Select, ClearCache and DiscoverBook own the read-protected-refs to cache eviction window. Coordinate those three writers with the restoration transaction across service processes. Exercise the shared app entry point.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

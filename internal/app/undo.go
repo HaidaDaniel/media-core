@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
+
+	"github.com/HaidaDaniel/media-core/internal/artwork"
 
 	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/store"
@@ -38,6 +41,10 @@ func undoError(err error, base MutationBase) error {
 	}
 	e := NewAppError(ErrConflict, "cannot reverse change")
 	e.Details = map[string]any{"reason": reason}
+	var image store.PriorImageUnavailable
+	if errors.As(err, &image) {
+		e.Details["picker_path"] = image.PickerPath
+	}
 	e.RequestID, e.Actor = base.RequestID, base.Actor.Principal
 	return e
 }
@@ -46,7 +53,7 @@ func (s *Service) PreviewUndo(ctx context.Context, seq int64) (store.UndoPreview
 	if seq <= 0 {
 		return store.UndoPreview{}, NewAppError(ErrInvalidArgument, "expected positive sequence")
 	}
-	preview, err := s.db.PreviewUndo(ctx, seq)
+	preview, err := s.db.PreviewUndo(s.undoContext(ctx), seq)
 	return preview, undoError(err, MutationBase{})
 }
 
@@ -61,6 +68,18 @@ func (s *Service) ApplyUndo(ctx context.Context, r UndoRequest) (store.UndoRecei
 		Actor   string
 		Request UndoRequest
 	}{domain.ChangeFrom(ctx).Actor, r})
-	receipt, err := s.db.ApplyUndo(ctx, s.now(), r.Target, store.JournalInput{RequestID: r.RequestID, Operation: "undo_change", RequestHash: hash, Actor: r.Actor.Principal, Origin: string(r.Actor.Origin), Identity: r.Actor.Identity})
+	receipt, err := s.db.ApplyUndo(s.undoContext(ctx), s.now(), r.Target, store.JournalInput{RequestID: r.RequestID, Operation: "undo_change", RequestHash: hash, Actor: r.Actor.Principal, Origin: string(r.Actor.Origin), Identity: r.Actor.Identity})
 	return receipt, undoError(err, r.MutationBase)
+}
+
+// Runtime and MCP configure the same state directory and cache bounds.
+// Keep the store independent of the image provider service.
+func (s *Service) undoContext(ctx context.Context) context.Context {
+	if s.artworkServing {
+		c, err := artwork.NewCache(filepath.Dir(s.db.Path()), artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
+		if err == nil {
+			return store.WithUndoArtwork(ctx, c)
+		}
+	}
+	return ctx
 }

@@ -1,5 +1,9 @@
 # Progress
 
+### 0210 · Restore verified retained artwork
+
+In progress. TestUndoCover covers the original missing API, invalidation, retention, eviction and contention. TestUndoCoverPicker and TestUndoCoverAfterRestore check recovery paths.
+
 ### 0209 · Reverse supported catalog changes
 
 Done. Manual catalog corrections revalidate the retained state, involved targets and later link events. New isolated manual works can be archived after confirmation. No associated edition is deleted.

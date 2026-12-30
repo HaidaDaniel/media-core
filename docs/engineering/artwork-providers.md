@@ -92,3 +92,23 @@ allows re-selection, including after cache clearing. A failed write can
 still be retried within the token lifetime. Previews remain displayable
 until expiration or eviction. Catalog lookup can report partial success
 when titles and adaptations were added but a poster was unavailable.
+
+## Undoing a selection
+
+Undoing a first selection retires that selection. Replacing or retiring
+a previous cover leaves its immutable selection details available.
+A correction reuses the matching cache file in a new row with the
+original provenance and manual flag. The server verifies the owner,
+current selection, revisions, size, declared image type, decoded image,
+provider, source URL and content-derived reference. A missing, evicted,
+legacy unverifiable, corrupt or over-budget file gives
+`prior_image_unavailable` with `picker_path` for the work or edition.
+Choose a new cover on that page. Undo performs no fetch.
+
+Selection, discovery with artwork, explicit cache clearing and undo use a
+nonblocking advisory lock on the state directory. This covers the window
+from reading the protected selections through publishing the database
+change, including separate HTTP and MCP processes. Contention can be
+retried. The lock cannot protect against file changes by outside tools.
+Backups continue to carry only active images. An otherwise valid restore
+may therefore leave older selections unavailable for undo.

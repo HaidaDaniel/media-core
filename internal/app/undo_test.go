@@ -3,6 +3,8 @@ package app
 import (
 	"testing"
 
+	"github.com/HaidaDaniel/media-core/internal/store"
+
 	"github.com/HaidaDaniel/media-core/internal/domain"
 )
 
@@ -72,6 +74,32 @@ func TestUndoCatalogManual(t *testing.T) {
 	mustCreateWork(t, s, "DUPLICATED")
 	r.Confirm = true
 	if _, err = s.ApplyUndo(t.Context(), r); appError(t, err).Details["reason"] != "duplicate_title" {
+		t.Fatal(err)
+	}
+}
+
+func TestUndoCoverPicker(t *testing.T) {
+	s := newTestService(t)
+	w := mustCreateWork(t, s, "Two covers")
+	e := addEdition(t, s, w.ID, domain.KindBook, "Edition")
+	ctx := t.Context()
+	for _, id := range []string{"A", "B"} {
+		_, err := s.db.SaveArtwork(ctx, store.ArtworkInput{WorkID: w.ID, EditionID: &e.ID, Provider: "fixture", ExternalID: id, Title: id, SourceURL: "https://example.org/test", AttributionURL: "https://example.org/", Kind: "book", LocalRef: "missing.img", MIMEType: "image/png", ByteSize: 10, Provenance: "manual"}, s.now(), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, _, err := s.db.TimelineBoundary(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.PreviewUndo(ctx, n)
+	ae := appError(t, err)
+	if ae.Details["reason"] != "prior_image_unavailable" || ae.Details["picker_path"] != "/editions/"+e.ID {
+		t.Fatal(ae.Details)
+	}
+	_, err = NewService(s.db, WithArtworkServing(false)).PreviewUndo(ctx, n)
+	if appError(t, err).Details["reason"] != "artwork_disabled" {
 		t.Fatal(err)
 	}
 }

@@ -10,12 +10,16 @@ import (
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/HaidaDaniel/media-core/internal/store"
+	"golang.org/x/sys/unix"
 )
 
 // Cache bounds. A NAS with a small disk can still hold hundreds of covers;
@@ -279,3 +283,58 @@ func (c *Cache) Stats() (int, int64, error) {
 
 // Bounds exposes the configured limits for operator diagnostics.
 func (c *Cache) Bounds() (int64, int64) { return c.maxBytes, c.maxImage }
+
+// LockSelections serializes the protected-reference snapshot, possible
+// eviction, and selection commit across HTTP and MCP processes. Lock the
+// existing state directory, not the independently replaceable image.
+func (c *Cache) LockSelections() (func(), error) {
+	fd, err := unix.Open(filepath.Dir(c.dir), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		unix.Close(fd)
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, store.ErrLocked
+		}
+		return nil, err
+	}
+	return func() { unix.Close(fd) }, nil
+}
+
+// VerifySelection is called under the selection lock. It performs no
+// eviction, repair, download or metadata refresh.
+func (c *Cache) VerifySelection(r store.ArtworkRecord) bool {
+	if !ValidCacheRef(r.LocalRef) || r.ByteSize <= 0 || r.ByteSize > c.maxImage {
+		return false
+	}
+	_, used, err := c.Stats()
+	if err != nil || used > c.maxBytes {
+		return false
+	}
+	dir, err := unix.Open(c.dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer unix.Close(dir)
+	fd, err := unix.Openat(dir, r.LocalRef, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	f := os.NewFile(uintptr(fd), "cover")
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil || !stat.Mode().IsRegular() || stat.Size() != r.ByteSize {
+		return false
+	}
+	data, err := io.ReadAll(io.LimitReader(f, r.ByteSize+1))
+	if err != nil || int64(len(data)) != r.ByteSize || Ref(r.Provider, fmt.Sprintf("%s#%x", r.SourceURL, sha256.Sum256(data))) != r.LocalRef {
+		return false
+	}
+	format, err := c.validateImage(data, r.MIMEType)
+	if err != nil || format != strings.ToLower(strings.TrimSpace(strings.SplitN(r.MIMEType, ";", 2)[0])) {
+		return false
+	}
+	_, _, err = image.Decode(bytes.NewReader(data))
+	return err == nil
+}

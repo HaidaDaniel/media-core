@@ -3,10 +3,18 @@ package backup
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/store"
 
 	"github.com/HaidaDaniel/media-core/internal/artwork"
 )
@@ -80,4 +88,78 @@ func TestBackupIncludesAndRestoresSelectedCoverBytes(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(other, "media-core.db")); !os.IsNotExist(err) {
 		t.Fatalf("tampered restore published a database: %v", err)
 	}
+}
+
+func TestUndoCoverAfterRestore(t *testing.T) {
+	ctx := t.Context()
+	dir, _ := initState(t)
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now()
+	w, err := db.CreateWork(ctx, now, []store.TitleInput{{Text: "Test", Kind: domain.TitleOriginal, Provenance: "manual"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := artwork.NewCache(dir, artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var img bytes.Buffer
+	if err = png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	var current store.ArtworkRecord
+	for _, title := range []string{"A", "B"} {
+		source := "https://example.org/" + title
+		ref := artwork.Ref("fixture", fmt.Sprintf("%s#%x", source, sha256.Sum256(img.Bytes())))
+		if _, err = cache.Put(ref, img.Bytes(), "image/png", nil); err != nil {
+			t.Fatal(err)
+		}
+		current, err = db.SaveArtwork(ctx, store.ArtworkInput{WorkID: w.ID, Provider: "fixture", ExternalID: title, Title: title, SourceURL: source, AttributionURL: "https://example.org/", Kind: "book", LocalRef: ref, MIMEType: "image/png", ByteSize: int64(img.Len()), Provenance: "manual"}, now, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	seq, _, err := db.TimelineBoundary(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := db.PreviewUndo(store.WithUndoArtwork(ctx, cache), seq)
+	if err != nil || before.Current.ID != current.ID || before.Restore.ID == "" {
+		t.Fatal(before, err)
+	}
+	archive, err := Create(ctx, Options{StateDir: dir, DestDir: t.TempDir(), Name: "undo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := t.TempDir()
+	r, err := Restore(ctx, RestoreOptions{Archive: archive.Path, StateDir: restored})
+	if err != nil || r.ArtworkFiles != 1 {
+		t.Fatal(err, r)
+	}
+	fresh, err := store.Open(restored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	cache, err = artwork.NewCache(restored, artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = store.WithUndoArtwork(ctx, cache)
+	_, err = fresh.PreviewUndo(ctx, seq)
+	var unavailable store.PriorImageUnavailable
+	if !errors.As(err, &unavailable) || unavailable.PickerPath != "/works/"+w.ID {
+		t.Fatal(err)
+	}
+	if _, err = fresh.ApplyUndo(ctx, now, before.Target, store.JournalInput{Operation: "undo_change", RequestID: "retry", Actor: "local", RequestHash: "h"}); !errors.As(err, &unavailable) {
+		t.Fatal(err)
+	}
+	if _, err = fresh.ArtworkByID(ctx, current.ID); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("A available before capture, one restored image B, prior_image_unavailable after restore, B still active")
 }
