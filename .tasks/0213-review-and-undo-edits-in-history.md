@@ -1,6 +1,6 @@
 # Task 0213 - Review and undo changes from the timeline
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

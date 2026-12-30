@@ -1,5 +1,14 @@
 # Progress
 
+### 0213 · Review and undo edits from history
+
+Done. The edition screen and history offer a two-field preview, separate single and group confirmations, clear outcomes and links to the correction. Before implementation the mobile scenario timed out at the missing batch control.
+At a8a742d type checking and all 9 history tests passed, including late preview, same-ID recovery, a later edit and the blocked Watcher group. Chromium e2e/history.spec.ts passed all three scenarios including restart, dropped anime and “mobile batch review, cancellation and undo survive reload”. At 360×740 Escape restored focus without a write, 42 changed to 142, correction links survived reload and the reopened edition showed 42. Unknown replies are retryable while the dialog stays open. Isolated fixtures only.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798638847374-r3e9ou","status":"done","commitIds":["a8a742d325c0a6afea9bf879886d61bb4463b532"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. The edition screen and history offer a two-field preview, separate single and group confirmations, clear outcomes and links to the correction. Before implementation the mobile scenario timed out at the missing batch control.","evidence":["evidence-1798638854946-9w2cqj"],"diffId":"candidate:67e08a5a6a68a47db29e37f0af7ba6ef4e711fc9e7e8bf136aa3225b4250785f"}
+```
+
 ### 0212 · Expose confirmed changes over web and MCP
 
 Done. Web and MCP share preview, confirmation and exact receipt replay for single and grouped changes. Six inventory rows distinguish each step. Earlier adapters returned not_found and unknown tool.
