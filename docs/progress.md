@@ -1,5 +1,9 @@
 # Progress
 
+### 0162 · Read only published translation chapters
+
+In progress. The session originally rejected the translation selector with 400. TestReaderPublished now exercises explicit publication history, unselected drafts, integrity failure and retry.
+
 ### 0209 · Reverse supported catalog changes
 
 Done. Manual catalog corrections revalidate the retained state, involved targets and later link events. New isolated manual works can be archived after confirmation. No associated edition is deleted.
