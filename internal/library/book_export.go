@@ -90,8 +90,9 @@ func (s *Store) ExportIndex(ctx context.Context, edition, provider, external, re
 	if version != "" {
 		index.Language = lang
 		var published bool
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM chapter_publications
-   WHERE edition_id=? AND source_id=? AND language=? AND version_id=?)`, edition, source, lang, version).Scan(&published)
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM translation_versions
+   WHERE id=? AND edition_id=? AND source_id=? AND language=?
+   AND EXISTS (SELECT 1 FROM chapter_publications WHERE version_id=?))`, version, edition, source, lang, version).Scan(&published)
 		if err != nil {
 			return index, err
 		}

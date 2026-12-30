@@ -138,6 +138,11 @@ func TestBookExportPlan(t *testing.T) {
 		seq = selected.Seq
 	}
 	denied(BookExportRequest{Selection: in, Token: plan.Token, AuthorizeExport: true, AcceptOmissions: true}, ErrRevisionConflict)
+	mismatch := in
+	mismatch.Language = "fr"
+	if _, err := svc.PreviewBookExport(ctx, caller, id, mismatch); err == nil {
+		t.Fatal("wrong translation language")
+	}
 	narrow := in
 	narrow.First, narrow.Last = 2, 2
 	if q := preview(narrow); q.Total != 2 || len(q.Chapters) != 1 || q.Chapters[0].Selection != seq || len(q.Omitted) != 0 || q.Language != "ru" {
