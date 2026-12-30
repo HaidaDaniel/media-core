@@ -167,9 +167,18 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     await expect(paragraph(stale,80)).toBeInViewport();
     await move(desktop, 110);
     await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
-    const latest = await status(desktop);
+    let latest = await status(desktop);
     await move(stale, 99);
     await expect(stale.getByText(/Позиция изменилась/)).toBeVisible();
+    expect(await status(desktop)).toEqual(latest);
+    await stale.getByRole("button", {name:"Сверить позицию"}).click();
+    await expect(stale.getByRole("link", {name:/Продолжить с сервера/})).toBeVisible();
+    expect(await status(desktop)).toEqual(latest);
+    await move(desktop,115);
+    await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+    latest = await status(desktop);
+    await stale.getByRole("button", {name:"Сохранить мою позицию"}).click();
+    await expect(stale.getByRole("button", {name:"Сверить позицию"})).toBeVisible();
     expect(await status(desktop)).toEqual(latest);
     await stale.close();
     const lost: string[] = [];
@@ -186,10 +195,15 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     expect(lost).toEqual([lost[0],lost[0]]);
     expect((await status(desktop)).revision).toBe(latest.revision+1);
     expect((await status(desktop)).completed).toBe(0);
+    await move(desktop, 110);
+    await desktop.getByRole("button",{name:"Сверить позицию"}).click();
+    await desktop.getByRole("button",{name:"Сохранить мою позицию"}).click();
+    await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+    expect((await status(desktop)).anchor.paragraph).toBe(110);
     await desktop.goto(origin+"/works/"+workID);
     await desktop.getByRole("link",{name:"С начала",exact:true}).click();
     await expect(desktop.getByRole("heading",{name:"Chapter 1",exact:true})).toBeVisible();
-    expect((await status(desktop)).revision).toBe(latest.revision+1);
+    expect((await status(desktop)).revision).toBe(latest.revision+2);
     const source = { provider: "narou", source_id: "n1234a", language:"ru", title:"Окно", edition_id:edition };
     const session = await desktop.request.get(origin + "/api/v1/session");
     const headers = {Origin:origin,"X-CSRF-Token":(await session.json()).data.csrf_token};
@@ -216,5 +230,8 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     expect(relocated.anchor.offset).toBe(0);
     expect(relocated.relocation_required).toBe(false);
     expect(relocated.completed).toBe(0);
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    expect((await status(desktop)).completed).toBe(1);
   } finally { await context.close(); }
 });

@@ -24,11 +24,28 @@ interface Update {
   request_id: string;
   expected_revision: number;
   anchor: Pin & ReaderLocation;
+  complete?: boolean;
+  edition_revision?: number;
   reread?: boolean;
   relocate?: boolean;
 }
 export type PositionState = "loading" | "ready" | "pending" | "saving" | "saved" | "failed" |
-  "conflict" | "unavailable" | "relocate";
+  "conflict" | "unavailable" | "relocate" | "completed";
+
+export function positionLink(edition: string, a: Pin) {
+  const path = [edition, a.provider, a.source_id, a.content_revision, a.chapter].map(encodeURIComponent).join("/");
+  const query = new URLSearchParams({ key: a.chapter_key });
+  if (a.selection && a.language) {
+    query.set("language", a.language);
+    query.set("selection", String(a.selection));
+  }
+  return "/read/" + path + "?" + query;
+}
+
+export interface Comparison {
+  saved: ReadingStatus;
+  target: Update;
+}
 
 const endpoint = (edition: string) => "/library-browser/editions/" + encodeURIComponent(edition) + "/reading-anchor";
 
@@ -68,7 +85,12 @@ async function writePosition(edition: string, body: Update): Promise<ReadingStat
   const data = reply.data;
   if (!res.ok || !reply.ok || !data?.anchor || !Number.isSafeInteger(data.revision) ||
     data.revision < body.expected_revision || data.anchor.chapter_key !== body.anchor.chapter_key ||
-    data.anchor.text_sha256 !== body.anchor.text_sha256 || !readerLocationsEqual(data.anchor, body.anchor)) {
+    data.anchor.text_sha256 !== body.anchor.text_sha256 || !readerLocationsEqual(data.anchor, body.anchor) ||
+    data.anchor.selection !== body.anchor.selection || data.anchor.version_id !== body.anchor.version_id ||
+    data.anchor.language !== body.anchor.language || data.anchor.chapter !== body.anchor.chapter ||
+    data.anchor.source_id !== body.anchor.source_id || data.anchor.provider !== body.anchor.provider ||
+    data.anchor.content_revision !== body.anchor.content_revision ||
+    (body.complete && (!data.completed || data.revision <= body.expected_revision))) {
     throw new Error("Save unconfirmed");
   }
   return data;
@@ -78,6 +100,7 @@ async function writePosition(edition: string, body: Update): Promise<ReadingStat
 // queue. On transport failure retain the exact operation for an explicit retry.
 class PositionWriter {
   private queued?: ReaderLocation;
+  private lastIntent?: ReaderLocation;
   private attempted?: Update;
   private timer?: number;
   private running = false;
@@ -87,6 +110,7 @@ class PositionWriter {
 
   move(next: ReaderLocation) {
     if (this.blocked) return;
+    this.lastIntent = next;
     this.queued = next;
     this.announce("pending");
     window.clearTimeout(this.timer);
@@ -96,6 +120,27 @@ class PositionWriter {
   retry() {
     this.blocked = false;
     this.flush();
+  }
+
+  complete(location: ReaderLocation) {
+    if (this.running || this.blocked) return;
+    this.attempted = { ...this.body(this.lastIntent ?? location), complete: true, edition_revision: this.status.edition_revision };
+    this.queued = undefined;
+    this.flush();
+  }
+
+  async compare(): Promise<Comparison> {
+    if (!this.attempted || !this.blocked) throw new Error("No conflict");
+    const saved = await readPosition(this.edition);
+    return { saved, target: this.attempted };
+  }
+
+  confirm({ saved, target }: Comparison) {
+    if (!this.blocked || target !== this.attempted || saved.relocation_required) return;
+    this.status = saved;
+    this.attempted = { ...this.body(target.anchor), reread: true, relocate: target.relocate,
+      ...(target.complete ? {complete: true, edition_revision: saved.edition_revision} : {}) };
+    this.retry();
   }
 
   relocate() {
@@ -118,6 +163,7 @@ class PositionWriter {
   }
 
   private async drain() {
+    let completed = false;
     try {
       while (this.attempted || this.queued) {
         if (!this.attempted && this.queued) {
@@ -128,13 +174,17 @@ class PositionWriter {
         const result = await writePosition(this.edition, this.attempted!);
         if (result === "conflict") {
           this.blocked = true;
+          // Never publish another, unseen queued location after confirming this one.
+          if (this.queued && !this.attempted?.complete && !this.attempted?.relocate) this.attempted = this.body(this.queued);
+          this.queued = undefined;
           this.announce("conflict");
           return;
         }
+        completed ||= !!this.attempted?.complete;
         this.status = result;
         this.attempted = undefined;
       }
-      this.announce("saved");
+      this.announce(completed ? "completed" : "saved");
     } catch {
       this.blocked = true;
       this.announce("failed");
@@ -147,6 +197,8 @@ class PositionWriter {
 export function useReadingPosition(edition: string, pin: Pin | undefined, text: string, start: boolean) {
   const [state, setState] = useState<PositionState>(pin ? "loading" : "ready");
   const [initial, setInitial] = useState<ReaderLocation>();
+  const [comparison, setComparison] = useState<Comparison>();
+  const [compareError, setCompareError] = useState(false);
   const writer = useRef<PositionWriter | undefined>(undefined);
   const intent = useRef(0);
   useEffect(() => {
@@ -187,7 +239,24 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
     };
   }, [edition, pin, text, start]);
   return {
-    state, initial,
+    state, initial, edition, comparison, compareError,
+    async compare() {
+      setCompareError(false);
+      try {
+        setComparison(await writer.current?.compare());
+      } catch {
+        setCompareError(true);
+      }
+    },
+    confirm() {
+      if (comparison) writer.current?.confirm(comparison);
+      setComparison(undefined);
+    },
+    complete() {
+      // Layout and focus changes can expose the previous line after reflow.
+      // Only reader intent or the exact restored position may update progress.
+      writer.current?.complete(initial ?? {paragraph:0, offset:0});
+    },
     move(next: ReaderLocation) {
       if (state !== "relocate" && performance.now() < intent.current) writer.current?.move(next);
     },

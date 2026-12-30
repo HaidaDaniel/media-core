@@ -246,6 +246,7 @@ function seedPublications() {
 import (
  "context"
  "os"
+ "strings"
  "github.com/HaidaDaniel/media-core/internal/store"
  "github.com/HaidaDaniel/media-core/internal/library"
 )
@@ -265,6 +266,7 @@ func main() {
   version := must(st.CreateTranslationVersion(ctx, library.CreateTranslationRequest{
    EditionID:src.EditionID, SourceRevision:src.CurrentRevision, Language:"ru", TranslatorRunID:text,
   }))
+  if text == "Первая версия" { text += strings.Repeat("\\nК морю тихо спускался вечер. В окнах зажглись огни.", 130) }
   chapter := must(st.PutTranslationChapter(ctx,version.ID,1,[]byte(text),""))
   if previous > 0 && text == "Закрытый черновик" {
    must(st.PutTranslationChapter(ctx,version.ID,3,[]byte(text),""))
@@ -283,7 +285,7 @@ func main() {
   }
 }
 
-test("published choices stay pinned across reload and never expose a pending chapter", async ({ page }) => {
+test("published choices stay pinned across reload and never expose a pending chapter", async ({ page, browser }) => {
   seedPublications();
   await page.goto(origin + "/login");
   await login(page);
@@ -306,10 +308,10 @@ test("published choices stay pinned across reload and never expose a pending cha
   await expect(article).toHaveAccessibleName("Published translation");
   await expect(article).toHaveAttribute("lang", "ru");
   await choose(/ru #.*earlier/);
-  await expect(article).toHaveText("Первая версия");
+  await expect(article).toContainText("Первая версия");
   const older = page.url();
   await page.reload();
-  await expect(article).toHaveText("Первая версия");
+  await expect(article).toContainText("Первая версия");
   await expect(article).toHaveAccessibleName("Published translation");
   await expect(page.getByText(/Earlier publication/)).toBeVisible();
   await page.getByRole("link", {name:"Read original"}).click();
@@ -327,4 +329,41 @@ test("published choices stay pinned across reload and never expose a pending cha
   await page.goto(bad.href);
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(article).toHaveCount(0);
+
+  const status = async (p: Page) => (await (await p.request.get(origin +
+    "/api/v1/library-browser/editions/" + edition + "/reading-anchor")).json()).data;
+  await page.goto(older);
+  await expect(article).toHaveAccessibleName("Published translation");
+  const before = await status(page);
+  const line = article.locator("p").nth(67);
+  const y = await line.evaluate(el => el.getBoundingClientRect().top);
+  await page.mouse.move(180,420);
+  await page.mouse.wheel(0, Math.round(y-25));
+  await expect(page.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+  const saved = await status(page);
+  expect(saved.revision).toBe(before.revision+1);
+  expect(saved.completed).toBe(before.completed);
+  expect(saved.anchor).toMatchObject({language:"ru", selection:Number(bad.searchParams.get("selection")), paragraph:67});
+  await page.close();
+
+  const desktop = await browser.newPage({viewport:{width:1100,height:800}});
+  try {
+    await desktop.goto(origin + "/login");
+    await login(desktop);
+    await desktop.waitForURL(origin + "/");
+    await desktop.goto(origin + "/works/" + workID);
+    await desktop.getByRole("link",{name:/Продолжить · глава 1/}).click();
+    await expect(desktop).toHaveURL(older);
+    await expect(desktop.getByText(/Earlier publication/)).toBeVisible();
+    await expect(desktop.getByRole("article").locator("p").nth(67)).toBeInViewport();
+    expect(await status(desktop)).toEqual(saved);
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    const completed = await status(desktop);
+    expect(completed.completed).toBe(1);
+    expect(completed.anchor).toEqual(saved.anchor);
+    await desktop.reload();
+    await expect(desktop.getByRole("article")).toBeVisible();
+    expect(await status(desktop)).toEqual(completed);
+  } finally { await desktop.close(); }
 });

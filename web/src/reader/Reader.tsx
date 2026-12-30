@@ -1,4 +1,4 @@
-import { useReadingPosition } from "./anchor";
+import { positionLink, useReadingPosition, type Pin } from "./anchor";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { matchesChoice, PublicationLinks, readerQuery, type Choices } from "./Publications";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -97,7 +97,11 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
 }
 
 function PositionNotice({ position }: { position: ReturnType<typeof useReadingPosition> }) {
+  const comparison = position.comparison;
+  const point = (a: Pin & ReaderLocation) => "глава " + a.chapter + ", абзац " + (a.paragraph + 1) +
+    ", символ " + (a.offset + 1) + (a.selection ? " · " + a.language + " #" + a.selection : " · оригинал");
   const message = {
+    completed: "Глава отмечена как прочитанная",
     loading: "Загружаем позицию…", ready: "", pending: "Позиция не сохранена", saving: "Сохраняем позицию…",
     saved: "Позиция сохранена", failed: "Сохранение не подтверждено", unavailable: "Позиция недоступна. Сохранение отключено.",
     conflict: "Позиция изменилась или вы вернулись назад. Сохранение приостановлено.",
@@ -106,7 +110,20 @@ function PositionNotice({ position }: { position: ReturnType<typeof useReadingPo
   return <div className="reader-meta" aria-live="polite" style={{position:"sticky", top:0, minHeight:"1.6rem", background:"var(--bg)", zIndex:1}}>
     {message && <span>{message}</span>}
     {position.state === "failed" && <Button size="sm" onClick={position.retry}>Повторить сохранение</Button>}
-    {(position.state === "conflict" || position.state === "unavailable") &&
+    {position.state === "conflict" && !comparison && <>
+      <Button size="sm" onClick={position.compare}>Сверить позицию</Button>
+      {position.compareError && <span>Не удалось получить позицию. Повторите сверку.</span>}
+    </>}
+    {position.state === "conflict" && comparison && <div>
+      {comparison.saved.anchor && !comparison.saved.relocation_required &&
+        <a href={positionLink(position.edition, comparison.saved.anchor)}>Продолжить с сервера · {point(comparison.saved.anchor)}</a>}
+      {comparison.saved.relocation_required ? <p>Текст изменился. Откройте новую редакцию со страницы книги.</p> :
+        <p>В этой вкладке · {point(comparison.target.anchor)}. Прогресс может вернуться назад.
+          <Button size="sm" onClick={position.confirm}>{comparison.target.complete ?
+            "Обновить прогресс и отметить главу прочитанной" : "Сохранить мою позицию"}</Button>
+        </p>}
+    </div>}
+    {position.state === "unavailable" &&
       <Button size="sm" onClick={() => window.location.reload()}>Загрузить сохранённую позицию</Button>}
     {position.state === "relocate" && <Button size="sm" onClick={position.relocate}>Начать главу заново</Button>}
   </div>;
@@ -129,10 +146,18 @@ function ChapterView({
   const navigate = useNavigate();
   const { next } = readerQuery(useLocation().search);
   const start = useLocation().hash === "#start";
-  const anchor = useMemo(() => current.chapter_key && !current.translation ? {
-    provider: current.source.provider, source_id: current.source.id, content_revision: current.revision,
-    chapter: current.chapter, chapter_key: current.chapter_key, text_sha256: current.source_sha256,
-  } : undefined, [current]);
+  const anchor = useMemo<Pin | undefined>(() => {
+    if (!current.chapter_key) return;
+    const p = current.translation;
+    const original = {
+      provider: current.source.provider, source_id: current.source.id, content_revision: current.revision,
+      chapter: current.chapter, chapter_key: current.chapter_key, text_sha256: current.source_sha256,
+    };
+    if (!p) return original;
+    if ((p.status === "selected" || p.status === "historical") && p.blob_sha256 && p.selection && p.version_id && p.language) {
+      return {...original, text_sha256:p.blob_sha256, selection:p.selection, language:p.language, version_id:p.version_id};
+    }
+  }, [current]);
   const position = useReadingPosition(current.edition_id, anchor, current.text, start);
   const heading = useRef<HTMLHeadingElement>(null);
   const base = "/read/" + pin(current) + "/";
@@ -186,6 +211,8 @@ function ChapterView({
         position.move(point);
       }}
     />}
+    {anchor && <Button disabled={!["ready","saved","pending"].includes(position.state)}
+      onClick={position.complete}>Отметить главу прочитанной</Button>}
     <nav aria-label="Chapter navigation">
       {current.previous && <Link to={base + current.previous + next}>Previous chapter</Link>}
       {current.next ? <Link to={base + current.next + next}>Next chapter</Link> : <span>End of this revision</span>}

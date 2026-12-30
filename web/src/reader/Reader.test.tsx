@@ -195,3 +195,11 @@ it("rejects another publication even when the URL matches the chapter and langua
   await screen.findByRole("alert");
   expect(screen.queryByRole("article")).toBeNull();
 });
+
+it("leaves reading available without allowing completion after a position read fails", async () => {
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, chapter_key:"third" }).mockRejectedValueOnce(new Error("offline"));
+  openReader();
+  await screen.findByText(/Сохранение отключено/);
+  expect(await screen.findByRole("article")).toBeTruthy();
+  expect((screen.getByRole("button",{name:"Отметить главу прочитанной"}) as HTMLButtonElement).disabled).toBe(true);
+});

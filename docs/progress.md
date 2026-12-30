@@ -1,5 +1,9 @@
 # Progress
 
+### 0165 · Continue a specific publication across devices
+
+In progress. Check closed sessions, conflicts and intentional completion on synthetic originals and translations.
+
 ### 0236 · Resume original texts across devices
 
 Done. Before the fix the 390×844 fixture reached paragraph 80 of chapter 2 but the server reported no anchor. At 612a14a, Chromium 159.0.8154.6 with Playwright 1.65.1 on a local packaged service restored the exact character beyond offset 500 of paragraph 80, between 32 and 160 CSS pixels from the top, after reload and after signing in at 1100×800 with a 28 px font. A stale tab could not overwrite the later position. A dropped response received one retry using the same ID and incremented the position revision once. A new original required an explicit return to paragraph zero. No chapter was marked complete. Page close is best-effort until the server acknowledges. Physical devices and NAS were not accessed. TypeScript, reader Vitest and the browser fixture passed. codex-observe-236 independently checked the assertions against the trusted browser results.
