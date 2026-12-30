@@ -1,7 +1,7 @@
 # Task 0250 - Keep paged text in view during mobile rotation
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: bugfix

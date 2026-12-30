@@ -95,11 +95,26 @@ export function PagedText(props: Props) {
     };
     layout();
     if (typeof ResizeObserver === "undefined") { live.current.fallback(); return; }
-    const observer = new ResizeObserver(layout);
+    // Rotation can also reset the outer document scroll position. Reflow
+    // anchors the column horizontally. Restore its vertical viewport after
+    // the browser has finished resizing, without reporting another turn.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      layout();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!active || document.querySelector("dialog[open]")) return;
+        const box = book.getBoundingClientRect();
+        if (box.bottom > window.innerHeight || box.top < 0) {
+          book.parentElement?.scrollIntoView({ block: "start" });
+        }
+      });
+    });
     observer.observe(book);
     window.addEventListener("keydown", onKey, true);
     return () => {
       active = false;
+      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("keydown", onKey, true);
     };

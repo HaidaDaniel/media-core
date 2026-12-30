@@ -1,5 +1,9 @@
 # Progress
 
+### 0250 · Recover the visible reading page after a viewport change
+
+In progress. During a held write at 360×740 → 740×360 the saved offset 358 was correct but its rectangle started at y=513.5 on a 360 px screen. Verify the unchanged browser case.
+
 ### 0241 · Reproduce lost viewport during rotation
 
 Released unfinished. At 2fd831a run verify-1798637142769-zu6e1a reproduced offset 358 below the 360 px viewport at y=513.5 during a single held write. Keep the failing assertion. Resume after the renderer correction in 0250.
