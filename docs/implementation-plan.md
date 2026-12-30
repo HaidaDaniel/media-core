@@ -289,6 +289,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0246](../.tasks/0246-fix-batch-reader-and-mcp-read-contracts.md) | Fix MCP read results and reader position after batch review | 0196, 0218, 0219, 0220, 0222, 0214, 0233 | high | W6 | todo |
 | [0247](../.tasks/0247-reconcile-browser-tests-with-localized-library.md) | Verify localized reading links, library titles and both Watcher panels | 0193, 0246 | medium | W6 | todo |
 | [0248](../.tasks/0248-isolate-browser-origins-for-history-and-dark-ui.md) | Allocate isolated loopback ports for history and dark UI tests | 0045 | medium | W6 | todo |
+| [0249](../.tasks/0249-explain-unresolved-watcher-scans.md) | Explain unresolved Watcher scans before another explicit check | 0205, 0247 | medium | W6 | todo |
 
 ## Execution path and observable increments
 
@@ -326,7 +327,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R07 | [Domain](domain-model.md), [integration](integration-contract.md) | 0019, 0028, 0035, 0041, 0085, 0202 | A, C |
 | R08 | [Domain](domain-model.md), [contracts](application-contract.md) | 0020, 0029, 0033, 0041, 0045, 0202 | A, C |
 | R09 | [Domain](domain-model.md), [contracts](application-contract.md) | 0012, 0019, 0026, 0032, 0039, 0044, 0045, 0053, 0201, 0209 | C |
-| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0203, 0206, 0207, 0210, 0212, 0213, 0231, 0232, 0233, 0234, 0235, 0236, 0239, 0241, 0242, 0247, 0248 | A, B, C, D, G |
+| R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0203, 0206, 0207, 0210, 0212, 0213, 0231, 0232, 0233, 0234, 0235, 0236, 0239, 0241, 0242, 0247, 0248, 0249 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056, 0194, 0195, 0196, 0197, 0206, 0212, 0218, 0219, 0220, 0221, 0222, 0223, 0224, 0225, 0226, 0227, 0228, 0229, 0231, 0232, 0237, 0238, 0240, 0242, 0245, 0246 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171, 0195, 0196, 0197, 0198, 0199, 0200, 0203, 0204, 0205, 0206, 0208, 0210, 0211, 0212, 0224, 0227, 0230, 0231, 0232, 0237, 0243, 0244 | A, B, C, D |
 | R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077, 0197, 0228, 0229, 0230, 0242 | G |
