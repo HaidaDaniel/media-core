@@ -2,7 +2,24 @@
 
 ### 0203 · Cover selection and catalog discovery
 
-In progress. TestCoverRetryAndEviction previously allowed replay and retained a single 598 byte file. Focused fixtures exercise manual choice during lookup and rollback.
+Done. Schema 29 preserves IDs of selected or retired artwork, actual alias
+and adaptation additions, and partial catalog outcomes. All events keep
+undo unavailable. No previews or image bytes enter the history.
+TestCoverRetryAndEviction reproduced a stale replacement and one 598-byte
+file before the fix. Three choices now leave two files (1196 bytes), the
+oldest evicted. TestReview203aPostClearReplay rejected the second choice
+after clear, with zero bytes, the third active and three retained events.
+TestDelayedPoster retained the manual selection and logged just three
+titles and one link as partial. Ambiguity logged zero. TestArtworkHistoryAtomic
+covered rollback, deduplication, no-op retry and detail immutability.
+Review 203a found truncation before persistence. TestCappedDiscovery now
+observes 16 of 17 links and partial in the response and history. Focused
+race tests, web typecheck and store, artwork, HTTP, app, migration and
+backup suites passed. Only local fixtures were used.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798619810453-z5xkmj","status":"done","commitIds":["f13da3c77c214064a8a7fba74a43e8372aaa4941","f34ba1c70299b662acb2aa8bc9945660312236ce"],"provenance":{"owner":"codex-next","reviewer":"codex-review-203b","review":"review-1798619896342-apzp14"},"reviewFindings":["Fixed link overflow incorrectly reported as applied (review-1798619707537-2ow0u3)."],"reason":"Done. Schema 29 preserves IDs of selected or retired artwork, actual alias","evidence":["evidence-1798619861290-vu3gek","evidence-1798619861295-l8cmdu","evidence-1798619876669-9mvfl3","evidence-1798619934611-mxfygm"],"diffId":"candidate:fc46cbdf72719bcd9811c8f8206261a86d9d0682d1b37714fc22b7004e39203d"}
+```
 
 ### 0202 · Relationship and release history
 
