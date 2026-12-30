@@ -1,5 +1,9 @@
 # Progress
 
+### 0237 · Reading positions and bookmarks via MCP
+
+In progress. Match session and MCP actions against one verified edition, including two scopes, a stale request and replay.
+
 ### 0167 · Bookmark a versioned passage
 
 Done. Before 0167, TestReaderBookmarks returned 404. The session routes now read up to 64 active marks per edition and require a separate set revision and replay key to add or retire. Only references enter the event log. No progress or note changes.

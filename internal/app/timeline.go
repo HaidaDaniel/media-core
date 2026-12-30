@@ -64,7 +64,7 @@ func timelineOperation(op store.ChangeOperation) bool {
 		store.RelationCreated, store.RelationConfirmed, store.RelationRevoked, store.RelationReplaced, store.OriginCreated, store.OriginConfirmed, store.OriginRevoked, store.OriginReplaced,
 		store.ReleaseBound, store.ReleaseRebound, store.ReleaseRevoked, store.ReleaseImported, store.PublicationRecorded,
 		store.CoverSelected, store.CoverRetired, store.CatalogDiscovered, store.SourceChanged, store.RevisionChanged, store.TranslationChanged,
-		store.DownloadChanged, store.AcquisitionPolicyChanged, store.WatchChanged, store.BookmarkAdded, store.BookmarkRetired:
+		store.DownloadChanged, store.AcquisitionPolicyChanged, store.WatchChanged, store.BookmarkAdded, store.BookmarkRetired, store.ReadingPositionSet, store.ChapterCompleted:
 		return true
 	}
 	return false

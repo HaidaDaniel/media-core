@@ -11,6 +11,11 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/domain"
 )
 
+const (
+	ReadingPositionSet ChangeOperation = "reading_position_set"
+	ChapterCompleted   ChangeOperation = "chapter_completed"
+)
+
 var ErrAnchorChanged = errors.New("reading location changed")
 var ErrAnchorBackward = errors.New("explicit reread required")
 var ErrAnchorRelocate = errors.New("text changed, relocate to the beginning")
@@ -214,6 +219,22 @@ func (d *Database) SaveReadingAnchor(ctx context.Context, now time.Time, id stri
 	}
 	if out.Anchor == nil || *out.Anchor != a {
 		return out, ErrAnchorChanged
+	}
+	// Automatic browser movement coalesces into the current reading anchor.
+	// Deliberate commands get a timeline reference without the text or pin.
+	channel := domain.ChangeFrom(ctx).Channel
+	if out.Revision != old.Revision && (u.Complete || u.Reread || u.Relocate || channel == domain.MCPStdio || channel == domain.MCPHTTP) {
+		op := ReadingPositionSet
+		if u.Complete {
+			op = ChapterCompleted
+		}
+		var work string
+		if err = tx.QueryRowContext(ctx, "SELECT work_id FROM editions WHERE id=?", id).Scan(&work); err != nil {
+			return out, err
+		}
+		if _, err = AppendChange(ctx, tx, now, Change{WorkID: work, EditionID: id, Operation: op, BeforeRevision: &old.Revision, AfterRevision: out.Revision}); err != nil {
+			return out, err
+		}
 	}
 	raw, err := json.Marshal(out)
 	if err != nil {

@@ -10,9 +10,9 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **94 operation rows** (64 mapped and 30 pending) covering every registered browser-visible product route in
+The snapshot contains **95 operation rows** (70 mapped and 25 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
-`/api/v1/` registration across `internal/httpapi/{routes,browser_library,watch,library_api,server}.go`, plus
+`/api/v1/` registration across all production Go files under `internal/httpapi`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
 **7 composed flows**, and **2 edge-evidence proofs**. A missing MCP tool/action is never assigned a
 guessed tool name: the row names exactly one pending task from the work plan, and its `owner_task` is that
@@ -24,14 +24,16 @@ actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows ma
 
 ## MCP surface at this snapshot
 
-With tasks 0196, 0218, 0219, 0220, 0222, 0206 and 0238 mapped, the MCP surface is **45 tools** including **29 read-only** and **16 write** tools. The live in-memory
+With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238 and 0237 mapped, the MCP surface is **49 tools** including **31 read-only** and **18 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `read_translation` (actions `versions`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
+Read-only tools: `get_reading_position`, `list_bookmarks`, `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `read_translation` (actions `versions`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
+| `set_reading_position` | `save`, `complete` |
+| `change_bookmark` | `add`, `retire` |
 | `bind_release` | single action (no `action` field) |
 | `create_entry` | single action (no `action` field) |
 | `import_releases` | single action (no `action` field) |
@@ -82,7 +84,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -207,11 +209,12 @@ confirmation, and note strings are in each row of the fixture.
 | `op.library.reader.chapter` | /read/... Reader chapter view | `GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}` | `Service.ReadOriginal` | `read_original` / `chapter` | read; none | OK: TestMCPReadOriginalTOCAndChunks; TestMCPReadOriginalPinnedRevisionsAndFailures; TestReaderPinnedOriginal; TestReaderContentLimits; Reader > distinguishes empty content from text<br>ERR: TestMCPReadOriginalPinnedRevisionsAndFailures; TestReaderPinnedOriginal; TestReaderExcludesNonBooks; Reader > does not show a mismatched revision as readable | `0220` |
 | `op.library.translation_reader.versions` | Content and Reader | `GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}` | `Service.ReadChapterForReader` | `read_translation` / `versions` | read, none | TestPublishedReader | `0238` |
 | `op.library.translation_reader.chapter` | Content and Reader | `GET /api/v1/library-browser/editions/{id}/reader/{provider}/{sourceId}/{revision}` | `Service.ReadChapterForReader` | `read_translation` / `chapter` | read, none | TestPublishedReader | `0238` |
-| `op.library.anchor.get` | Reader position API | `GET /api/v1/library-browser/editions/{id}/reading-anchor` | `Service.ReadingStatus` | — (pending `0237`) | read, none | TestReadingAnchor | `0237` |
-| `op.library.anchor.save` | Reader position API | `POST /api/v1/library-browser/editions/{id}/reading-anchor` | `Service.SaveReadingAnchor` | — (pending `0237`) | write, Explicit movement or completion | TestReadingAnchor | `0237` |
-| `op.library.bookmark.list` | Reader bookmarks | `GET /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ListBookmarks` | — (pending `0237`) | read, none | TestReaderBookmarks | `0237` |
-| `op.library.bookmark.add` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | — (pending `0237`) | write, Explicit add | TestReaderBookmarks | `0237` |
-| `op.library.bookmark.retire` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | — (pending `0237`) | write, Explicit removal | TestReaderBookmarks | `0237` |
+| `op.library.anchor.get` | Reader position API | `GET /api/v1/library-browser/editions/{id}/reading-anchor` | `Service.ReadingStatus` | `get_reading_position` | read, none | TestReadingPositionParity | `0237` |
+| `op.library.anchor.save` | Reader position API | `POST /api/v1/library-browser/editions/{id}/reading-anchor` | `Service.SaveReadingAnchor` | `set_reading_position` / `save` | write, Reader movement or confirmed reread | TestReadingPositionParity | `0237` |
+| `op.library.anchor.complete` | Reader position API | `POST /api/v1/library-browser/editions/{id}/reading-anchor` | `Service.SaveReadingAnchor` | `set_reading_position` / `complete` | write, Explicit completion | TestReadingPositionParity | `0237` |
+| `op.library.bookmark.list` | Reader bookmarks | `GET /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ListBookmarks` | `list_bookmarks` | read, none | TestReadingPositionParity | `0237` |
+| `op.library.bookmark.add` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `add` | write, Explicit add | TestReadingPositionParity | `0237` |
+| `op.library.bookmark.retire` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `retire` | write, Explicit removal | TestReadingPositionParity | `0237` |
 
 ### Watch
 
@@ -315,7 +318,8 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.library.translation_reader.versions` | One pinned original chapter. Optional language for availability. Up to 50 immutable choices with coverage for that key. No text. | Mismatched key, version or cursor rejected. No substitution of draft or original text. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation_reader.versions` | `0238` |
 | `op.library.translation_reader.chapter` | Explicit chapter key, language and selection. Up to 8192 UTF-8 bytes. Cursor bound to source digest, publication and blob. Compare via two selections. | Mismatched key, version or cursor rejected. No substitution of draft or original text. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation_reader.chapter` | `0238` |
 | `op.library.anchor.get` | Session. Read current edition location or supply provider, source_id and selection together. A stale digest requires relocation. | Invalid parameters or unavailable edition. Stale position or text conflicts never overwrite a newer save. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.anchor.get` | `0237` |
-| `op.library.anchor.save` | Session and CSRF. Require request ID, position revision, verified chapter key, version, digest and code point coordinates. Completion also checks edition revision. | Invalid parameters or unavailable edition. Stale position or text conflicts never overwrite a newer save. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.anchor.save` | `0237` |
+| `op.library.anchor.save` | Session and CSRF or MCP. Request ID, position revision and complete verified anchor. Reread or relocation needs explicit intent. | Invalid parameters or unavailable edition. Stale position or text conflicts never overwrite a newer save. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.anchor.save` | `0237` |
+| `op.library.anchor.complete` | Position and edition revisions, exact pin and deliberate completion. Update progress atomically. | Invalid parameters or unavailable edition. Stale position or text conflicts never overwrite a newer save. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.anchor.complete` | `0237` |
 | `op.library.bookmark.list` | Session. Up to 64 active names and verified coordinates with outdated version indication. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.list` | `0237` |
 | `op.library.bookmark.add` | Session and CSRF. Request ID, bookmark set revision, label and verified anchor. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.add` | `0237` |
 | `op.library.bookmark.retire` | Session and CSRF. Request ID, bookmark set revision and active bookmark ID. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.retire` | `0237` |
@@ -402,7 +406,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0227` | Reduce MCP description and response overhead for every client | Cross-client schema/description reduction and paging polish | Must preserve equal product access and validations for every client. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
 | `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |
-| `0237` | Expose reading positions and bookmarks through MCP | Reading positions and bookmarks | Position routes added in 0164 and bookmarks in 0167. |
 | `0239` | Download verified EPUB and TXT before retranslation support | Future verified export download in web | No current export route. |
 | `0240` | Share verified book exports via MCP | Future MCP export retrieval | Depends on 0239 and 0238. |
 | `0242` | Manage explicit access and locks from both clients | Optional explicit profiles and write-lock controls | Opt-in only; never auto-assign a restricted profile. |

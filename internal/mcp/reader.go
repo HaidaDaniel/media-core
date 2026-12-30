@@ -98,6 +98,7 @@ type originalReadResult struct {
 	Title         *string                `json:"title,omitempty"`
 	Previous      *int                   `json:"previous,omitempty"`
 	Next          *int                   `json:"next,omitempty"`
+	ChapterKey    string                 `json:"chapter_key,omitempty"`
 	SourceSHA256  string                 `json:"source_sha256,omitempty"`
 	UntrustedText *untrustedOriginalText `json:"untrusted_text,omitempty"`
 	NextCursor    *string                `json:"next_cursor,omitempty"`
@@ -215,11 +216,15 @@ func (s *Server) handleReadOriginalChapter(ctx context.Context, in readOriginalI
 		}
 		cursor = &decoded
 	}
-	view, err := s.Service().ReadOriginal(ctx, in.EditionID, in.Provider, in.SourceID, in.Revision, chapter, 0, readOriginalChapterTOCLimit)
+	view, err := s.Service().ReadChapterForReader(ctx, in.EditionID, in.Provider, in.SourceID, in.Revision, chapter, readOriginalChapterTOCLimit, "", 0)
 	if err != nil {
 		return Failure(err), originalReadResult{}, nil
 	}
-	return readerChunk(in, view, chapter, cursor)
+	failure, result, err := readerChunk(in, view.ReaderPage, chapter, cursor)
+	if err == nil && failure == nil {
+		result.ChapterKey = view.ChapterKey
+	}
+	return failure, result, err
 }
 
 func readerChunk(in readOriginalInput, view app.ReaderPage, chapter int, cursor *originalReaderCursor) (*mcpsdk.CallToolResult, originalReadResult, error) {
