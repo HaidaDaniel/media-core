@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useReadingPosition } from "./anchor";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { matchesChoice, PublicationLinks, readerQuery, type Choices } from "./Publications";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ReaderFrame } from "./ReaderFrame";
@@ -95,6 +96,22 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
   </details>;
 }
 
+function PositionNotice({ position }: { position: ReturnType<typeof useReadingPosition> }) {
+  const message = {
+    loading: "Загружаем позицию…", ready: "", pending: "Позиция не сохранена", saving: "Сохраняем позицию…",
+    saved: "Позиция сохранена", failed: "Сохранение не подтверждено", unavailable: "Позиция недоступна. Сохранение отключено.",
+    conflict: "Позиция изменилась или вы вернулись назад. Сохранение приостановлено.",
+    relocate: "Текст изменился. Выберите начало главы заново.",
+  }[position.state];
+  return <div className="reader-meta" aria-live="polite" style={{position:"sticky", top:0, minHeight:"1.6rem", background:"var(--bg)", zIndex:1}}>
+    {message && <span>{message}</span>}
+    {position.state === "failed" && <Button size="sm" onClick={position.retry}>Повторить сохранение</Button>}
+    {(position.state === "conflict" || position.state === "unavailable") &&
+      <Button size="sm" onClick={() => window.location.reload()}>Загрузить сохранённую позицию</Button>}
+    {position.state === "relocate" && <Button size="sm" onClick={position.relocate}>Начать главу заново</Button>}
+  </div>;
+}
+
 function ChapterView({
   current,
   endpoint,
@@ -111,6 +128,12 @@ function ChapterView({
   const [location, setLocation] = useState<ReaderLocation>();
   const navigate = useNavigate();
   const { next } = readerQuery(useLocation().search);
+  const start = useLocation().hash === "#start";
+  const anchor = useMemo(() => current.chapter_key && !current.translation ? {
+    provider: current.source.provider, source_id: current.source.id, content_revision: current.revision,
+    chapter: current.chapter, chapter_key: current.chapter_key, text_sha256: current.source_sha256,
+  } : undefined, [current]);
+  const position = useReadingPosition(current.edition_id, anchor, current.text, start);
   const heading = useRef<HTMLHeadingElement>(null);
   const base = "/read/" + pin(current) + "/";
   useEffect(() => {
@@ -140,7 +163,8 @@ function ChapterView({
     </header>
     <PublicationLinks data={current} path={base + current.chapter} />
     <TableOfContents current={current} endpoint={endpoint} />
-    <RendererComponent
+    {anchor && <PositionNotice position={position} />}
+    {position.state !== "loading" && <RendererComponent
       section={{
         editionId: current.edition_id,
         provider: current.source.provider,
@@ -155,9 +179,13 @@ function ChapterView({
       previous={current.previous}
       next={current.next}
       settings={settings}
-      location={location}
-      onLocationChange={next => setLocation(normalizeReaderLocation(current.text, next))}
-    />
+      location={location ?? position.initial}
+      onLocationChange={next => {
+        const point = normalizeReaderLocation(current.text, next);
+        setLocation(point);
+        position.move(point);
+      }}
+    />}
     <nav aria-label="Chapter navigation">
       {current.previous && <Link to={base + current.previous + next}>Previous chapter</Link>}
       {current.next ? <Link to={base + current.next + next}>Next chapter</Link> : <span>End of this revision</span>}

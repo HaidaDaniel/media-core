@@ -195,12 +195,25 @@ coordinate is independent of viewport width, font size or renderer engine.
 Currently functioning reader preferences are the device-local theme, font
 size, line spacing and text width presets in `ReaderFrame` under
 `media-core.reader.appearance.v1`; they apply immediately and survive reload,
-while storage failure keeps session controls usable. Saved cross-device
-position/resume (0164/0165/0236), switchable paged engines (0234/0235),
-published-version switching and bookmarks are not implemented here. The
-`onLocationChange` seam keeps only the current in-memory visible location; it
-does not load or persist a server anchor, prefetch neighbours or advance
-manual progress on open or scroll initialization.
+while storage failure keeps session controls usable.
+
+### Продолжение чтения
+
+Позиция оригинала хранится на сервере. «Продолжить» в карточке открывает
+последнюю сохранённую главу и абзац. «С начала» открывает первую главу.
+Прямая ссылка открывает указанную главу. Читалка возобновляет чтение
+только при совпадении источника, редакции, ключа главы и хеша текста.
+После изменения текста откройте новую редакцию и подтвердите начало главы.
+Вход на другом устройстве завершает предыдущую сессию.
+
+Читалка ждёт паузу в прокрутке 450 мс и отправляет позицию с ожидаемой
+версией. При переходе, скрытии или закрытии страницы она пытается отправить
+остаток очереди. Закрытие браузера может прервать запрос. Сообщение
+«Позиция сохранена» появляется после ответа сервера. При потере ответа
+кнопка повтора использует тот же идентификатор. При конфликте запись
+приостанавливается. Можно перезагрузить сохранённую позицию. Прокрутка
+не отмечает главу прочитанной. В настройках устройства остаются только
+параметры отображения.
 
 ### История изменений
 

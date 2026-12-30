@@ -8,6 +8,38 @@ import {
   type RendererProps,
 } from "./renderer";
 
+// Locate the first visible line without walking every character of a
+// long paragraph. DOM ranges address UTF-16 units. The saved offset counts
+// Unicode code points so it survives a different viewport and font.
+function visibleOffset(element: HTMLElement): number {
+  const node = element.firstChild;
+  if (!(node instanceof Text) || !node.length || typeof Range.prototype.getBoundingClientRect !== "function") return 0;
+  const range = document.createRange();
+  let low = 0, high = node.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    range.setStart(node, middle);
+    range.setEnd(node, middle + 1);
+    if (range.getBoundingClientRect().bottom <= 32) low = middle + 1;
+    else high = middle;
+  }
+  if (low && /[\uDC00-\uDFFF]/.test(node.data.charAt(low))) low--;
+  return Array.from(node.data.slice(0, low)).length;
+}
+
+function restore(element: HTMLElement, offset: number) {
+  const node = element.firstChild;
+  if (!(node instanceof Text) || !node.length || typeof Range.prototype.getBoundingClientRect !== "function") {
+    element.scrollIntoView?.({block:"start"});
+    return;
+  }
+  const start = Math.min(node.length - 1, Array.from(node.data).slice(0,offset).join("").length);
+  const range = document.createRange();
+  range.setStart(node, start);
+  range.setEnd(node, start + 1);
+  window.scrollBy(0, range.getBoundingClientRect().top - 66);
+}
+
 function visibleLocation(nodes: NodeListOf<HTMLElement>): ReaderLocation | undefined {
   const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
   // Plain paragraphs are in document order. Find the first visible line
@@ -15,13 +47,13 @@ function visibleLocation(nodes: NodeListOf<HTMLElement>): ReaderLocation | undef
   let start = 0, end = nodes.length;
   while (start < end) {
     const middle = Math.floor((start + end) / 2);
-    if (nodes[middle].getBoundingClientRect().bottom <= 0) start = middle + 1;
+    if (nodes[middle].getBoundingClientRect().bottom <= 32) start = middle + 1;
     else end = middle;
   }
   for (let index = start; index < nodes.length; index++) {
     const rect = nodes[index].getBoundingClientRect();
     if (rect.top >= viewportHeight) break;
-    if (rect.bottom > rect.top) return { paragraph: index, offset: 0 };
+    if (rect.bottom > rect.top && rect.bottom > 32) return { paragraph: index, offset: visibleOffset(nodes[index]) };
   }
 }
 
@@ -43,9 +75,7 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
     const initial = location === undefined ? undefined : normalizeReaderLocation(section.text, location);
     const nodes = root.querySelectorAll<HTMLElement>("[data-paragraph-index]");
     let last = initial ?? visibleLocation(nodes);
-    if (initial !== undefined && initial.paragraph > 0) {
-      root.querySelector<HTMLElement>(`[data-paragraph-index="${initial.paragraph}"]`)?.scrollIntoView?.({ block: "start" });
-    }
+    if (initial && nodes[initial.paragraph]) restore(nodes[initial.paragraph], initial.offset);
     let disposed = false;
     const report = () => {
       if (disposed) return;
