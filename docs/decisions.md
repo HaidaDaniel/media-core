@@ -515,3 +515,15 @@ of a relation and every affected member before a batch. Refuse uncertain scope
 under a lock. Protect the owner recovery path outside MCP. Reads remain
 available. This controls starts by the MCP service, not independent workers or
 already accepted remote effects. No identity or assignment depends on a model.
+
+## ADR-0042 — Keep optional proposals with the local edit journal
+
+Migration 0037 stores a separate bounded personal-edit diff. The same
+SQLite transaction that authors the approval also writes the ordinary
+batch journal and decision. Validation uses the batch planner in a
+savepoint. A rejected or obsolete proposal produces no library event.
+Expiry is computed when reading and finalized on a decision attempt.
+A new decision needs the version of the exact immutable diff. Version
+identifies reviewed content and grants no authority. Profile checks run
+under the policy fence. A changed or revoked proposer grant invalidates
+a pending approval. No new dependencies or background scheduler.

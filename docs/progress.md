@@ -1,5 +1,9 @@
 # Progress
 
+### 0230 · Optional personal edit proposals
+
+In progress. Isolate proposals from library edits until an authorized decision.
+
 ### 0242 · Review MCP access in both clients
 
 Done. Initially get_access was unregistered. TestClientPolicyParity now starts full and unlocked on both paths, locks a work and refuses an obsolete pause. MCP cannot unlock. The web owner unlocked, paused and resumed with four events.

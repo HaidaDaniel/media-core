@@ -161,22 +161,29 @@ func (d *Database) runEdits(ctx context.Context, now time.Time, in EditIntent, j
 			return p, r, err
 		}
 	}
+	if err = recordEditReceipt(ctx, tx, now, j, r); err != nil {
+		return p, r, err
+	}
+	return p, r, tx.Commit()
+}
+
+func recordEditReceipt(ctx context.Context, tx *sql.Tx, now time.Time, j JournalInput, r EditReceipt) error {
 	data, err := json.Marshal(r)
 	if err != nil {
-		return p, r, err
+		return err
 	}
 	j.ResultJSON = string(data)
 	if err = recordJournalTx(ctx, tx, j, now); err != nil {
-		return p, r, err
+		return err
 	}
 	var saved EditReceipt
 	if _, err = replayUndo(ctx, tx, j, &saved); err != nil {
-		return p, r, err
+		return err
 	}
 	if !reflect.DeepEqual(saved, r) {
-		return p, r, errors.New("edits: missing receipt")
+		return errors.New("edits: missing receipt")
 	}
-	return p, r, tx.Commit()
+	return nil
 }
 
 func (d *Database) applyBatch(ctx context.Context, tx *sql.Tx, now time.Time, edits []PersonalEdit, j JournalInput, p *EditPlan, r *EditReceipt) error {

@@ -387,3 +387,23 @@ with reason `stale` leaves 143 and 8. Re-read and preview a new intent.
 Expiry, prior reversal, missing retained image and unavailable operations
 have distinct reasons. A busy lock is retryable. Blocked mixed groups have
 no token. Review eligible individual sequences separately.
+
+### Optional proposals
+
+A full owner, editor or explicitly assigned assistant may propose 1–16
+progress or rating edits with base revisions. Reusing an actor's request
+ID requires the same edits. The intent and diff are limited to 8 KiB
+and 64 KiB. No remote jobs or group reversals are eligible.
+Proposals expire after 24 hours. List ten at a time using the exclusive
+before cursor and optional status. Restricted profiles see only their
+own submissions.
+
+Only full or admin may decide with explicit confirmation of the sequence,
+action and immutable version. A restricted submitter cannot decide their
+own proposal. A pause or affected lock blocks submission and approval,
+including web approval. The web owner can still reject. A manual edit
+or changed proposer grant makes approval stale. An applied receipt links
+the reviewer's ordinary timeline group and supports grouped undo.
+A repeated decision returns the same outcome even after undo. Opposite
+decisions conflict. Readable export omits the request hash, internal grant
+revision and duplicate input. Full clients retain normal direct writes.

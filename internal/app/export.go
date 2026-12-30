@@ -64,6 +64,7 @@ var exportTableRegistry = []struct {
 	{"external_identities", "id"},
 	{"mutation_journal", "request_id"},
 	{"change_log", "seq"},
+	{"change_proposals", "seq"},
 	{"catalog_changes", "seq"},
 	{"link_changes", "seq"},
 	{"discovery_links", "seq, kind, external_id"},
@@ -179,6 +180,8 @@ func (s *Service) Export(ctx context.Context, w io.Writer) (ExportDocument, erro
 func exportTableRows(tx *sql.Tx, name, orderBy string) ([]map[string]any, error) {
 	columns := "*"
 	switch name {
+	case "change_proposals":
+		columns = "seq,proposer,profile,created_at,expires_at,plan,status,reviewer,decided_at,reason,receipt"
 	case "change_log":
 		columns = "seq,format,recorded_at,channel,actor,origin,request_id,group_id,part,operation,work_id,edition_id,before_revision,after_revision,record_id,before_known,before_id,after_id,outcome,undo,reverses_seq"
 	case "mcp_clients":
