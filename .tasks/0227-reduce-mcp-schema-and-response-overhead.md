@@ -1,6 +1,6 @@
 # Task 0227 - Reduce MCP description and response overhead for every client
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

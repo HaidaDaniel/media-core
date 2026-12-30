@@ -1,5 +1,14 @@
 # Progress
 
+### 0227 · Measure tool contracts and omit false success objects
+
+Done. TestMCPToolSizes measured 26 original descriptors 96531 → 91034 bytes, 69 combined 207083 → 198602. Default calls on empty storage went from 18877 to 11330 bytes (9 successes, 60 typed refusals). See docs/engineering/mcp-tool-sizes.md for inputs, outputs and caps. No token or full-library savings inferred.
+TestMCPWriteHints covers local, mixed and external writes. TestWebMCPInventoryEdgeEvidence now passes after restoring the exact active binding wording. Canonical MCP and contracts passed. TestHermesStdioLifecycle, TestHermesStreamableHTTP (different clientInfo, including TLS) and TestHermesServeHasNoMCP passed without skips.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798640540546-9gnuy2","status":"done","commitIds":["7a5c3a263e6c5229f1f0fc3aaca4f096e9811687","5cad8112d7a0ff8e2f7f3f56a0cfdb131dfb2c7c"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":["Clarified the active binding projection without changing the contract check."],"reason":"Done. TestMCPToolSizes measured 26 original descriptors 96531 \u2192 91034 bytes, 69 combined 207083 \u2192 198602. Default calls on empty storage went from 18877 to 11330 bytes (9 successes, 60 typed refusals). See docs/engineering/mcp-tool-sizes.md for inputs, outputs and caps. No token or full-library savings inferred.","evidence":["evidence-1798640565756-9d784r","evidence-1798640565760-5rzz2j"],"diffId":"candidate:28c0a217633d6a46bfe02030a3fa9d0973e52316caa8c025d4023b4733281d80"}
+```
+
 ### 0226 · Save translation drafts against explicit originals
 
 Done. Explicit run drafts, numbered imports and translation-only staged choices preserve the selected original. Before implementation create_translation_draft was unknown.
