@@ -248,3 +248,27 @@ only reads back, returns watcher_scan_unknown and consumes that revision.
 A new explicit request with the resulting revision may start a new scan.
 No polling operation starts a scan. External commands cannot be undone
 by the local history mechanism.
+
+### Change chronology
+
+Authenticated GET /api/v1/changes and list_changes share one projection.
+Optional filters are work_id, edition_id, job_id, channel, actor, type
+(operation), group_id, from and until. UTC RFC3339 timestamps use Z with
+millisecond precision. The lower bound is inclusive, the upper exclusive.
+Both entity filters must match the same endpoint of a relationship.
+Limit defaults to 25 with maximum 50. Opaque next_cursor binds all filters,
+page size, initial high_water and the last sequence. The binding detects
+query mismatch and is never an authorization token. Later commits appear
+on a new listing. Current archive status may change on refresh.
+
+GET /api/v1/changes/{seq} and get_change return the selected event under
+change, up to 32 title deltas of 256 characters each, truncation indicators
+and bounded content or Watcher metadata. A cover ID alone gives no guarantee
+of cache availability. Change details never expose note text, translation
+bodies, URLs, request payloads or local paths. Reads require the existing
+session or MCP connection and create no events.
+
+Coverage since migration 0032 is reported in coverage_since. Earlier
+entries can exist from 0026 onward. Legacy activity and its per-target
+history remain available with incomplete, non-reversible coverage.
+legacy_complete is false.

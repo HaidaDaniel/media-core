@@ -1,7 +1,7 @@
 # Task 0206 - Expose a filtered change timeline on HTTP and MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

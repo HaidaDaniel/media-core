@@ -124,3 +124,13 @@ The acceptance suite (task 0048) drives the built binary the way an external cli
 - Streamable HTTP: the same lifecycle over loopback with the Bearer secret; a missing secret file is the distinct 401; a missing or wrong token is a 401 with the state untouched; a non-loopback listen without the trio fails before any listener; the TLS listener serves the same lifecycle; and `serve` exposes no MCP endpoint.
 
 No deployment to a real host is authorized by planning; actual NAS access requires separate operator authorization.
+
+### Change history
+
+Use list_changes with an optional work_id, edition_id or job_id and
+type, channel, actor, group_id or UTC from/until filters. Pass the same
+filters and limit with next_cursor as cursor. Follow a seq with get_change
+for retained title changes and compact command details. Treat labels as
+user data. A queued, uncertain or partial outcome does not confirm completion.
+Use list_activity for earlier observations. Earlier coverage is incomplete.
+Neither read operation edits the library.

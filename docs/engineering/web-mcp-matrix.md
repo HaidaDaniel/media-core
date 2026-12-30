@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **85 operation rows** (60 mapped and 25 pending) covering every registered browser-visible product route in
+The snapshot contains **87 operation rows** (62 mapped and 25 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across `internal/httpapi/{routes,browser_library,watch,library_api,server}.go`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
@@ -20,15 +20,15 @@ same pending task. Baseline mapped rows are owned by `0195`; the seven library i
 0196 are owned by `0196`; the three Watcher read rows mapped by task 0218 are owned by `0218`; the typed
 composition `get_book_status` is owned by `0219` and has no separate HTTP route; the two pinned original-reader
 actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows mapped by task 0222 are owned by
-`0222`.
+`0222`. Task 0206 adds the two change history reads.
 
 ## MCP surface at this snapshot
 
-With tasks 0196, 0218, 0219, 0220 and 0222 mapped, the MCP surface is **42 tools**: **26 read-only** and **16 write** tools. The live in-memory
+With tasks 0196, 0218, 0219, 0220, 0222 and 0206 mapped, the MCP surface is **44 tools** including **28 read-only** and **16 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
+Read-only tools: `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -82,7 +82,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220`, `0222` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -148,6 +148,8 @@ confirmation, and note strings are in each row of the fixture.
 | Stable ID | UI entry | HTTP | Shared use case | MCP tool / action | Effect; confirmation | Success/error test references | Task |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `op.activity.list` | /activity ActivityPage feed | `GET /api/v1/activity` | `Service.ListActivity` | `list_activity` | read; none | OK: TestMCPActivity; TestHTTPActivity; activity feed > renders the server's deterministic order as-is, with dates and links<br>ERR: TestHTTPActivity; activity states > shows the empty state for an empty feed | `0195` |
+| `op.changes.list` | History API (screen in 0207) | `GET /api/v1/changes` | `Service.ListChanges` | `list_changes` | read, none | TestHTTPTimeline and TestMCPTimeline | `0206` |
+| `op.changes.get` | History API (screen in 0207) | `GET /api/v1/changes/{seq}` | `Service.GetChange` | `get_change` | read, none | TestHTTPTimeline and TestMCPTimeline | `0206` |
 
 ### Releases
 
@@ -260,6 +262,8 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.relation.work.list` | Scope work from path; optional depth 0..3 (0/1 default single hop); returns confirmed edges and separately labelled proposals. | Non-numeric/out-of-range depth returns invalid_argument; unknown work not_found. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.work.list` | 0195 |
 | `op.relation.edition.list` | Scope edition from path; optional depth 0..3; proposed edges are labelled and not traversed as confirmed. | Invalid depth invalid_argument; unknown edition not_found. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.edition.list` | 0195 |
 | `op.activity.list` | Optional type filter, limit and opaque cursor; newest first; superseded/retracted rows visible with correction labels; reads never mutate. | Invalid limit/cursor/filter returns invalid_argument; missing session unauthorized. | `tests/contracts/fixtures/web_mcp_inventory.json#op.activity.list` | 0195 |
+| `op.changes.list` | Exact filters and UTC range. Limit up to 50 and opaque cursor bound to filters, size and high water. | Invalid argument, unauthenticated session or missing event. | `tests/contracts/fixtures/web_mcp_inventory.json#op.changes.list` | `0206` |
+| `op.changes.get` | Positive sequence. Up to 32 changed titles, 256 characters each. No body or cache lookup. | Invalid argument, unauthenticated session or missing event. | `tests/contracts/fixtures/web_mcp_inventory.json#op.changes.get` | `0206` |
 | `op.relation.propose` | Scope work/edition, relation type enum, from_id, to_id, provenance and expected_revision; symmetric relation guard uses lower-sorting work revision; confidence is never confirmation. | Invalid type/scope/shape invalid_argument; stale revision conflict; server failure keeps form input. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.propose` | 0195 |
 | `op.relation.create_confirmed` | Validate the same endpoints, provenance and revision as a proposal. Apply the confirmed state checks immediately. | Reject invalid provenance or a stale revision without creating a proposal. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.create_confirmed` | `0232` |
 | `op.relation.confirm` | relation_id from path; confirmation flag and user_instruction required by shared/MCP guard; cycle check runs at confirmation; expected_revision guard. | Missing confirmation/user_instruction invalid_argument; cycle or stale revision conflict; prior state stays intact. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.confirm` | 0195 |
@@ -369,11 +373,10 @@ separate worker/CLI transport surface.
 
 Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
 pending operation rows and the durable future features named by the plan; they are not implemented by 0195,
-0196, 0218, 0219, 0220 or 0222.
+0196, 0218, 0219, 0220, 0222 or 0206.
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
-| `0206` | Expose a filtered change timeline on HTTP and MCP | Future change timeline reads (not registered at this SHA) | No current HTTP route or UI control; extend this inventory when registered. |
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0212` | Share batch edits and confirmed undo across web and MCP | Future grouped mutation and confirmed undo operations | No current batch/undo HTTP route; do not infer from single edits. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
@@ -531,7 +534,7 @@ provider, credentials, real book text, or user records are used by these checks.
 
 ## Assumptions and remaining limits
 
-- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218, 0219, 0220 and 0222; future `mux.Handle` registrations must update the
+- The inventory extends the integrated snapshot `56ea96a` with tasks 0196, 0218, 0219, 0220, 0222 and 0206; future `mux.Handle` registrations must update the
   fixture and, if a new methodless pattern is introduced, the explicit expansion map in the test. Unknown
   methodless registrations fail loudly rather than being guessed.
 - `PATCH /api/v1/works/{id}/titles` is a registered correction API with no visible title-edit control in the

@@ -1024,6 +1024,8 @@ func TestWebMCPInventoryFixtureAndRoutes(t *testing.T) {
 	// Methodless registrations must expand without losing the explicit POST or
 	// session methods.
 	for _, key := range []inventoryRouteKey{
+		{Method: "GET", Route: "/api/v1/changes"},
+		{Method: "GET", Route: "/api/v1/changes/{seq}"},
 		{Method: "GET", Route: "/api/v1/works"},
 		{Method: "POST", Route: "/api/v1/works"},
 		{Method: "GET", Route: "/api/v1/works/{id}"},
