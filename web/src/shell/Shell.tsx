@@ -42,6 +42,7 @@ export function Shell(): JSX.Element {
           </NavLink>
           <NavLink to="/add">Quick add</NavLink>
           <NavLink to="/activity">Activity</NavLink>
+          <NavLink to="/history">История изменений</NavLink>
           <NavLink to="/content">Content</NavLink>
           <NavLink to="/watching">Release Watcher</NavLink>
         </nav>

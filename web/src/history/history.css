@@ -1,0 +1,130 @@
+.changes-page {
+  max-width: 64rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.changes-page h2,
+.changes-page h3 {
+  margin: 0;
+  line-height: 1.3;
+}
+.changes-page h3 {
+  font-size: 1.05rem;
+}
+.changes-filters {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 1.25rem 0 0.75rem;
+  align-items: end;
+}
+.changes-filters label {
+  min-width: 0;
+  font-size: 0.84rem;
+  color: var(--muted-strong);
+}
+.changes-filters :is(select, input) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin-top: 0.25rem;
+}
+.changes-note,
+.changes-meta,
+.changes-detail p {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.changes-event-top,
+.changes-meta,
+.changes-links {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem 1rem;
+  flex-wrap: wrap;
+}
+.changes-event-top {
+  justify-content: space-between;
+}
+.changes-list {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.75rem;
+}
+.changes-event {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+.changes-event > * {
+  min-width: 0;
+}
+.changes-status {
+  color: var(--success);
+  font-size: 0.84rem;
+}
+.changes-status.warning {
+  color: var(--warning);
+}
+.changes-links {
+  font-size: 0.86rem;
+}
+.changes-links button {
+  margin-left: auto;
+}
+.changes-diff {
+  color: var(--fg-strong);
+  font-size: 1.07rem;
+  font-variant-numeric: tabular-nums;
+}
+.changes-detail {
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
+  font-size: 0.95rem;
+}
+.changes-detail ul {
+  padding-left: 1.25rem;
+}
+.changes-detail .changes-links {
+  margin-top: 0.5rem;
+}
+.changes-detail p {
+  margin-bottom: 0;
+}
+@media (max-width: 920px) {
+  .changes-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .changes-filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .changes-event {
+    padding: 0.8rem;
+  }
+  .changes-links button {
+    margin-left: 0;
+  }
+}
+
+.changes-conditions {
+  margin: 1rem 0;
+}
+.changes-conditions summary {
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0.4rem 0;
+}
+.changes-conditions[open] {
+  border-bottom: 1px solid var(--border);
+}
+.changes-event .changes-meta a {
+  color: var(--muted-strong);
+}

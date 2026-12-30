@@ -361,6 +361,7 @@ export function WorkPage(): JSX.Element {
             </details>
           )}
           {work.archived_at !== null && <p className="login-hint">Archived</p>}
+          <Link to={`/history?work_id=${encodeURIComponent(work.id)}`}>История изменений</Link>
         </div>
         <div className="detail-actions">
           <CoverImage
@@ -411,6 +412,7 @@ export function WorkPage(): JSX.Element {
                 <Link to={`/editions/${encodeURIComponent(summary.id)}`}>{summary.kind}</Link>{" "}
                 <span className="work-card-lang">{summary.language ?? "Unknown"}</span>
               </h3>
+              <Link to={`/history?edition_id=${encodeURIComponent(summary.id)}`}>История издания</Link>
               {detail ? (
                 <EditionState edition={detail} />
               ) : (

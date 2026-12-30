@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { QuickAddPage } from "./add/QuickAddPage";
 import { LoginPage } from "./auth/LoginPage";
 import { LibraryPage } from "./library/LibraryPage";
+import { HistoryPage } from "./history/HistoryPage";
 import { ActivityPage } from "./activity/ActivityPage";
 import { ContentPage } from "./content/ContentPage";
 import { WatchOverviewPage } from "./content/WatchHistory";
@@ -24,7 +25,7 @@ function RequireAuth(): JSX.Element {
   }
   if (status === "anonymous") {
     // Keep the pinned book URL through login without a user-supplied redirect.
-    if (pathname.startsWith("/read/")) return <LoginPage />;
+    if (pathname.startsWith("/read/") || pathname === "/history") return <LoginPage />;
     return <Navigate to="/login" replace />;
   }
   return <Shell />;
@@ -49,6 +50,7 @@ export function App(): JSX.Element {
             <Route path="add" element={<QuickAddPage />} />
             <Route path="works/:id" element={<WorkPage />} />
             <Route path="editions/:id" element={<EditionPage />} />
+            <Route path="history" element={<HistoryPage />} />
             <Route path="activity" element={<ActivityPage />} />
             <Route path="read/:edition/:provider/:source/:revision/:chapter" element={<Reader />} />
             <Route path="content" element={<ContentPage />} />

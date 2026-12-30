@@ -1,7 +1,7 @@
 # Task 0207 - Show global and per-work change history
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
