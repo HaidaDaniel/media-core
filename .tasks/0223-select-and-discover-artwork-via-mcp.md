@@ -1,6 +1,6 @@
 # Task 0223 - Select covers and discover titles and adaptations from MCP
 
-State: review
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
