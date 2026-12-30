@@ -1,5 +1,13 @@
 # Progress
 
+### 0248 · Isolate browser origins for dark UI and history
+
+Done. Chromium passed both dark UI cases including 360px and both history cases B and D including a server restart. All four used assigned loopback browser origins and isolated state. TypeScript passed. No existing listener was stopped.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798620325030-2z69dn","status":"done","commitIds":["67f98251991f359fa3344e0d97146c423eb2e07e"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. Chromium passed both dark UI cases including 360px and both history cases B and D including a server restart. All four used assigned loopback browser origins and isolated state. TypeScript passed. No existing listener was stopped.","evidence":["evidence-1798620335448-mihf6o"],"diffId":"candidate:8ba6be9103e1587363fdb4a4001f4f0eb748f4b41f531e2f513d39655b1b6a5e"}
+```
+
 ### 0247 · Browser acceptance for the localized library
 
 In progress. All six cases from run 52710648749 now pass locally on d927aac.

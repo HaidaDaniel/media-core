@@ -1,6 +1,6 @@
 # Task 0248 - Allocate isolated loopback ports for history and dark UI tests
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
