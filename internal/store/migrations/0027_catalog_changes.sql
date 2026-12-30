@@ -20,7 +20,7 @@ CREATE TABLE catalog_title_changes (
  after_state TEXT NOT NULL CHECK(after_state IN ('retired','active','preferred')),
  CHECK(before_state<>after_state),
  PRIMARY KEY(seq,target,title_id)
-) STRICT;
+) STRICT, WITHOUT ROWID;
 
 CREATE TRIGGER catalog_changes_update BEFORE UPDATE ON catalog_changes
 BEGIN SELECT RAISE(ABORT,'immutable catalog history'); END;

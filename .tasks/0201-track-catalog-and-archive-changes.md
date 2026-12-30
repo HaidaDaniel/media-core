@@ -1,6 +1,6 @@
 # Task 0201 - Track catalog creation, titles, metadata and archive changes
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation

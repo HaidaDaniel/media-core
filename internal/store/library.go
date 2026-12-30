@@ -889,6 +889,15 @@ func (d *Database) ApplyWorkTitles(ctx context.Context, now time.Time, workID st
 	if err != nil {
 		return Work{}, err
 	}
+	if len(m.Add) == 0 && len(m.Retire) == 0 && m.Preferred != nil && before.titles[catalogTitleKey{"work", *m.Preferred}] == "preferred" {
+		if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("work_id", workID, revision)); err != nil {
+			return Work{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return Work{}, err
+		}
+		return d.GetWork(ctx, workID)
+	}
 	preferred, err := applyTitleMutationTx(tx, ctx, now, "work", workID, m)
 	if err != nil {
 		return Work{}, err
@@ -946,6 +955,15 @@ func (d *Database) ApplyEditionTitles(ctx context.Context, now time.Time, editio
 	before, err := readCatalogState(ctx, tx, "", editionID, ChangeTitles)
 	if err != nil {
 		return Edition{}, err
+	}
+	if len(m.Add) == 0 && len(m.Retire) == 0 && m.Preferred != nil && before.titles[catalogTitleKey{"edition", *m.Preferred}] == "preferred" {
+		if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision)); err != nil {
+			return Edition{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return Edition{}, err
+		}
+		return d.GetEdition(ctx, editionID)
 	}
 	preferred, err := applyTitleMutationTx(tx, ctx, now, "edition", editionID, m)
 	if err != nil {

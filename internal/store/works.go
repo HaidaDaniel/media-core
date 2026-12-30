@@ -501,6 +501,13 @@ func (d *Database) SetPreferredWorkTitle(ctx context.Context, now time.Time, wor
 	if err != nil {
 		return Work{}, err
 	}
+	if before.titles[catalogTitleKey{"work", titleID}] == "preferred" {
+
+		if err := tx.Commit(); err != nil {
+			return Work{}, err
+		}
+		return d.GetWork(ctx, workID)
+	}
 	// Demote before promoting so the partial unique index on active
 	// preferred titles is never violated.
 	if _, err := tx.ExecContext(ctx,

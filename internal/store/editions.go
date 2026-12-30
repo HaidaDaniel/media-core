@@ -492,6 +492,13 @@ func (d *Database) SetPreferredEditionTitle(ctx context.Context, now time.Time, 
 	if err != nil {
 		return Edition{}, err
 	}
+	if before.titles[catalogTitleKey{"edition", titleID}] == "preferred" {
+
+		if err := tx.Commit(); err != nil {
+			return Edition{}, err
+		}
+		return d.GetEdition(ctx, editionID)
+	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE edition_titles SET preferred = 0 WHERE edition_id = ? AND preferred = 1 AND retired_at IS NULL AND id != ?`,
 		editionID, titleID); err != nil {
