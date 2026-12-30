@@ -2,7 +2,14 @@
 
 ### 0165 · Continue a specific publication across devices
 
-In progress. Check closed sessions, conflicts and intentional completion on synthetic originals and translations.
+Done. Local Chromium 159.0.8154.6, TypeScript, Vitest and 23/23 Playwright cases. The earlier candidate failed after repeated logins and reported movement on mount. Independent review reproduced a 409 loop when an updated source replaced a saved translation. The packaged reader now takes a baseline after layout and checks edition-wide relocation before reading a version-specific position.
+- reader.spec.ts, published choices. Closed 360×740 session, restarted the isolated process, signed in on 1100×800, restored the same earlier Russian publication and paragraph 67. Explicit completion recorded one chapter. Reload preserved its anchor. Replacing the original required an explicit restart after progress in the original reached chapter 3. Explicit comparison on restart kept both completed chapters.
+- readerResume.spec.ts, chapter two. Compared a stale tab while the other advanced again. The stale confirmation could not replace the new position. Lost reply was retried with the same ID. Explicit reread then saved paragraph 110. No automatic completion on load, scroll or relocation. Reader.test.tsx keeps reading possible after status failure. Only acknowledged positions survive a fully interrupted final request. Synthetic sessions only.
+- During a delayed write a second scroll now keeps completion disabled until the server acknowledges both positions. Confirmed with the readerResume test at paragraphs 103 and 110.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798630287521-8jx03x","status":"done","commitIds":["2a8438b7266e698d7ccbfb9a17f52af7a85668d6","18671300a9e6e978e7d925568c10361ed01099c9","e2a57d024b6a55e659a9462ee53eef7fa3fa3a13","84dc0a5fa6d90044099d7bded2ab0f80d19d566e"],"provenance":{"owner":"codex-next","reviewer":"codex-review-165d","review":"review-1798630379347-pno74w"},"reviewFindings":["165a reproduced stale translation \u2192 original conflict loop on 2a8438b. Fixed with edition-wide check and regression test.","165b saw enabled completion during delayed write at 1867130. Keep saving state and verify disabled until drained.","165c reproduced a blocked restart against a later original chapter. Explicit comparison now shows the scoped position and supports a guarded reread."],"reason":"Done. Local Chromium 159.0.8154.6, TypeScript, Vitest and 23/23 Playwright cases. The earlier candidate failed after repeated logins and reported movement on mount. Independent review reproduced a 409 loop when an updated source replaced a saved translation. The packaged reader now takes a baseline after layout and checks edition-wide relocation before reading a version-specific position.","evidence":["evidence-1798630359698-8nkz77","evidence-1798630359702-sis519","evidence-1798630359704-xtqztq","evidence-1798630367660-jhfx5r"],"diffId":"candidate:4f4843cdc95eef103cfe137ad8487cfd860700191707c97454016d905a95f0a1"}
+```
 
 ### 0236 · Resume original texts across devices
 
