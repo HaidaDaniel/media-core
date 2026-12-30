@@ -22,7 +22,7 @@ The packaged Watcher test had observed only one scan at the second click. With t
 
 ### 0163 · Published translations in Content and Reader
 
-Released while addressing the Watcher lost-response browser regression in a separate task. Focused tests of publication selection and accessible reading passed at 699cf31. Full verification pending.
+Resumed after the Watcher repair in 0249. APK reconciliation f0dbddf2e278468801b84f33bc42debfdb9df688 retains implementation 8f00826..e017cd1. The reader labels and published choices passed focused checks. Verify the complete browser suite with the integrated server.
 
 ### 0162 · Read only published translation chapters
 
