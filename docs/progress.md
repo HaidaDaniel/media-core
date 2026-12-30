@@ -1,5 +1,13 @@
 # Progress
 
+### 0207 · Show global and scoped change history
+
+Done. Authenticated /history with local-time filters, shareable work and edition links, on-demand details and stale request cancellation. At 067868b the Chromium fixture timed out waiting for the page. On the candidate a local Chromium loopback fixture with mock data showed the 42 → 142 correction, archive, pending Watcher pause, and long Japanese title expanded with Enter at 360 CSS pixels. scrollWidth 360, only GET. IPAGothic via temporary fontconfig. HistoryPage.test.tsx passed 4 cases including delayed second page, URL back, expiry, safe text. Eleven work, activity and shell checks also passed. No live access.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798624022071-2um37g","status":"done","commitIds":["055e69cba983851e326951b48e2c9437522498c7"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. Authenticated /history with local-time filters, shareable work and edition links, on-demand details and stale request cancellation. At 067868b the Chromium fixture timed out waiting for the page. On the candidate a local Chromium loopback fixture with mock data showed the 42 \u2192 142 correction, archive, pending Watcher pause, and long Japanese title expanded with Enter at 360 CSS pixels. scrollWidth 360, only GET. IPAGothic via temporary fontconfig. HistoryPage.test.tsx passed 4 cases including delayed second page, URL back, expiry, safe text. Eleven work, activity and shell checks also passed. No live access.","evidence":["evidence-1798624029123-2qutkq"],"diffId":"candidate:e5996e299f25146dc58ae4e8185a62340a811a4983d59700d3b7a9c02ff8a8a6"}
+```
+
 ### 0206 · Read filtered change history through both clients
 
 Done. HTTP and MCP now share list and detail projections with filters, high water, retained titles and explicit incomplete legacy coverage.

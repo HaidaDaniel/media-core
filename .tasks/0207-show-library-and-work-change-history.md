@@ -1,6 +1,6 @@
 # Task 0207 - Show global and per-work change history
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
