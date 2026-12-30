@@ -17,7 +17,7 @@ import {
   listChanges,
 } from "./historyApi";
 
-vi.mock("./historyApi", () => ({ listChanges: vi.fn(), getChange: vi.fn() }));
+vi.mock("./historyApi", () => ({ getAccess: vi.fn(async () => ({ paused: false, locked: false })), listChanges: vi.fn(), getChange: vi.fn() }));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();

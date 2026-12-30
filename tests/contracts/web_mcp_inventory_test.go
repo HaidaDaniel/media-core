@@ -519,6 +519,7 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		{"op.reading.rating.", "/api/v1/editions/{id}/ratings", []string{"record", "correct", "clear"}},
 		{"op.reading.intention.", "/api/v1/editions/{id}/intention", []string{"set", "clear"}},
 		{"op.reading.consumption.", "/api/v1/editions/{id}/consumption", []string{"set", "clear"}},
+		{"op.access.preview.", "/api/v1/access/preview", []string{"pause", "resume", "lock", "unlock", "assign"}},
 		{"op.artwork.", "/api/v1/artwork/select", []string{"select", "replace"}},
 	} {
 		for _, action := range family.actions {
@@ -1206,7 +1207,7 @@ func TestWebMCPInventoryEvolution(t *testing.T) {
 		f.ComposedFlows[0].Steps = append(f.ComposedFlows[0].Steps, row.ID)
 		expectProblem(t, f, "omits pending task 0195")
 	})
-	for _, name := range []string{"op.watch.scan", "op.catalog.work.create", "op.catalog.work.use_existing", "op.relation.create_confirmed", "op.origin.create_confirmed", "op.reading.rating.clear", "op.artwork.replace"} {
+	for _, name := range []string{"op.access.preview.lock", "op.watch.scan", "op.catalog.work.create", "op.catalog.work.use_existing", "op.relation.create_confirmed", "op.origin.create_confirmed", "op.reading.rating.clear", "op.artwork.replace"} {
 		t.Run("drop "+name, func(t *testing.T) {
 			f := inventoryLoadFixture(t)
 			for i, op := range f.Operations {

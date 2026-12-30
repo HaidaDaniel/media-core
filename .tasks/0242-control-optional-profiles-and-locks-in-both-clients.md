@@ -1,7 +1,7 @@
 # Task 0242 - Manage explicit access and locks from both clients
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -28,6 +28,16 @@ Allow authorized owners to inspect effective access and deliberately change clie
 
 ## Files allowed to edit
 
+- internal/mcp/policy.go
+- internal/mcp/size_test.go
+- internal/mcp/batch_reads_test.go
+- internal/app/write_policy.go
+- internal/store/write_policy.go
+- docs/engineering/mcp-tool-sizes.md
+- web/src/history/history.css
+- web/src/history/HistoryPage.test.tsx
+- web/src/work/WorkPage.test.tsx
+- tests/acceptance/client_policy_test.go
 - internal/httpapi/client_policy.go
 - internal/httpapi/client_policy_test.go
 - internal/mcp/client_policy.go
@@ -98,7 +108,7 @@ Allow authorized owners to inspect effective access and deliberately change clie
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/httpapi ./internal/mcp ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/httpapi ./internal/mcp ./tests/contracts ./internal/store ./internal/app","evidenceRef":"docs/progress.md"}`
 - `{"id":"web","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec tsc --noEmit && pnpm --dir web exec vitest run src/history","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
@@ -109,5 +119,6 @@ Allow authorized owners to inspect effective access and deliberately change clie
 
 ## Notes
 
+- Include the policy dispatcher, wire limits and UI history styles. Test the actual named HTTP credential paths, blocked unlock, stale preview and owner recovery.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

@@ -196,3 +196,23 @@
     min-height: 44px;
   }
 }
+
+.client-access {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  margin-block: 0.75rem;
+}
+.client-access ol {
+  max-height: 18rem;
+  overflow: auto;
+  padding-inline-start: 1.5rem;
+}
+.client-access li {
+  padding-block: 0.35rem;
+}
+.client-access details {
+  margin-block-start: 1rem;
+}
+.client-access time {
+  color: var(--muted-strong);
+}

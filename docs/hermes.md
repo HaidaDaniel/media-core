@@ -340,3 +340,18 @@ unverified chapter numbers with their total count. Imported chapters
 retain an empty alignment hash, even when numbers happen to match.
 Identical imported text on the same target resolves to the same version.
 Consult the published versions in the reader for actual reading availability.
+
+### Review an access decision
+
+Use `get_access` with an optional `work_id` to see your profile and the current
+pause and lock state. Full owners see the first 100 active client IDs and
+locks and the 50 latest relevant decisions. Named clients use their stable
+ID. Neither display names nor keys are returned.
+
+With full or admin access, use `preview_access` for `pause`, `lock` with a
+work ID, or `assign` with another client ID and profile. After checking
+the affected scope send the unchanged preview to `confirm_access` with
+`confirm=true` within five minutes. A revision conflict requires fresh
+review. On a lost response read the status before deciding again.
+Only the web or CLI owner can resume or unlock. Issuance, rotation and
+revocation remain local. A pause does not cancel queued jobs.

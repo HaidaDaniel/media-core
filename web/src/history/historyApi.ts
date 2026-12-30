@@ -136,3 +136,52 @@ export function confirmEdits(
     confirm: true,
   });
 }
+
+export type ClientRole = "full" | "admin" | "reader" | "editor" | "assistant";
+export type AccessChange = {
+  action: "pause" | "resume" | "lock" | "unlock" | "assign";
+  work_id?: string;
+  client_id?: string;
+  profile?: ClientRole;
+};
+export interface AccessPreview {
+  change: AccessChange;
+  revision: number;
+  actor: string;
+  token: string;
+  expires: number;
+}
+export interface AccessStatus {
+  profile: ClientRole;
+  actor: string;
+  revision: number;
+  paused: boolean;
+  locked: boolean;
+  work_id?: string;
+  locks?: string[];
+  more_clients?: boolean;
+  more_locks?: boolean;
+  clients?: { id: string; profile: ClientRole }[];
+  events?: {
+    seq: number;
+    recorded_at: number;
+    actor: string;
+    channel: string;
+    action: string;
+    profile?: ClientRole;
+    client_id?: string;
+    work_id?: string;
+  }[];
+}
+export function getAccess(work: string | undefined, signal: AbortSignal) {
+  return get<AccessStatus>(
+    "/access" + (work ? "?work_id=" + encodeURIComponent(work) : ""),
+    signal,
+  );
+}
+export function previewAccess(change: AccessChange) {
+  return post<AccessPreview>("/access/preview", change);
+}
+export function confirmAccess(preview: AccessPreview) {
+  return post("/access/confirm", { preview, confirm: true });
+}

@@ -275,3 +275,13 @@ while storage failure keeps session controls usable.
 Если ответ потерян, повтор в открытом окне отправит прежний запрос. После
 закрытия окна проверьте историю перед повторным вводом. Исходные записи и
 исправления ссылаются друг на друга. Фильтр сохраняется при обновлении.
+
+### MCP access in history and work details
+
+Open MCP on the history page to review a global write pause or assign
+a profile to an active client by ID. Open MCP on a work to protect or
+unlock that work. The panel shows recent access events separately from
+library edits. Each decision has a confirmation dialog. Review the scope
+again after a conflict. A failed status read is shown as unknown.
+Web owners can resume writes and lift individual locks during a pause.
+New installations allow full access. Existing jobs continue running.

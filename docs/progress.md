@@ -1,5 +1,9 @@
 # Progress
 
+### 0242 · Review MCP access in both clients
+
+In progress. Test current status, preview, stale intent and owner recovery.
+
 ### 0229 · Explicit MCP write policy
 
 Done. TestWritePolicyUpgrade failed before 0036 and now checks populated rollback, repeat and reopen. Six packages and TestClientPolicy passed. Both stdio and HTTP recorded six denials and four decisions, kept a locked work unchanged and accepted a different work. TestClientPolicyProfiles passed for all five explicit assignments. Full stays the default. No production policy changed.

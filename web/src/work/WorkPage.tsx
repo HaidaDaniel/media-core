@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { displayTitles } from "../library/titles";
+import { ClientAccess } from "../history/ClientAccess";
 import { WorkWatchPanel } from "../content/WatchHistory";
 import { ApiError } from "../api/client";
 import { TagsPanel } from "../annotations/TagsPanel";
@@ -373,6 +374,7 @@ export function WorkPage(): JSX.Element {
         </div>
       </div>
 
+      {work.id === workId && <ClientAccess key={"access:" + work.id} work={work.id} title={display.label} />}
       {work.id === workId && !!work.watch_sources?.length &&
         <WorkWatchPanel key={work.id + hash} sources={work.watch_sources} expanded={hash === "#watch"} />}
       {!work.archived_at && work.editions.some(e => isBook(e.kind)) &&

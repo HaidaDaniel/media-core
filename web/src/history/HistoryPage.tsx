@@ -10,6 +10,7 @@ import {
   type HistoryList,
 } from "./historyApi";
 import "./history.css";
+import { ClientAccess } from "./ClientAccess";
 import { UndoDialog } from "./UndoDialog";
 import type { Intent } from "./historyApi";
 
@@ -372,7 +373,7 @@ function EventRow({
   const warn = c.outcome !== "applied" || c.status === "failed";
   const actor = c.actor.startsWith("api_key/")
     ? "Ключ API " + c.actor.slice(8, 16)
-    : label(actors, c.actor);
+    : c.actor.startsWith("mcp_client/") ? "MCP · " + c.actor.slice(11, 19) : label(actors, c.actor);
   return (
     <li className="changes-event">
       <div className="changes-event-top">
@@ -578,6 +579,7 @@ export function HistoryPage() {
         <h2>История изменений</h2>
         {query && <Link to="/history">Сбросить фильтры</Link>}
       </div>
+      <ClientAccess key={params.get("work_id")} work={params.get("work_id") ?? undefined} />
       <details className="changes-conditions" key={"conditions:" + query}>
         <summary>
           Фильтры

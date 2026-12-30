@@ -98,3 +98,6 @@ The new description, input, output, error and descriptor sizes are 238, 1145,
 | write_origin | original | 483/210 | 923/883 | 702/702 | 222/170 | 2284/1970 | error | 2048 | 256 |
 | write_reference | original | 341/175 | 1068/1028 | 7698/7698 | 382/141 | 9286/9079 | error | 9152 | 256 |
 | write_relation | original | 495/237 | 1166/1126 | 2315/2315 | 251/181 | 4154/3855 | error | 3968 | 256 |
+| confirm_access | 0242 | —/148 | —/571 | —/346 | —/158 | —/1243 | error | 1344 | 256 |
+| get_access | 0242 | —/143 | —/89 | —/990 | —/242 | —/1395 | ok | 1472 | 320 |
+| preview_access | 0242 | —/173 | —/301 | —/437 | —/400 | —/1088 | ok | 1152 | 512 |

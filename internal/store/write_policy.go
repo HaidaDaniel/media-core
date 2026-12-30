@@ -212,7 +212,9 @@ func (d *Database) PermitMCP(ctx context.Context, r AccessRequest) (func(), erro
 	if c := connection(ctx); c.ID != "" && !r.Read && !FullAccess(c.Profile) && !(c.Profile == "editor" && r.Personal) {
 		return nil, d.deny(ctx, r.Tool, "profile")
 	}
-	if r.Read {
+	// The access decision itself rechecks identity and all authorization
+	// under the exclusive fence in ApplyPolicy. Do not upgrade a shared lease.
+	if r.Read || r.Tool == "confirm_access" {
 		if _, err := d.effectiveProfile(ctx); err != nil {
 			return nil, d.deny(ctx, r.Tool, "stale_grant")
 		}
