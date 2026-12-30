@@ -2,7 +2,30 @@
 
 ### 0201 · Catalog history
 
-In verification. Title selection and archive transitions previously produced just one creation in TestCatalogChangeReplay. The corrected fixture records four events.
+Done. Schema 27 retains the catalog details for title, archive and
+edition metadata changes. The integration owner reconciled the paths
+before claim because the combined writers live in library.go.
+TestCatalogChangeReplay initially saw one creation and no corrections.
+Now it verifies four events at revision 3, including the exact preferred
+title transitions and two archive changes. A stale retirement, creation
+replay and repeated archive left counts unchanged.
+TestCatalogChangeAtomic verified one parent event, no commit on a silently
+ignored detail insert, the parent revision 1 → 2 on edition addition, and
+retirement after reopen. TestCatalogChangeUpgrade checked rollback and
+two upgrades. TestMCPCatalogWrite observed manga → book, archive and
+unarchive via stdio and no duplicate creation for the same identity.
+Focused race tests, planning, store, app, MCP, migrations and backup passed.
+Only synthetic local data was used.
+Review found that selecting the same preferred title produced a phantom
+event and that a hidden rowid could bypass the detail key. Both failed
+on fab53e0 and passed on 305fb6c. TestCatalogChangeSamePreference verified
+zero changes and two replay reservations. TestReview201bMixed separately
+confirmed compound creation, language and label changes and rollback on a
+silently ignored title insert.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798618570700-d1qylm","status":"done","commitIds":["fab53e00b1d6d19b570b0d9d54c290be057381e3","305fb6c8c7791b509b1bdc94cca38758c7a89f81"],"provenance":{"owner":"codex-next","reviewer":"codex-review-201b","review":"review-1798618648369-s24w2x"},"reviewFindings":["Resolved preferred-title no-op and immutable detail key findings from review-1798618456494-vb80hb"],"reason":"Done. Schema 27 retains the catalog details for title, archive and","evidence":["evidence-1798618617050-598b83","evidence-1798618631540-0dnp21","evidence-1798618708267-lntkkk"],"diffId":"candidate:38709049cd3191e60b34d21db927b63f4e599e55f93423216fc68b6ef3cb9f5f"}
+```
 
 ### 0200 · Tag, rating and note history
 
