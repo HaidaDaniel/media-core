@@ -237,3 +237,28 @@ operation and `set_acquisition_policy` require explicit confirmation.
 Choose mode `manual` or `automatic` and specify `enabled` explicitly. These
 tools never run a downloader or translator. An independently configured
 worker may pick up approved work.
+
+### Translation drafts and external text
+
+Use `create_translation_draft` with the edition, target language, internal
+source row ID, exact source revision, a stable `translator_run_id` and
+`confirm: true`. Retain the run ID for an identical retry. Creation saves
+a draft. It never starts a translator or approves a version.
+
+Use `import_translation` with the same edition, provider, **external**
+`source_id`, source revision, target language and explicit confirmation.
+An inline `chapters` array carries numbers and translated text. As on the
+web, a known older revision can be explicitly selected. A newer source
+revision never takes its place. The payload limit is 1 MiB.
+
+For staged text, first use `preview_inbox` with the complete book
+destination, current `source_revision` and `translation_language`. Review
+the choice and any duplicates. Use that `choice` instead of inline chapters.
+Only override reviewed duplicates explicitly. The choice cannot publish
+an original. A changed original or staged file requires a new preview.
+
+The result reports version, origin, status, progress and the first 128
+unverified chapter numbers with their total count. Imported chapters
+retain an empty alignment hash, even when numbers happen to match.
+Identical imported text on the same target resolves to the same version.
+Consult the published versions in the reader for actual reading availability.

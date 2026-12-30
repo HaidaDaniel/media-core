@@ -19,14 +19,17 @@ type bindBook struct {
 	Confirm bool   `json:"confirm"`
 }
 type inspectInbox struct {
-	Name      string `json:"name,omitempty"`
-	Handle    string `json:"entry_handle,omitempty"`
-	Provider  string `json:"provider,omitempty"`
-	SourceID  string `json:"source_id,omitempty"`
-	EditionID string `json:"edition_id,omitempty"`
-	WorkID    string `json:"work_id,omitempty"`
+	Translation string `json:"translation_language,omitempty"`
+	Revision    string `json:"source_revision,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Handle      string `json:"entry_handle,omitempty"`
+	Provider    string `json:"provider,omitempty"`
+	SourceID    string `json:"source_id,omitempty"`
+	EditionID   string `json:"edition_id,omitempty"`
+	WorkID      string `json:"work_id,omitempty"`
 }
 type stagedReview struct {
+	Translation string `json:"translation_language,omitempty"`
 	library.InboxPreview
 	Choice       string `json:"choice,omitempty"`
 	Expires      int64  `json:"expires,omitempty"`
@@ -48,9 +51,9 @@ type importStatus struct {
 	BookPath  string `json:"book_path"`
 }
 type stagedChoice struct {
-	actor, handle string
-	expires       int64
-	request       library.InboxImportRequest
+	actor, handle, translation string
+	expires                    int64
+	request                    library.InboxImportRequest
 }
 type inboxChoices struct {
 	mu      sync.Mutex
@@ -104,7 +107,7 @@ func registerInbox(s *Server) {
 		}
 		return s.Service().BindBookSource(ctx, in.WorkID, in.BindSourceRequest)
 	})
-	addEditTool(s, &sdk.Tool{Name: "preview_inbox", Description: "Inspect exact name or entry_handle from list_inbox. Add work_id, edition_id, provider and external source_id together for a five-minute import choice. Review language, title, chapters and duplicates.", Annotations: readOnlyAnnotations()}, s.inspectInbox)
+	addEditTool(s, &sdk.Tool{Name: "preview_inbox", Description: "Inspect exact name or entry_handle from list_inbox. Add work_id, edition_id, provider and external source_id together for a five-minute import choice. Review language, title, chapters and duplicates. For a translation-only choice also supply translation_language and the current source_revision.", Annotations: readOnlyAnnotations()}, s.inspectInbox)
 	addEditTool(s, &sdk.Tool{Name: "import_inbox", Description: "After review send choice and confirm=true. Use override_duplicates only for approved duplicates. dry_run validates without publishing. Retry the same choice after a lost response.", Annotations: writeAnnotations()}, s.publishInbox)
 }
 
@@ -136,6 +139,9 @@ func (s *Server) inspectInbox(ctx context.Context, in inspectInbox) (stagedRevie
 	if err != nil {
 		return out, err
 	}
+	if (in.Translation == "") != (in.Revision == "") || in.Translation != "" && (strings.TrimSpace(in.Translation) == "" || len(in.Translation) > 128 || in.WorkID == "") {
+		return out, bad
+	}
 	if in.WorkID == "" && in.EditionID == "" && in.Provider == "" && in.SourceID == "" {
 		out.InboxPreview, err = s.Service().BrowserPreviewInboxImport(ctx, name)
 		out.HideExcludedInboxLabels()
@@ -157,7 +163,11 @@ func (s *Server) inspectInbox(ctx context.Context, in inspectInbox) (stagedRevie
 	}
 	v.HideExcludedInboxLabels()
 	out = stagedReview{InboxPreview: v.InboxPreview, WorkID: in.WorkID, EditionID: v.EditionID, Provider: v.Provider, SourceID: v.SourceID, BaseRevision: v.BaseRevision, Expires: time.Now().Add(5 * time.Minute).Unix()}
-	out.Choice = s.inbox.add(stagedChoice{actor: domain.ChangeFrom(ctx).Actor, handle: in.Handle, expires: out.Expires, request: library.InboxImportRequest{
+	if in.Translation != "" && v.BaseRevision != in.Revision {
+		return stagedReview{}, app.NewAppError(app.ErrRevisionConflict, "preview the current original")
+	}
+	out.Translation = in.Translation
+	out.Choice = s.inbox.add(stagedChoice{translation: in.Translation, actor: domain.ChangeFrom(ctx).Actor, handle: in.Handle, expires: out.Expires, request: library.InboxImportRequest{
 		Destination: &d, Name: name, EditionID: v.EditionID, Provider: v.Provider, SourceID: v.SourceID, Title: v.Title, Language: v.Language, BaseRevision: v.BaseRevision, PreviewID: v.PreviewID,
 	}})
 	return out, nil
@@ -168,7 +178,7 @@ func (s *Server) publishInbox(ctx context.Context, in publishInbox) (importStatu
 		return importStatus{}, app.NewAppError(app.ErrInvalidArgument, "explicit confirmation required")
 	}
 	selected, ok := s.inbox.get(domain.ChangeFrom(ctx).Actor, in.Choice)
-	if !ok {
+	if !ok || selected.translation != "" {
 		return importStatus{}, app.NewAppError(app.ErrRevisionConflict, "preview the staged item again")
 	}
 	name, err := s.Service().BrowserInboxName(ctx, "", &selected.handle)

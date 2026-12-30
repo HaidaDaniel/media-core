@@ -1,7 +1,7 @@
 # Task 0226 - Create translation drafts and import staged translations via MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -31,6 +31,10 @@ Support the existing web operations for local drafts and external translations u
 
 ## Files allowed to edit
 
+- internal/mcp/inbox.go
+- internal/library/import_external.go
+- internal/library/inbox_confirmation.go
+- internal/library/inbox_confirmation_test.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/translations.go
@@ -95,7 +99,7 @@ Support the existing web operations for local drafts and external translations u
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/app ./internal/httpapi ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/app ./internal/library ./internal/httpapi ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -105,5 +109,6 @@ Support the existing web operations for local drafts and external translations u
 
 ## Notes
 
+- Reconciled before claim with 0224. Keep inline imports, add a translation-only staged choice using the existing immutable snapshot and transaction guard. Include library verification.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

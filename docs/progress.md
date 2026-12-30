@@ -1,5 +1,9 @@
 # Progress
 
+### 0226 · Save translation drafts against explicit originals
+
+In progress. Keep imported text separate from sources and require translation-specific staged approval.
+
 ### 0225 · Plan and enqueue downloads through MCP
 
 Done. MCP can read a download plan, submit a confirmed intent, create a typed manual job and set a policy. The initial sparse fixture returned unknown tool. No downloader or translator ran.

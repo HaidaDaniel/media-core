@@ -343,6 +343,7 @@ func stagedEntryTitle(p string, isDir bool) (string, bool) {
 // ImportExternalTranslationRequest binds one imported external translation
 // to an operator-confirmed existing source revision.
 type ImportExternalTranslationRequest struct {
+	Staged          *InboxImportRequest
 	ParentVersionID string
 	EditionID       string
 	Provider        string
@@ -368,6 +369,26 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 	}
 	if !validSHA(req.SourceRevision) {
 		return TranslationVersion{}, fmt.Errorf("%w: invalid source revision %q", ErrUnsafePath, req.SourceRevision)
+	}
+	// Consume only the exact bytes inspected for the selected translation.
+	// A staged choice is bound to the current source at preview and commit.
+	var reviewed inboxSnapshot
+	if staged := req.Staged; staged != nil {
+		if len(req.Chapters) != 0 || staged.Destination == nil || staged.EditionID != req.EditionID || staged.Provider != req.Provider || staged.SourceID != req.SourceID || staged.BaseRevision != req.SourceRevision {
+			return TranslationVersion{}, ErrTranslationConflict
+		}
+		snapshot, err := s.boundInbox(ctx, staged.Name, req.Provider, req.SourceID, nil)
+		if err != nil {
+			return TranslationVersion{}, err
+		}
+		if snapshot.view.PreviewID != staged.PreviewID || snapshot.view.BaseRevision != req.SourceRevision || snapshot.view.EditionID != req.EditionID {
+			return TranslationVersion{}, ErrRevisionConflict
+		}
+		if staged.OverrideDuplicates != (len(snapshot.view.Duplicates) > 0) {
+			return TranslationVersion{}, ErrTranslationConflict
+		}
+		reviewed = snapshot
+		req.Chapters = reviewed.chapters
 	}
 	if len(req.Chapters) == 0 {
 		return TranslationVersion{}, fmt.Errorf("%w: at least one translated chapter is required", ErrTranslationConflict)
@@ -409,6 +430,14 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 		return TranslationVersion{}, err
 	}
 	defer tx.Rollback()
+	if staged := req.Staged; staged != nil {
+		if err := staged.Destination.check(ctx, tx, req.EditionID); err != nil {
+			return TranslationVersion{}, err
+		}
+		if err := reviewed.checkSource(ctx, tx, req.SourceRevision); err != nil {
+			return TranslationVersion{}, err
+		}
+	}
 	if req.ParentVersionID != "" {
 		parent, err := loadTranslationVersion(ctx, tx, req.ParentVersionID)
 		if err != nil {

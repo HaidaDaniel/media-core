@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **103 operation rows** (99 mapped and 4 pending) covering every registered browser-visible product route in
+The snapshot contains **103 operation rows** (101 mapped and 2 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across all production Go files under `internal/httpapi`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
@@ -24,7 +24,7 @@ actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows ma
 
 ## MCP surface at this snapshot
 
-With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238, 0237, 0240, 0221 and 0223, 0212, 0224, 0225 mapped, the MCP surface is **67 tools** including **38 read-only** and **29 write** tools. The live in-memory
+With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238, 0237, 0240, 0221 and 0223, 0212, 0224, 0225, 0226 mapped, the MCP surface is **69 tools** including **38 read-only** and **31 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
@@ -32,6 +32,8 @@ Read-only tools: `get_download_plan`, `list_inbox`, `preview_inbox`, `preview_ed
 
 | Write tool | Actions |
 | --- | --- |
+| `create_translation_draft` | single action |
+| `import_translation` | single action |
 | `request_downloads` | single action |
 | `create_download_job` | single action |
 | `set_acquisition_policy` | single action |
@@ -95,7 +97,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240`, `0221`, `0223`, `0212`, `0224`, `0225` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240`, `0221`, `0223`, `0212`, `0224`, `0225`, `0226` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -215,8 +217,8 @@ confirmation, and note strings are in each row of the fixture.
 | `op.library.download.request` | /content Downloads explicit chapter request | `POST /api/v1/library-browser/editions/{id}/downloads/{sourceId}` | `Service.RequestBrowserDownloads` | `request_downloads` | write, Explicit confirmed selection/request intent; browser CSRF+session; lost reply replay uses same selection/request identity. | TestBrowserDownloadPlan; Confirmed download plans > replays exactly the confirmed selection on a lost reply and refuses a removed number; TestMCPSparseDownload / TestBrowserDownloadPlan; Reading across download changes > does not silently bind entered text to an original changed by a download; TestMCPDownloadRace; TestMCPSparseDownload | `0225` |
 | `op.library.download_job.create` | /content Downloads job action | `POST /api/v1/library-browser/download-jobs` | `Service.CreateLibraryDownloadJob` | `create_download_job` | write, Explicit job creation control; browser CSRF+session; backend serializes job admission. | TestBrowserLibraryMutationNeedsCSRF; ContentPage > sends acquisition policy and download jobs with the external source identity; TestMCPDownloadPolicyAndHistory / TestBrowserLibraryMutationNeedsCSRF; TestBrowserLibraryRequiresSession; TestMCPDownloadPolicyAndHistory | `0225` |
 | `op.library.policy.set` | /content Downloads policy control | `POST /api/v1/library-browser/acquisition/policies` | `Service.SetAcquisitionPolicy` | `set_acquisition_policy` | write, Explicit policy change; browser CSRF+session. | TestBrowserLibraryMutationNeedsCSRF; ContentPage > sends acquisition policy and download jobs with the external source identity; TestMCPDownloadPolicyAndHistory / TestBrowserLibraryMutationNeedsCSRF; TestBrowserLibraryRequiresSession; TestMCPDownloadPolicyAndHistory | `0225` |
-| `op.library.translation.create` | /content ContentPage draft form | `POST /api/v1/library-browser/translations` | `Service.CreateLibraryTranslation` | — (pending `0226`) | write; Explicit draft creation against internal source id, language and confirmed revision; browser CSRF+session. | OK: TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > creates a machine draft against the internal source id and the entered language<br>ERR: TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > guards drafts and external imports until a source revision exists | `0226` |
-| `op.library.translation.import` | /content ContentPage external translation form | `POST /api/v1/library-browser/translations/import` | `Service.BrowserImportExternalTranslation` | — (pending `0226`) | write; Explicit import bound to looked-up source's confirmed revision; browser CSRF+session. | OK: TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > imports an external translation bound to the looked-up source's confirmed revision<br>ERR: TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > guards drafts and external imports until a source revision exists | `0226` |
+| `op.library.translation.create` | /content ContentPage draft form | `POST /api/v1/library-browser/translations` | `Service.CreateLibraryTranslation` | `create_translation_draft` | write, Explicit draft creation against internal source id, language and confirmed revision; browser CSRF+session. | TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > creates a machine draft against the internal source id and the entered language; TestMCPTranslationRoles / TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > guards drafts and external imports until a source revision exists; TestMCPTranslationRoles | `0226` |
+| `op.library.translation.import` | /content ContentPage external translation form | `POST /api/v1/library-browser/translations/import` | `Service.BrowserImportExternalTranslation` | `import_translation` | write, Explicit import bound to looked-up source's confirmed revision; browser CSRF+session. | TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > imports an external translation bound to the looked-up source's confirmed revision; TestMCPTranslationRoles / TestBrowserImportTranslationRequiresSessionCSRFAndRevision; ContentPage > guards drafts and external imports until a source revision exists; TestMCPTranslationStage | `0226` |
 
 ### Reader
 
@@ -336,8 +338,8 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.library.download.request` | Rejects query string with 'unexpected download query'; strict body validates selection/request intent, revision/pin and removed numbers; plan numbers bounded. | Removed/invalid selection rejected; stale confirmation retires; stale plan change requires reload; no silent bind to changed original. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.download.request` | `0225` |
 | `op.library.download_job.create` | Strict 1 MiB JSON body; provider/source_id plus missing_chapters/action fields validated by shared service; actor attributed to browser owner. | Invalid body invalid_argument; conflicting/unsupported job rejected; missing session/CSRF forbidden. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.download_job.create` | `0225` |
 | `op.library.policy.set` | Strict 1 MiB JSON body; provider/source_id/mode/enabled validated by shared policy rules; same policy semantics as machine API. | Invalid body/policy invalid_argument; missing session/CSRF forbidden; unavailable library explicit error. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.policy.set` | `0225` |
-| `op.library.translation.create` | Strict 1 MiB JSON body; source must have confirmed revision; edition/language/provider validated by shared translation rules; CSRF and revision guard. | Missing/stale source revision rejected; invalid body invalid_argument; guard keeps draft/external import disabled until source revision exists. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.create` | pending `0226` |
-| `op.library.translation.import` | Strict 1 MiB JSON body; provider/source/revision/language/translation payload validated; CSRF and revision guards; source revision must exist. | Missing/stale revision rejected; malformed body invalid_request_body; invalid external payload rejected; no dispatch. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.import` | pending `0226` |
+| `op.library.translation.create` | Strict 1 MiB JSON body; source must have confirmed revision; edition/language/provider validated by shared translation rules; CSRF and revision guard. MCP requires approval, internal source row and run ID. | Missing/stale source revision rejected; invalid body invalid_argument; guard keeps draft/external import disabled until source revision exists. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.create` | `0226` |
+| `op.library.translation.import` | Strict 1 MiB JSON body; provider/source/revision/language/translation payload validated; CSRF and revision guards; source revision must exist. MCP requires approval and numbered text or a translation-only staged choice with revalidated bytes. | Missing/stale revision rejected; malformed body invalid_request_body; invalid external payload rejected; no dispatch. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation.import` | `0226` |
 | `op.library.reader.original` | Session-gated; pinned edition/provider/source/revision path; action=toc pages contents with positive page/limit (limit default 50, max 100); no chapter/cursor fields; Cache-Control private no-store in HTTP; bounded UTF-8 page; no progress writes. | Bad/unknown/repeated query values return 400 'invalid reader parameters'; mismatched revision or missing/non-book/unsupported content rejected; no progress mutation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.reader.original` | `0220` |
 | `op.library.reader.chapter` | Session-gated; pinned edition/provider/source/revision path; action=chapter requires explicit positive chapter and bounded UTF-8 chunk continuation; cursor opaque and bound to pinned edition/provider/source/revision/chapter/source_sha256; page/limit forbidden; no progress writes. | Bad/unknown/repeated query values return 400 'invalid reader parameters'; mismatched revision, foreign edition, non-book or missing/corrupt blob rejected explicitly; stale/garbled continuation rejected; no progress mutation. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.reader.chapter` | `0220` |
 | `op.library.translation_reader.versions` | One pinned original chapter. Optional language for availability. Up to 50 immutable choices with coverage for that key. No text. | Mismatched key, version or cursor rejected. No substitution of draft or original text. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.translation_reader.versions` | `0238` |
@@ -424,7 +426,6 @@ pending operation rows and the durable future features named by the plan; they a
 | --- | --- | --- | --- |
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
-| `0226` | Create translation drafts and import staged translations via MCP | Internal translation draft creation and external translation import | Requires confirmed source revision; no automatic dispatch. |
 | `0227` | Reduce MCP description and response overhead for every client | Cross-client schema/description reduction and paging polish | Must preserve equal product access and validations for every client. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
 | `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |

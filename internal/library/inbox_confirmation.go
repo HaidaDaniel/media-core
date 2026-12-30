@@ -169,10 +169,14 @@ func (s *Store) ConfirmInboxImport(ctx context.Context, req InboxImportRequest) 
 // as the source pointer. Staged inputs can change independently of SQLite.
 // Publication always uses the exact byte slices checked above.
 func (b inboxSnapshot) checkTarget(ctx context.Context, tx *sql.Tx) error {
+	return b.checkSource(ctx, tx, b.revision)
+}
+
+func (b inboxSnapshot) checkSource(ctx context.Context, tx *sql.Tx, current string) error {
 	var ok int
 	err := tx.QueryRowContext(ctx, `SELECT 1 FROM content_sources
  WHERE id=? AND provider=? AND external_id=? AND edition_id=? AND language=? AND title=? AND current_revision=?`,
-		b.source.SourceID, b.view.Provider, b.view.SourceID, b.view.EditionID, b.source.Language, b.source.Title, b.revision).Scan(&ok)
+		b.source.SourceID, b.view.Provider, b.view.SourceID, b.view.EditionID, b.source.Language, b.source.Title, current).Scan(&ok)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrRevisionConflict
 	}

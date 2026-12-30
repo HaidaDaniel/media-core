@@ -51,7 +51,7 @@ func (s *Service) BrowserImportExternalTranslation(ctx context.Context, req Brow
 	}
 	version, err := st.ImportExternalTranslation(ctx, library.ImportExternalTranslationRequest{
 		EditionID: req.EditionID, Provider: req.Provider, SourceID: req.SourceID,
-		SourceRevision: req.SourceRevision, Language: req.Language, Chapters: chapters,
+		SourceRevision: req.SourceRevision, Language: req.Language, Chapters: chapters, Staged: req.Staged,
 	})
 	if err != nil {
 		return version, mapLibraryError(err)
@@ -62,12 +62,13 @@ func (s *Service) BrowserImportExternalTranslation(ctx context.Context, req Brow
 // BrowserImportExternalTranslationRequest is the wire shape of one imported
 // external translation binding.
 type BrowserImportExternalTranslationRequest struct {
-	EditionID      string                    `json:"edition_id"`
-	Provider       string                    `json:"provider"`
-	SourceID       string                    `json:"source_id"`
-	SourceRevision string                    `json:"source_revision"`
-	Language       string                    `json:"language"`
-	Chapters       []BrowserTranslationInput `json:"chapters"`
+	Staged         *library.InboxImportRequest `json:"-"`
+	EditionID      string                      `json:"edition_id"`
+	Provider       string                      `json:"provider"`
+	SourceID       string                      `json:"source_id"`
+	SourceRevision string                      `json:"source_revision"`
+	Language       string                      `json:"language"`
+	Chapters       []BrowserTranslationInput   `json:"chapters"`
 }
 
 // BrowserTranslationInput is one translated chapter in a wire request.
