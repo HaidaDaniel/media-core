@@ -1,5 +1,13 @@
 # Progress
 
+### 0217 · Rehearse scheduled recovery with the real CLI
+
+Done. Before this change go test reported no tests to run. TestPairedSchedule passed on Linux with Go 1.27.5 and Python 3.12. Independent observer codex-observe-217b confirmed 0.072s simulated service window, 0.155s through verification and 1.49s overall. The real CLI restored eight table signatures, two sources, three revisions, edited translation, chapter hashes and selected cover with both original directories absent. V2, corrupt inventory and canonical pointer_mismatch failed without staging. A collision preserved the target. Signal, failed health and missing volume retained the verified success and initial service set. Inactive MCP stayed off. Synthetic topology and services only. No physical failover or NAS change.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798635176985-t1wpcr","status":"done","commitIds":["16e54f43a9372422bf716be905ee9e27d15a630a","5e6a4a302561f33c6b81758af8e0aca897080d4c"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":["Canonical pointer refusal and separate offline checklist steps corrected after observation"],"reason":"Done. Before this change go test reported no tests to run. TestPairedSchedule passed on Linux with Go 1.27.5 and Python 3.12. Independent observer codex-observe-217b confirmed 0.072s simulated service window, 0.155s through verification and 1.49s overall. The real CLI restored eight table signatures, two sources, three revisions, edited translation, chapter hashes and selected cover with both original directories absent. V2, corrupt inventory and canonical pointer_mismatch failed without staging. A collision preserved the target. Signal, failed health and missing volume retained the verified success and initial service set. Inactive MCP stayed off. Synthetic topology and services only. No physical failover or NAS change.","evidence":["evidence-1798635179228-5w5kaz","evidence-1798635337034-kegs48"],"diffId":"candidate:0925d09b4fab1a9ba809a3ae027a45f9c84e637e54e6b60616e14fa109922532"}
+```
+
 ### 0216 · Opt-in paired capture coordinator
 
 Done. The discovery command initially collected zero tests (exit 5). All 13 Python tests passed at the fixed candidate. Templates ship disabled. Capture is gated on the independent helper preflight, service health, a cooperating transfer lock and stopped writers. Verification begins only after restoring the prior active set. The coordinator records durable stop intent, age of the last verified pair and failure codes.
