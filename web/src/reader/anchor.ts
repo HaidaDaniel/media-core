@@ -311,8 +311,9 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
       // Only reader intent or the exact restored position may update progress.
       writer.current?.complete(initial ?? {paragraph:0, offset:0});
     },
-    move(next: ReaderLocation) {
-      if (performance.now() >= intent.current || document.querySelector("dialog[open]")) return;
+    move(next: ReaderLocation, source?: "turn") {
+      if (document.querySelector("dialog[open]")) return;
+      if (source !== "turn" && performance.now() >= intent.current) return;
       passage.current = next;
       if (state !== "relocate") writer.current?.move(next);
     },

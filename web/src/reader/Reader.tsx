@@ -218,10 +218,10 @@ function ChapterView({
       next={current.next}
       settings={settings}
       location={location ?? position.initial}
-      onLocationChange={next => {
+      onLocationChange={(next, intent) => {
         const point = normalizeReaderLocation(current.text, next);
         setLocation(point);
-        position.move(point);
+        position.move(point, intent);
       }}
     />}
     {anchor && <Button disabled={!["ready","saved","pending"].includes(position.state)}

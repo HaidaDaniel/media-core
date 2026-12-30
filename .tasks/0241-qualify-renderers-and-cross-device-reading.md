@@ -1,7 +1,7 @@
 # Task 0241 - Qualify mobile reading, fallback and exported books
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: testing
 Type: test

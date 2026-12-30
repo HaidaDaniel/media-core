@@ -1470,3 +1470,30 @@ legend {
 }
 .cover-aliases button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .cover-draft { color: var(--muted-strong); }
+
+/* Keep the scroll-mode switch accessible without scrolling to the heading. */
+.reader-mode {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.reader-pages { scroll-margin-top: var(--space-2); }
+.reader nav.reader-page-controls {
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.reader article[data-renderer="pages"] {
+  block-size: max(10rem, calc(100dvh - 11rem));
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  column-count: 1;
+  column-fill: auto;
+  column-gap: 0;
+  scroll-behavior: auto;
+}
+.reader article[data-renderer="pages"] p { min-height: 1em; }
