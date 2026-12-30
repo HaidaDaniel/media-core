@@ -2,7 +2,12 @@
 
 ### 0224 · Import a staged book over MCP
 
-In progress. Recheck the exact staged choice, duplicate decision and active destination before publishing.
+Done. Added list_inbox, preview_inbox, bind_library_source and import_inbox. Clients choose a listed name or handle and an explicit destination. Catalog creation and binding are separate from publishing. Pending choices are process-local, at most 128 for five minutes.
+At bb3494d go test -count=1 ./internal/mcp ./internal/app ./internal/library ./internal/httpapi ./tests/contracts passed. TestMCPStagedBook initially failed with unknown tool. It now rejects changed six-byte contents, retains the staged item and returns already_present on retry of one import. TestMCPInboxDestination rejected a mixed pair and an edition changed during publication. It left zero revisions and succeeded on retry. TestMCPInboxDuplicates and TestMCPInboxChoiceLifetime rejected changed duplicate sets, unrelated actors and expired choices. TestReview224a rejected a changed source language and stale work. Of two similarly labeled sources only the selected second source changed. Isolated fixtures only.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798639207615-k0m3fj","status":"done","commitIds":["bb3494d9327fe6424c95baf00192015bcc2d079c"],"provenance":{"owner":"codex-next","reviewer":"codex-review-224a","review":"review-1798639300797-s4fy38"},"reviewFindings":[],"reason":"Done. Added list_inbox, preview_inbox, bind_library_source and import_inbox. Clients choose a listed name or handle and an explicit destination. Catalog creation and binding are separate from publishing. Pending choices are process-local, at most 128 for five minutes.","evidence":["evidence-1798639237526-aha7uq","evidence-1798639282704-f3fnbl","evidence-1798639342637-krjvyx"],"diffId":"candidate:8d0ef02ed1758e2589ed0edb954b2b58a2a015e5ac62d0de259b611da9df7fea"}
+```
 
 ### 0213 · Review and undo edits from history
 

@@ -1,6 +1,6 @@
 # Task 0224 - Bind sources and import staged books through MCP
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
