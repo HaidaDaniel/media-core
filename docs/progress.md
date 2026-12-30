@@ -10,10 +10,21 @@ Done. Chromium passed both dark UI cases including 360px and both history cases 
 
 ### 0247 · Browser acceptance for the localized library
 
-In progress. All six cases from run 52710648749 now pass locally on d927aac.
-Verification verify-1798620140726-93bylu found an independent fixture issue.
-Dark UI and reading history require occupied browser ports 8789 and 8787.
-0248 passed all four port-sensitive cases. Resume full verification on the managed checkout, retaining the original two commits.
+Done. CI run 52710648749 had six failing browser scenarios. Corrected
+the expected Japanese reading labels, verified both names independently
+on the same work, checked both monitoring panels at 360px and kept the
+disconnected original readable. The local import test now exercises
+dismissing a failed catalog lookup before confirmation. No force clicks,
+skips or timeout increases. A wrong work link must expose no reader URL.
+Independent port conflicts found in the first full run were fixed in
+0248. APK could not attribute its two-file completion commit, so the
+original 7ca28bb..b85efa4 range was reconciled and verified in a clean
+managed checkout containing 0248. Planning and all 21 Chromium tests
+passed on synthetic state, including history, LAN and retained originals.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798620484060-29f2mw","status":"done","commitIds":["d927aac7c1cccf88132d5cce17675961c3b5f303","b85efa49219acc96049358fd4d9cef713e7ccefa","5b7e4508891a7dce9180d4a18f6f80620b1d7dfc"],"provenance":{"owner":"codex-next","assurance":"self-check","base":"98b7ba2"},"reviewFindings":[],"reason":"Done. CI run 52710648749 had six failing browser scenarios. Corrected","evidence":["evidence-1798620538484-qykcci","evidence-1798620538488-s674d2"],"diffId":"candidate:3320b489b4348bd7e4de8f4f29176407f044fe23b1d1e6ec8ec693418a32cd28"}
+```
 
 ### 0203 · Cover selection and catalog discovery
 
