@@ -1,6 +1,6 @@
 # Task 0212 - Share batch edits and confirmed undo across web and MCP
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

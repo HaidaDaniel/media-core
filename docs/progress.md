@@ -2,7 +2,13 @@
 
 ### 0212 · Expose confirmed changes over web and MCP
 
-In progress. Compare the same progress, rating and stale reversal through both live adapters on temporary databases.
+Done. Web and MCP share preview, confirmation and exact receipt replay for single and grouped changes. Six inventory rows distinguish each step. Earlier adapters returned not_found and unknown tool.
+At 6b05f10 go test -count=1 ./internal/httpapi ./internal/mcp ./tests/contracts passed. TestEditTransportParity used loopback HTTP and the in-memory SDK. Preview retained chapter 42, confirmation reached 142 and 8 at revision 3, reversal reached 42 with no rating at 5, a stale undo kept 143 at 9. TestHTTPChangeBoundary checked session and CSRF. TestMCPChangeTarget retained revision 0 on a substituted edition.
+TestReview212Retry independently rejected a switched actor and reduced membership. At +9 minutes a pending undo expired and the exact committed request replayed across Web and MCP contexts with both original members. Only isolated fixtures. The original process must still hold the preview key for a first confirmation.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798638423721-i6ujj8","status":"done","commitIds":["6b05f10b647b1a831396942a0b8d4da3d6f05242"],"provenance":{"owner":"codex-next","reviewer":"codex-review-212a","review":"review-1798638517574-u4sv2x"},"reviewFindings":[],"reason":"Done. Web and MCP share preview, confirmation and exact receipt replay for single and grouped changes. Six inventory rows distinguish each step. Earlier adapters returned not_found and unknown tool.","evidence":["evidence-1798638445569-vs03k0","evidence-1798638487125-4hr7ww","evidence-1798638547816-x8l9rw"],"diffId":"candidate:01ed8aac5457911d3d70ceca3f4ce3063e6aa255e7f53b849a74adceb167984f"}
+```
 
 ### 0211 · Confirm and reverse a personal batch
 
