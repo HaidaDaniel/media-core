@@ -1,6 +1,6 @@
 # Task 0170 - Compare two published versions in a wide reader
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

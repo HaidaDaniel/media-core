@@ -2,7 +2,14 @@
 
 ### 0170 · Compare verified reader publications
 
-In progress. Check independent scroll, version mismatch and unchanged progress at two widths.
+Done. readerExport.spec.ts initially timed out looking for the comparison button. The packaged reader now offers comparison when two readable versions share a chapter key and a verified source. A modal isolates it from the reading surface.
+- Chromium 159.0.8154.6 switched independent panels at 360×740, preserving scrollTop 350 and 150 after changing to columns at 1280×780. Escape restored button focus. A mismatched key hid the second text and left the first visible. Retry recovered the requested publication. Reload retained the original pin. The test observed zero position POSTs and unchanged position GET.
+- TypeScript, full Vitest and all 25 Playwright scenarios passed. Compare.test.tsx includes missing alternative, different edition, source, revision, chapter, selection, version and text digest. No physical devices, persisted comparison layout or inferred paragraph alignment.
+- Independent mock SPA probe on Chromium restored a nonzero paragraph 42 at 59.625 px before and after reload. Switching Russian to English, keyboard scrolling and closing the dialog caused zero writes.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798633431477-nljj2m","status":"done","commitIds":["a06b7087b006ec42fc1bf0babacb048dcc0510ce"],"provenance":{"owner":"codex-next","reviewer":"codex-review-170a","review":"review-1798633569098-3y0y6h"},"reviewFindings":[],"reason":"Done. readerExport.spec.ts initially timed out looking for the comparison button. The packaged reader now offers comparison when two readable versions share a chapter key and a verified source. A modal isolates it from the reading surface.","evidence":["evidence-1798633516419-app2wv","evidence-1798633516423-rpxqcl","evidence-1798633516426-00v2yw","evidence-1798633541912-541hao"],"diffId":"candidate:339613c655474f74d5f09469f778ad82e0ff3b0923ca6c79ecccbfa605f9f6fb"}
+```
 
 ### 0240 · Verified book exports over MCP
 
