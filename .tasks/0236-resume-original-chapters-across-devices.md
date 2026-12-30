@@ -1,6 +1,6 @@
 # Task 0236 - Resume verified originals before translation work is ready
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
