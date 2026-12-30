@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **95 operation rows** (70 mapped and 25 pending) covering every registered browser-visible product route in
+The snapshot contains **97 operation rows** (70 mapped and 27 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across all production Go files under `internal/httpapi`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
@@ -215,6 +215,8 @@ confirmation, and note strings are in each row of the fixture.
 | `op.library.bookmark.list` | Reader bookmarks | `GET /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ListBookmarks` | `list_bookmarks` | read, none | TestReadingPositionParity | `0237` |
 | `op.library.bookmark.add` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `add` | write, Explicit add | TestReadingPositionParity | `0237` |
 | `op.library.bookmark.retire` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `retire` | write, Explicit removal | TestReadingPositionParity | `0237` |
+| `op.library.book_export.preview` | Book export API | `POST /api/v1/library-browser/editions/{id}/book-export/preview` | `Service.PreviewBookExport` | — (pending `0240`) | read, Preview | TestBookExport / TestBookExportPlan | `0240` |
+| `op.library.book_export.download` | Book export API | `POST /api/v1/library-browser/editions/{id}/book-export` | `Service.ExportBook` | — (pending `0240`) | read, Explicit export permission | TestBookExport / TestBookExportPlan | `0240` |
 
 ### Watch
 
@@ -323,6 +325,8 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.library.bookmark.list` | Session. Up to 64 active names and verified coordinates with outdated version indication. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.list` | `0237` |
 | `op.library.bookmark.add` | Session and CSRF. Request ID, bookmark set revision, label and verified anchor. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.add` | `0237` |
 | `op.library.bookmark.retire` | Session and CSRF. Request ID, bookmark set revision and active bookmark ID. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.retire` | `0237` |
+| `op.library.book_export.preview` | Session and CSRF. Exact source revision, optional published version, range of at most 128 positions and format. Lists omissions. | No substitution of drafts or missing content. Deny stale preview or permission before emitting any file bytes. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.book_export.preview` | `0240` |
+| `op.library.book_export.download` | Separate rights confirmation, matching five-minute session preview and explicit acceptance of any omissions. Up to 8 MiB. | No substitution of drafts or missing content. Deny stale preview or permission before emitting any file bytes. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.book_export.download` | `0240` |
 | `op.watch.overview` | Session-gated; reads configured Watcher client; bounded overview of watch links and publication status; offline handled explicitly. | Unavailable Watcher reported as outage, never as empty list; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.overview` | `0218` |
 | `op.watch.history` | Session-gated; edition/source path; reads logged checks/chapter observations bounded by 22s request context; loads on demand without scanning. | Unavailable Watcher reported as explicit outage/missing log; removed watch distinguished; late result for another work discarded. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.history` | `0218` |
 | `op.watch.preview` | Strict watch JSON <=64 KiB rejecting duplicate keys, unknown keys, null values, uppercase keys and trailing values; edition/source title decisions validated; watcher timeout bounded 25s. | Invalid body returns 400 'invalid watch request'; denied candidate reported and manual confirmation remains possible; ambiguous replies preserve request ID. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.preview` | pending `0221` |
@@ -406,7 +410,7 @@ pending operation rows and the durable future features named by the plan; they a
 | `0227` | Reduce MCP description and response overhead for every client | Cross-client schema/description reduction and paging polish | Must preserve equal product access and validations for every client. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
 | `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |
-| `0239` | Download verified EPUB and TXT before retranslation support | Future verified export download in web | No current export route. |
+| `0239` | Download verified EPUB and TXT before retranslation support | Verified EPUB and TXT controls | Authenticated routes are available from 0168. Wire the reader to this plan. |
 | `0240` | Share verified book exports via MCP | Future MCP export retrieval | Depends on 0239 and 0238. |
 | `0242` | Manage explicit access and locks from both clients | Optional explicit profiles and write-lock controls | Opt-in only; never auto-assign a restricted profile. |
 

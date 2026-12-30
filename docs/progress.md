@@ -1,5 +1,9 @@
 # Progress
 
+### 0168 · Export pinned book chapters as TXT and EPUB
+
+In progress. Check separate, time-bounded export authorization, declared omissions, ordered text and an offline XML and archive parse.
+
 ### 0237 · Reading positions and bookmarks via MCP
 
 Done. TestReadingPositionSurface initially reported four missing tools. TestReadingPositionParity used one synthetic catalog, a loopback browser session and an in-memory MCP client. The stale request for revision 0 did not replace web revision 1. Failed event insertion rolled back. An MCP write and retry plus a web replay returned revision 2, offset 2. Two adds made one bookmark. Removal preserved the anchor and zero completions. An invalid translation digest and unguarded completion failed. Exact retry completed once at revision 3, retaining the separate original offset. No typed command accepts an actor override.
