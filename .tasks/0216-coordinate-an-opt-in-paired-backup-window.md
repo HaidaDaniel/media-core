@@ -1,7 +1,7 @@
 # Task 0216 - Coordinate an opt-in daily paired backup window
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

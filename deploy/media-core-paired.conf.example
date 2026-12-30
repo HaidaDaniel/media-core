@@ -1,0 +1,11 @@
+# Disabled. Fill in trusted identities and the two actual listener ports.
+PAIR_ENABLED=no
+PAIR_SECONDS=120
+PAIR_STATE=/var/lib/media-core
+PAIR_LIBRARY=/srv/media-core-library
+PAIR_DEST=/mnt/independent/media-core-paired
+PAIR_STATE_ID=
+PAIR_LIBRARY_ID=
+PAIR_DEST_ID=
+WEB_PORT=8787
+MCP_PORT=

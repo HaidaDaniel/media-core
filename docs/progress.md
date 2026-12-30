@@ -1,5 +1,9 @@
 # Progress
 
+### 0216 · Opt-in paired capture coordinator
+
+In progress. Exercise the private journal, timer and writer transitions only against injected local controllers.
+
 ### 0171 · Large-book continuation and response measurements
 
 Done. A deliberate page-two interruption initially left chapter 51 absent. readerLoad.spec.ts verified that keyboard retry restored the bounded contents without changing chapters. See docs/engineering/load-profile.md for methodology and the initial 21 / 106 ms p95 pair.

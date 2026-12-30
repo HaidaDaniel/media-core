@@ -1,0 +1,28 @@
+[Unit]
+Description=Media Core paired archive window (opt-in)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=media-core
+Group=media-core
+StateDirectory=media-core-paired
+StateDirectoryMode=0700
+Environment=PAIR_ENABLED=no
+EnvironmentFile=-/etc/media-core/paired.conf
+ExecStart=/usr/bin/python3 -I /opt/media-core/scripts/paired_window.py run
+ExecStopPost=/usr/bin/python3 -I /opt/media-core/scripts/paired_window.py recover
+TimeoutStartSec=120min
+TimeoutStopSec=6min
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/media-core -/srv/media-core-library -/mnt/independent/media-core-paired
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET
