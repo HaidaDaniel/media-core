@@ -2,7 +2,12 @@
 
 ### 0138 · Publish verified translation chapters
 
-In progress. Legacy 0020 reused an earlier import for changed input. Check sparse per-key choices, imported siblings and paired recovery on schema 30.
+Done. Immutable per-chapter publication, version lineage and replay-safe imported siblings.
+Migration 0030 rollback and reopen, one selected key out of ten, full approval, concurrent CAS, A→B→A historical reads, stale/corrupt bytes, paired restore and export passed locally. Independent overlay confirmed parent and language isolation. Callers must check revision freshness. No browser, NAS or deployment.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798621382346-400bi9","status":"done","commitIds":["45cf04e7ce32c1fca93d01d6a9fc5d9ff367fd70"],"provenance":{"owner":"codex-next","reviewer":"codex-review-138a","review":"review-1798621464978-ot00rb"},"reviewFindings":[],"reason":"Done. Immutable per-chapter publication, version lineage and replay-safe imported siblings.","evidence":["evidence-1798621434322-pbw724","evidence-1798621448927-il4guu","evidence-1798621523160-zm7sbu"],"diffId":"candidate:55ffa783f1891ae09beb12d499f04eb8efc331c01ad95d402137f30b2553a244"}
+```
 
 ### 0137 · Guard translation writes and approval
 

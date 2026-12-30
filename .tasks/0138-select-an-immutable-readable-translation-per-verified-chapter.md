@@ -1,6 +1,6 @@
 # Task 0138 - Select an immutable readable translation per verified chapter
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: migration
