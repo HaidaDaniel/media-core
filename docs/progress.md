@@ -2,7 +2,14 @@
 
 ### 0168 · Export pinned book chapters as TXT and EPUB
 
-In progress. Check separate, time-bounded export authorization, declared omissions, ordered text and an offline XML and archive parse.
+Done. TestBookExport first received 404. An authenticated loopback preview now binds the edition, sorted chapter keys, revision, version, format, session and expiration to a five-minute plan. Download requires an additional owner rights declaration and explicit acceptance of gaps. No permissions changed on any installation.
+- Go 1.27.5 app, HTTP, library and contracts passed. TestBookExport parsed the ZIP and XML offline, verified the first uncompressed mimetype entry, UTF-8, escaped literal markup, navigation order and identical downloads. Absent session, missing CSRF, switched login, changed format, invalid token or replaced source returned no book.
+- TestBookExportPlan checked expiry, reversed confirmed order, missing keys, draft-only rejection and a partial published Russian version with one included and one omitted chapter. Cancellation and corruption yielded no file. TestBookExportSize covered 8 MiB output rejection. Limit 128 positions. Local synthetic inputs, no real book rights inferred.
+- Independent repro with 260 alternating selections and legacy ja_JP verified latest choice 260 and EPUB language und. Narrow position 2 keeps total 2 and omits no entries. Identity now resolves by immutable version key, including wrong language. Independent EXPLAIN verified indexed lookups with immediate rejection on mismatch.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798632596158-4rrxx8","status":"done","commitIds":["211530790acffdad481fa113abcaa5332e6c64d4","f7d5a5d736275b6a04b7711daa28b3c78e437adf","6937cc5e11eec6e763a685c01222525c7967cbf8"],"provenance":{"owner":"codex-next","reviewer":"codex-review-168c","review":"review-1798632656630-azrfl6"},"reviewFindings":["168a resolved repeated history scan and invalid EPUB language.","168b resolved mismatched-language history scan."],"reason":"Done. TestBookExport first received 404. An authenticated loopback preview now binds the edition, sorted chapter keys, revision, version, format, session and expiration to a five-minute plan. Download requires an additional owner rights declaration and explicit acceptance of gaps. No permissions changed on any installation.","evidence":["evidence-1798632620748-av4gmz"],"diffId":"candidate:fa112666ea31be3f8454babe5cb441e443e0833cbf967034a405afc6f44d459d"}
+```
 
 ### 0237 · Reading positions and bookmarks via MCP
 
