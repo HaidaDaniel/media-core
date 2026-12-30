@@ -2,7 +2,11 @@
 
 ### 0197 · Request attribution
 
-In progress. Two clients with the same label and idempotency key produced
+Blocked on scope approval for the actual CLI, machine API and import paths.
+Candidate `83e1dff` passed TestChangeContextIsolation, TestChangeContextBoundaries
+and TestChangeContextConcurrentReplay, including three race-enabled runs of
+the concurrent case. Canonical verification and independent review remain open.
+Before this change, two clients with the same label and idempotency key produced
 indistinguishable V1 actors. The isolated cancellation and replay fixture
 produced one work and rejected a changed payload.
 
