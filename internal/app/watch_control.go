@@ -218,7 +218,10 @@ func watchResultStage(err error) string {
 	switch err {
 	case nil:
 		return "confirmed"
-	case watcher.Uncertain, watcher.Unavailable, watcher.TimedOut, watcher.Malformed, watcher.ScanUnknown:
+	// Ensure and SetEnabled/SetInterval translate transport failures
+	// following a possible write to Uncertain. Scan does so with ScanUnknown.
+	// A bare unavailable/timeout from their preflight is safe to retry.
+	case watcher.Uncertain, watcher.ScanUnknown:
 		return "uncertain"
 	default:
 		return "rejected"

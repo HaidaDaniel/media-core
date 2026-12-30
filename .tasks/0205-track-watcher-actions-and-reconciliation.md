@@ -1,6 +1,6 @@
 # Task 0205 - Track Watcher commands and uncertain remote results
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation

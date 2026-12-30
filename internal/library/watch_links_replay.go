@@ -36,6 +36,8 @@ func (s *Store) ReplayTargets(ctx context.Context, limit int) ([]WatchLink, erro
  (w.desired='paused' AND EXISTS(SELECT 1 FROM unresolved_watch_changes u
  WHERE u.source_id=s.id AND u.action IN ('pause','interval'))))
  AND k.archived_at IS NULL AND e.archived_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM unresolved_watch_changes i JOIN change_log l USING(seq)
+ WHERE i.source_id=s.id AND i.lost=0 AND julianday(l.recorded_at)>julianday('now','-30 seconds'))
  ORDER BY COALESCE(r.turn,0),w.watch_id LIMIT ?`, importer.DefaultNamespace, limit)
 	if err != nil {
 		return nil, err

@@ -370,12 +370,12 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 	b := result.Binding
 	// The browser confirmed both the publication and the source. Reuse the
 	// audited mapping for release history without repointing another work.
-	if _, err := s.BindRelease(ctx, BindReleaseRequest{MutationBase: MutationBase{RequestID: req.RequestID, Actor: actor}, Namespace: importer.DefaultNamespace, PublicationID: b.PublicationID, EditionID: v.EditionID}); err != nil {
+	if _, err := s.BindRelease(store.WatchConfirmation(ctx, intent.Seq), BindReleaseRequest{MutationBase: MutationBase{RequestID: req.RequestID, Actor: actor}, Namespace: importer.DefaultNamespace, PublicationID: b.PublicationID, EditionID: v.EditionID}); err != nil {
 		return WatchView{}, err
 	}
 	id := library.WatchIdentity{Producer: importer.DefaultNamespace, Provider: "narou", SourceID: v.SourceID, EditionID: v.EditionID,
 		WatchID: b.WatchID, PublicationID: b.PublicationID, RemoteSourceID: b.SourceID}
-	link, err := st.CommitWatchConfirmation(ctx, id, result.Created, intent.Seq, intent.Existing || result.Reconciled)
+	link, err := st.CommitWatchConfirmation(ctx, id, result.Created, intent.Seq, intent.Existing || result.Reconciled, watchState(result.Watch))
 	if err != nil {
 		return WatchView{}, mapLibraryError(err)
 	}

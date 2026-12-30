@@ -61,10 +61,10 @@ func (s *Store) WatchForSource(ctx context.Context, provider, sourceID string) (
 // ConfirmWatch requires a previously verified content binding. Even a
 // duplicate add after a lost reply cannot elevate ownership or change state.
 func (s *Store) ConfirmWatch(ctx context.Context, id WatchIdentity, owned bool) (WatchLink, error) {
-	return s.CommitWatchConfirmation(ctx, id, owned, 0, false)
+	return s.CommitWatchConfirmation(ctx, id, owned, 0, false, "")
 }
 
-func (s *Store) CommitWatchConfirmation(ctx context.Context, id WatchIdentity, owned bool, intent int64, reconciled bool) (WatchLink, error) {
+func (s *Store) CommitWatchConfirmation(ctx context.Context, id WatchIdentity, owned bool, intent int64, reconciled bool, observed string) (WatchLink, error) {
 	id.Producer = strings.ToLower(strings.TrimSpace(id.Producer))
 	id.Provider = strings.ToLower(strings.TrimSpace(id.Provider))
 	if id.Provider == "narou" {
@@ -107,8 +107,25 @@ func (s *Store) CommitWatchConfirmation(ctx context.Context, id WatchIdentity, o
 		if reconciled {
 			stage = "reconciled"
 		}
-		if _, err := appendWatch(ctx, tx, WatchCommand{WatchLink: w, Seq: intent, Action: "confirm"}, stage, "", false); err != nil {
+		// Make the first verified observation part of the same commit.
+		// An adopted paused watch never appears active in the journal.
+		detail := w
+		if observed != "" {
+			if observed != "active" && observed != "paused" {
+				return WatchLink{}, ErrInvalidInput
+			}
+			w.Observed = observed
+			if !owned {
+				w.Desired = observed
+			}
+			detail = w
+			detail.Revision++
+		}
+		if _, err := appendWatch(ctx, tx, WatchCommand{WatchLink: detail, Seq: intent, Action: "confirm"}, stage, "", false); err != nil {
 			return WatchLink{}, err
+		}
+		if observed != "" {
+			return saveWatch(ctx, tx, w)
 		}
 	}
 	return w, tx.Commit()

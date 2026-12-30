@@ -58,6 +58,13 @@ type Change struct {
 var changeUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 type groupKey struct{}
+type confirmationKey struct{}
+
+// WatchConfirmation correlates a release binding made while finishing a
+// prior add. The actual group is resolved under the binding write lock.
+func WatchConfirmation(ctx context.Context, intent int64) context.Context {
+	return context.WithValue(ctx, confirmationKey{}, intent)
+}
 
 // ChangeGroup gives a multi-part command with no adapter a single group.
 // It never assigns an identity or overrides a trusted channel.
@@ -98,6 +105,14 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	}
 	if c.Channel == domain.MachineAPI && !changeUUID.MatchString(strings.TrimPrefix(c.Actor, "api_key/")) {
 		return 0, fmt.Errorf("store: invalid machine key identifier")
+	}
+	if e.Operation == ReleaseBound {
+		if intent, ok := ctx.Value(confirmationKey{}).(int64); ok {
+			if err := tx.QueryRowContext(ctx, `SELECT group_id FROM change_log c JOIN unresolved_watch_changes i USING(seq)
+ WHERE seq=? AND work_id=? AND edition_id=? AND i.action='confirm'`, intent, e.WorkID, e.EditionID).Scan(&c.GroupID); err != nil {
+				return 0, err
+			}
+		}
 	}
 	if e.WatchIntentSeq != 0 {
 		if e.Operation != WatchChanged {

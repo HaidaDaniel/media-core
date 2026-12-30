@@ -64,7 +64,12 @@ func TestWatchChangeDelayedReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Process exits between the remote effect and recording any reply.
+	// The scheduler must leave in-flight calls alone. After a lost reply
+	// the observation worker can recover the exact requested interval.
+	tick("")
+	if _, err = st.CompleteWatchAction(ctx, cmd, "uncertain", "unavailable", "", false); err != nil {
+		t.Fatal(err)
+	}
 	feed.interval = 3600
 	tick(watcher.Inactive.Error())
 	feed.interval = 7200
@@ -111,4 +116,26 @@ func TestWatchChangeClaimRollback(t *testing.T) {
 	f.assertCount(t, "unresolved_watch_changes", 0)
 	f.assertCount(t, "watch_changes WHERE action='disconnect' AND stage='local'", 1)
 	f.assertCount(t, "watch_changes WHERE stage='confirmed' AND action='pause'", 0)
+}
+func TestWatchChangeScanReplay(t *testing.T) {
+	f := setupReplay(t, true)
+	ctx := t.Context()
+	cmd, err := f.lib.BeginWatchAction(ctx, f.link, "scan", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.ReplayWatches(ctx, f.replayFeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := f.lib.WatchForSource(ctx, f.link.Provider, f.link.SourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.lib.CompleteWatchAction(ctx, cmd, "confirmed", "", "unchanged", false)
+	if len(rows) != 0 || err != nil {
+		t.Fatal(rows, err)
+	}
+	t.Logf("scan revision=%d replay=%+v latest=%d final=%v", cmd.Revision, rows, link.Revision, err)
+	f.assertCount(t, "watch_changes WHERE action='scan' AND stage='confirmed'", 1)
 }

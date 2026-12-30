@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -121,4 +123,69 @@ func TestWatchChangeLostScan(t *testing.T) {
 			t.Fatal(q)
 		}
 	}
+}
+func TestWatchChangeAdoption(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{exists: true, paused: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "title": "Example", "monitor": true, "request_id": "adopt"})
+	link := expectSuccess(t, resp, raw)["link"].(map[string]any)
+	var desired, observed string
+	var rev int64
+	if err := db.DB().QueryRow("SELECT desired,observed,link_revision FROM watch_changes WHERE action='confirm' AND stage='confirmed'").Scan(&desired, &observed, &rev); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("journal=%s/%s rev%d, returned=%s/%s rev%v", desired, observed, rev, link["desired"], link["observed"], link["revision"])
+	if float64(rev) != link["revision"] || desired != link["desired"] || observed != link["observed"] {
+		t.Error("Adoption history never recorded actual paused observation")
+	}
+}
+func TestWatchChangePreflight(t *testing.T) {
+	srv, _, _ := startLibraryServer(t)
+	f := &browserWatchFixture{}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "title": "Example", "monitor": true, "request_id": "new"})
+	data := expectSuccess(t, resp, raw)
+	path := "/api/v1/library-browser/editions/" + data["edition_id"].(string) + "/watch/n1234a"
+	saved := srv.cfg.Watcher.Endpoint
+	outage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer outage.Close()
+	srv.cfg.Watcher.Endpoint = outage.URL + "/mcp"
+	for i := 0; i < 2; i++ {
+		cmd := map[string]any{"action": "pause", "revision": data["link"].(map[string]any)["revision"]}
+		resp, raw = doJSON(t, srv, "POST", path, h, cmd)
+		data = expectSuccess(t, resp, raw)
+		f.Lock()
+		t.Logf("attempt %d: issue=%v, writes=%d, remote paused=%t", i+1, data["issue"], f.changes, f.paused)
+		f.Unlock()
+		srv.cfg.Watcher.Endpoint = saved
+	}
+	f.Lock()
+	defer f.Unlock()
+	if !f.paused || f.changes != 1 {
+		t.Error("failed preflight permanently blocks new explicit pause after reconnect")
+	}
+}
+func TestWatchChangeConfirmationGroups(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{lost: true}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	req := map[string]any{"url": watchURL, "title": "Example", "monitor": true, "request_id": "new"}
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+	expectSuccess(t, resp, raw)
+	req["watch_id"] = "w1"
+	resp, raw = doJSON(t, srv, "POST", watchPath+"confirm", h, req)
+	expectSuccess(t, resp, raw)
+	var n int
+	var groups string
+	if err := db.DB().QueryRow("SELECT count(*),group_concat(ops,' / ') FROM (SELECT group_concat(operation,',' ORDER BY seq) ops FROM change_log GROUP BY group_id)").Scan(&n, &groups); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatal(groups)
+	}
+	t.Logf("groups=%d %s", n, groups)
 }
