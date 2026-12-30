@@ -139,14 +139,14 @@ func (s *Server) createWithDiscovery(ctx context.Context, r *sdk.CallToolRequest
 		out.DiscoveryError = "not_a_book"
 		return nil, out, nil
 	}
-	if problem := s.requireArtwork(); problem != nil {
-		out.DiscoveryError = string(problem.Code)
-		return nil, out, nil
+	var provider *artwork.Service
+	if s.requireArtwork() == nil {
+		provider = s.artwork.service
 	}
 	ctx, cancel := context.WithTimeout(ctx, artworkSearchBudget)
 	defer cancel()
 	id := fmt.Sprintf("book-discovery-%x", sha256.Sum256([]byte(in.RequestID)))
-	data, err := s.artwork.service.DiscoverBookOnce(ctx, id, saved.WorkID, in.SkipCover)
+	data, err := s.Service().DiscoverAfterAdd(ctx, provider, id, saved.WorkID, in.SkipCover)
 	if err != nil {
 		out.DiscoveryError = string(coverError(err).Code)
 	} else {

@@ -36,7 +36,7 @@ func TestArtworkDiscoveryReceipt(t *testing.T) {
 			var manual atomic.Value
 			client, _, base := testClientFor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
-				if mode == "offline" {
+				if mode == "offline" && calls.Load() == 1 {
 					w.WriteHeader(503)
 					return
 				}
@@ -76,10 +76,21 @@ func TestArtworkDiscoveryReceipt(t *testing.T) {
 				if !errors.Is(err, ErrUpstream) {
 					t.Fatal(err)
 				}
+				if _, err = svc.DiscoverBookOnce(ctx, "catalog", work, skip); !errors.Is(err, ErrUpstream) {
+					t.Fatal("offline retry changed", err)
+				}
+				if _, err = svc.DiscoverBookOnce(ctx, "catalog", work, !skip); !errors.Is(err, ErrRequestConflict) || calls.Load() != 1 {
+					t.Fatal("changed retry", err, calls.Load())
+				}
 				saved, err := db.GetWork(ctx, work)
 				if err != nil || len(saved.Titles) != 1 {
 					t.Fatal(saved, err)
 				}
+				fresh, err := svc.DiscoverBookOnce(ctx, "fresh", work, skip)
+				if err != nil || !fresh.Cover {
+					t.Fatal("fresh lookup after recovery", err, fresh)
+				}
+				t.Log("offline retry calls=1 no write, fresh lookup matched")
 				return
 			}
 			if err != nil {

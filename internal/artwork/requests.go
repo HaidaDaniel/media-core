@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
@@ -63,31 +64,80 @@ func (s *Service) SelectOnce(ctx context.Context, id, work, edition, token strin
 }
 
 func (s *Service) DiscoverBookOnce(ctx context.Context, id, work string, skip bool) (CatalogResult, error) {
+	return s.lookupOnce(ctx, id, work, skip, false)
+}
+
+// A saved book can outlive the current configuration. Replaying that add
+// after discovery is enabled must not initiate a previously disabled lookup.
+func DisabledDiscovery(ctx context.Context, db *store.Database, id, work string, skip bool) (CatalogResult, error) {
+	s := &Service{db: db, now: time.Now}
+	return s.lookupOnce(ctx, id, work, skip, true)
+}
+
+func discoveryReplay(ctx context.Context, s *Service, j store.JournalInput) (CatalogResult, bool, error) {
+	out, found, err := replay[CatalogResult](ctx, s, j)
+	if err == nil && found {
+		switch out.Status {
+		case "disabled":
+			return CatalogResult{}, true, ErrDisabled
+		case "upstream":
+			return CatalogResult{}, true, ErrUpstream
+		case "conflict":
+			return CatalogResult{}, true, store.ErrRevisionMismatch
+		}
+	}
+	return out, found, err
+}
+
+func (s *Service) lookupOnce(ctx context.Context, id, work string, skip, disabled bool) (CatalogResult, error) {
 	j, err := artworkRequest(id, "discover_book", []any{work, skip})
 	if err != nil {
 		return CatalogResult{}, err
 	}
-	if prior, found, err := replay[CatalogResult](ctx, s, j); found || err != nil {
+	if prior, found, err := discoveryReplay(ctx, s, j); found || err != nil {
 		return prior, err
 	}
-	out, err := s.discoverBook(ctx, work, skip, &j)
-	if err == nil && out.Status != "matched" {
-		// No mutation on ambiguity or no match. Preserve the decision even if
-		// provider results change before a retry.
-		data, e := json.Marshal(out)
-		if e != nil {
-			return CatalogResult{}, e
-		}
-		j.ResultJSON = string(data)
-		err = s.db.ReserveJournal(ctx, s.now(), j)
+	var out CatalogResult
+	if disabled {
+		err = ErrDisabled
+	} else {
+		out, err = s.discoverBook(ctx, work, skip, &j)
 	}
-	if err != nil {
-		if prior, found, e := replay[CatalogResult](ctx, s, j); found || e != nil {
+	if err == nil && out.Status == "matched" {
+		return out, nil
+	}
+
+	// A provider failure is a final decision for this key, even if the
+	// network deadline expired. Only local bookkeeping may outlive it.
+	receipt := out
+	switch {
+	case errors.Is(err, ErrDisabled):
+		receipt = CatalogResult{Status: "disabled"}
+	case errors.Is(err, ErrUpstream), errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		receipt = CatalogResult{Status: "upstream"}
+		err = ErrUpstream
+	case errors.Is(err, store.ErrRevisionMismatch):
+		receipt = CatalogResult{Status: "conflict"}
+	case err != nil:
+		if prior, found, e := discoveryReplay(ctx, s, j); found || e != nil {
 			return prior, e
 		}
 		return CatalogResult{}, err
 	}
-	return out, nil
+	data, e := json.Marshal(receipt)
+	if e != nil {
+		return CatalogResult{}, e
+	}
+	j.ResultJSON = string(data)
+	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if e = s.db.ReserveJournal(record, s.now(), j); e != nil {
+		if prior, found, readErr := discoveryReplay(record, s, j); found || readErr != nil {
+			return prior, readErr
+		}
+		return CatalogResult{}, e
+	}
+	return out, err
 }
 
 type CacheReceipt struct {
