@@ -148,6 +148,7 @@ function ChapterView({
         revision: current.revision,
         chapter: current.chapter,
         title,
+        translationLanguage: current.translation?.language,
         sourceSha256: current.source_sha256,
         text: current.text,
       }}

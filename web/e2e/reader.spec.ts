@@ -303,14 +303,18 @@ test("published choices stay pinned across reload and never expose a pending cha
   const article = page.getByRole("article");
   await choose(/ru #.*current/);
   await expect(article).toHaveText("Вторая версия");
+  await expect(article).toHaveAccessibleName("Published translation");
+  await expect(article).toHaveAttribute("lang", "ru");
   await choose(/ru #.*earlier/);
   await expect(article).toHaveText("Первая версия");
   const older = page.url();
   await page.reload();
   await expect(article).toHaveText("Первая версия");
+  await expect(article).toHaveAccessibleName("Published translation");
   await expect(page.getByText(/Earlier publication/)).toBeVisible();
   await page.getByRole("link", {name:"Read original"}).click();
   await expect(article).toContainText("第一章");
+  await expect(article).toHaveAccessibleName("Original text");
   await choose(/ru #.*current/);
   await expect(article).toHaveText("Вторая версия");
   await page.getByRole("link", {name:"Next chapter"}).click();

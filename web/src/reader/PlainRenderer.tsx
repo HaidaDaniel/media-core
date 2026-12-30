@@ -65,7 +65,7 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section.editionId, section.provider, section.sourceId, section.revision, section.chapter, section.sourceSha256, section.text]);
 
-  return <article ref={article} aria-label="Original text" data-renderer="plain" data-theme={settings.theme}>
+  return <article ref={article} aria-label={section.translationLanguage ? "Published translation" : "Original text"} lang={section.translationLanguage} data-renderer="plain" data-theme={settings.theme}>
     {paragraphs}
   </article>;
 }
