@@ -164,25 +164,39 @@ func (d *Database) SaveReadingAnchor(ctx context.Context, now time.Time, id stri
 		if u.EditionRevision == nil || *u.EditionRevision != old.EditionRevision {
 			return out, ErrAnchorChanged
 		}
+		// Progress is a position, not the chapter's immutable alias.
+		// Generation one retains the v1 numbering. Confirmed orders assign
+		// explicit positions, including when the labels run backwards.
+		var position int
+		err := tx.QueryRowContext(ctx, `SELECT o.position FROM chapter_order o
+ JOIN content_sources s ON s.id=o.source_id AND s.current_revision=o.revision_id
+ WHERE o.source_id=? AND o.number=? AND o.generation=(
+ SELECT MAX(generation) FROM chapter_order WHERE source_id=s.id AND revision_id=s.current_revision)`, source, a.Chapter).Scan(&position)
+		if err != nil {
+			return out, err
+		}
 		current, err := d.currentProgressTx(ctx, tx, id, domain.UnitChapter)
 		if err != nil {
 			return out, err
 		}
-		if current != nil && current.Position != nil && !u.Reread {
-			pos, _ := ParseProgressDecimal(*current.Position)
-			if pos > int64(a.Chapter)*1000 {
+		// A new observation has no implicit total or label. If the
+		// exact position is already recorded, preserve the manual row.
+		var samePosition bool
+		if current != nil && current.Position != nil {
+			pos, ok := ParseProgressDecimal(*current.Position)
+			if !ok {
+				return out, ErrInvalidProgress
+			}
+			if !u.Reread && pos > int64(position)*1000 {
 				return out, ErrAnchorBackward
 			}
+			samePosition = pos == int64(position)*1000
 		}
-		in := ProgressInput{Unit: domain.UnitChapter, Position: strconv.Itoa(a.Chapter)}
-		if current != nil {
-			in.Total = current.Total
-			if current.Position != nil && *current.Position == in.Position {
-				in.Label = current.Label
+		if !samePosition {
+			in := ProgressInput{Unit: domain.UnitChapter, Position: strconv.Itoa(position)}
+			if _, err := d.mutateProgressTx(ctx, tx, now, id, old.EditionRevision, in, ProgressActor{Principal: j.Actor, Origin: j.Origin, Identity: j.Identity}); err != nil {
+				return out, err
 			}
-		}
-		if _, err := d.mutateProgressTx(ctx, tx, now, id, old.EditionRevision, in, ProgressActor{Principal: j.Actor, Origin: j.Origin, Identity: j.Identity}); err != nil {
-			return out, err
 		}
 		result, err := tx.ExecContext(ctx, `INSERT INTO completed_chapters VALUES(?,?,?,?) ON CONFLICT(edition_id,source_id,chapter_key) DO UPDATE SET completed_at=excluded.completed_at`, id, source, a.ChapterKey, instantUTC(now))
 		if err == nil {

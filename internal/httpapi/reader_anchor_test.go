@@ -234,3 +234,94 @@ func TestReadingAnchorConfirmedOrder(t *testing.T) {
 		expectSuccess(t, resp, raw)
 	}
 }
+
+func TestReadingAnchorForwardCompletion(t *testing.T) {
+	srv, svc, db := startLibraryServer(t)
+	h, _ := browserSession(t, srv)
+	_, id, rev := seedContent(t, svc, "reorder", "n164r", map[int]string{1: "once", 3: "three"})
+	ctx := t.Context()
+	st, err := library.New(db.DB(), filepath.Join(filepath.Dir(srv.cfg.StateDir), "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := st.Source(ctx, "narou", "n164r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := st.ChapterOrder(ctx, src.SourceID, rev, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order.Entries[0], order.Entries[1] = order.Entries[1], order.Entries[0]
+	if _, err = st.ConfirmChapterOrder(ctx, order); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/library-browser/editions/" + id + "/reading-anchor"
+	for i, n := range []int{3, 1} {
+		ch, err := svc.ReadChapterForReader(ctx, id, "narou", "n164r", rev, n, 1, "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := app.ReadingAnchor{Provider: "narou", SourceID: "n164r", ContentRevision: rev, Chapter: n, ChapterKey: ch.ChapterKey, TextSHA256: ch.SourceSHA256}
+		r := int64(i)
+		req := app.SaveAnchorRequest{RequestID: ch.ChapterKey, AnchorUpdate: app.AnchorUpdate{ExpectedRevision: &r, Anchor: a}}
+		status, err := svc.ReadingStatus(ctx, id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Complete = true
+		req.EditionRevision = &status.EditionRevision
+		resp, raw := doJSON(t, srv, "POST", path, h, req)
+		if resp.StatusCode != 200 {
+			t.Fatalf("confirmed [3,1] forward completion %d, completed=%d, previousRev=%d: %d %s", n, status.Completed, status.Revision, resp.StatusCode, raw)
+		}
+
+		var count int
+		err = db.DB().QueryRow("SELECT count(*) FROM progress_observations WHERE edition_id=? AND unit='chapter' AND position=?", id, i+1).Scan(&count)
+		if err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
+	}
+	final, err := svc.ReadingStatus(ctx, id, nil)
+	if err != nil || final.Completed != 2 || final.Revision != 2 || final.Anchor.Chapter != 1 {
+		t.Fatal(final, err)
+	}
+}
+
+func TestReadingAnchorTotals(t *testing.T) {
+	for _, total := range []string{"2", "5"} {
+		t.Run(total, func(t *testing.T) {
+			srv, svc, db := startLibraryServer(t)
+			h, _ := browserSession(t, srv)
+			_, id, rev := seedContent(t, svc, "prior", "n164p", map[int]string{1: "once", 3: "three"})
+			ctx := t.Context()
+			status, err := svc.ReadingStatus(ctx, id, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, raw := doJSON(t, srv, "POST", "/api/v1/editions/"+id+"/progress", h, map[string]any{"request_id": "manual", "expected_revision": status.EditionRevision, "unit": "chapter", "position": "1", "total": total})
+			expectSuccess(t, resp, raw)
+			status, err = svc.ReadingStatus(ctx, id, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ch, err := svc.ReadChapterForReader(ctx, id, "narou", "n164p", rev, 3, 1, "", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := app.ReadingAnchor{Provider: "narou", SourceID: "n164p", ContentRevision: rev, Chapter: 3, ChapterKey: ch.ChapterKey, TextSHA256: ch.SourceSHA256}
+			req := app.SaveAnchorRequest{RequestID: "third", AnchorUpdate: app.AnchorUpdate{ExpectedRevision: &status.Revision, Anchor: a, Complete: true, EditionRevision: &status.EditionRevision}}
+			resp, raw = doJSON(t, srv, "POST", "/api/v1/library-browser/editions/"+id+"/reading-anchor", h, req)
+			if resp.StatusCode != 200 {
+				t.Fatalf("1/%s then complete 3 returned %d: %s", total, resp.StatusCode, raw)
+			}
+			var got string
+			if err := db.DB().QueryRow("SELECT COALESCE(total,'missing') FROM progress_observations WHERE edition_id=? AND position='3'", id).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != "missing" {
+				t.Errorf("new observation implicitly inherited total %s", got)
+			}
+		})
+	}
+}
