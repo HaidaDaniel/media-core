@@ -226,3 +226,22 @@ for a matching local inventory. No request tokens, external identifiers,
 inbox names, chapter text, paths or diagnostic messages are copied into the
 detail. Language is optional and restricted to short language tags.
 History begins at upgrade and retains committed events across retries.
+
+### Watch intent and results
+
+History groups confirmation, pause, resume, interval and explicit scan
+requests with their acknowledged, rejected or uncertain outcomes. Watch
+identity and local link revision are kept separately from edition revision.
+A rejection is a partial operation because local intent has committed.
+Disconnect and reconnect are local actions. Status and history reads leave
+the journal alone. A matching observation during replay or a repeated
+command with current revision can reconcile an uncertain state or interval.
+A stale revision still conflicts. Lost confirmation requires a matching
+lookup and never grants remote ownership on recovery.
+
+A lost scan reply stays uncertain even when the producer later shows a
+successful check. The next explicit scan request with refreshed revision
+only reads back, returns watcher_scan_unknown and consumes that revision.
+A new explicit request with the resulting revision may start a new scan.
+No polling operation starts a scan. External commands cannot be undone
+by the local history mechanism.

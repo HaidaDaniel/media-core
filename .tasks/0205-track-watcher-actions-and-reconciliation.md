@@ -1,15 +1,15 @@
 # Task 0205 - Track Watcher commands and uncertain remote results
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal
+Scope: internal,docs
 Risk: high
 Parallel: false
 Depends on: 0198
-Tags: history,w6
+Tags: history,w6,migration
 
 ## Goal
 
@@ -35,6 +35,16 @@ Capture watch intent, observed response and recovery status without a transactio
 - internal/library/watch_changes_test.go
 - internal/app/watch_changes_test.go
 - internal/httpapi/watch.go
+- internal/library/watch_changes.go
+- internal/httpapi/watch_mcp_test.go
+- internal/httpapi/watch_changes_test.go
+- internal/app/imports_watch.go
+- internal/app/export.go
+- internal/store/change_log.go
+- internal/store/migrations/0032_watch_changes.sql
+- internal/store/migrations_test.go
+- docs/decisions.md
+- docs/application-contract.md
 - .tasks/0205-track-watcher-actions-and-reconciliation.md
 - docs/progress.md
 
@@ -88,7 +98,7 @@ Capture watch intent, observed response and recovery status without a transactio
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/app ./internal/httpapi","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/app ./internal/httpapi ./internal/store ./tests/migrations ./internal/backup ./internal/watcher","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -97,5 +107,6 @@ Capture watch intent, observed response and recovery status without a transactio
 
 ## Notes
 
+- Scope matched by codex-next before claim to the integrated replay worker, transactional writer, export and the browser MCP fixture. Include storage, migration and provider checks.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

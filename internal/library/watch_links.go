@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/HaidaDaniel/media-core/internal/importer"
+	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
 // WatchIdentity separates the two source namespaces. SourceID is the
@@ -60,6 +61,10 @@ func (s *Store) WatchForSource(ctx context.Context, provider, sourceID string) (
 // ConfirmWatch requires a previously verified content binding. Even a
 // duplicate add after a lost reply cannot elevate ownership or change state.
 func (s *Store) ConfirmWatch(ctx context.Context, id WatchIdentity, owned bool) (WatchLink, error) {
+	return s.CommitWatchConfirmation(ctx, id, owned, 0, false)
+}
+
+func (s *Store) CommitWatchConfirmation(ctx context.Context, id WatchIdentity, owned bool, intent int64, reconciled bool) (WatchLink, error) {
 	id.Producer = strings.ToLower(strings.TrimSpace(id.Producer))
 	id.Provider = strings.ToLower(strings.TrimSpace(id.Provider))
 	if id.Provider == "narou" {
@@ -75,7 +80,7 @@ func (s *Store) ConfirmWatch(ctx context.Context, id WatchIdentity, owned bool) 
 		return WatchLink{}, err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO watch_links
+	inserted, err := tx.ExecContext(ctx, `INSERT INTO watch_links
  (producer,watch_id,publication_id,remote_source_id,content_source_id,edition_id,owned,desired,observed,updated_at)
  SELECT ?,?,?,?,id,edition_id,?,'active','unknown',? FROM content_sources
  WHERE provider=? AND external_id=? AND edition_id=?
@@ -94,6 +99,17 @@ func (s *Store) ConfirmWatch(ctx context.Context, id WatchIdentity, owned bool) 
 	}
 	if err := checkImportBinding(ctx, tx, w); err != nil {
 		return WatchLink{}, err
+	}
+	if n, err := inserted.RowsAffected(); err != nil {
+		return WatchLink{}, err
+	} else if n == 1 {
+		stage := "confirmed"
+		if reconciled {
+			stage = "reconciled"
+		}
+		if _, err := appendWatch(ctx, tx, WatchCommand{WatchLink: w, Seq: intent, Action: "confirm"}, stage, "", false); err != nil {
+			return WatchLink{}, err
+		}
 	}
 	return w, tx.Commit()
 }
@@ -138,6 +154,7 @@ func saveWatch(ctx context.Context, tx *sql.Tx, w WatchLink) (WatchLink, error) 
 // automatic acquisition in the same transaction and retains all history.
 // A deliberate reconnect never enables downloads on its own.
 func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired string) (WatchLink, error) {
+	ctx = store.ChangeGroup(ctx)
 	if desired != "active" && desired != "paused" && desired != "detached" {
 		return WatchLink{}, ErrInvalidInput
 	}
@@ -163,10 +180,22 @@ func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired
 		if err := logPolicy(ctx, tx, res, w.Provider, w.SourceID); err != nil {
 			return WatchLink{}, err
 		}
-	} else if w.Desired == "detached" {
-		// Reconnecting this exact identity invalidates its activity status,
-		// but cannot make an older inventory trustworthy again.
-		w.Observed = "unknown"
+	}
+	if desired == "detached" || w.Desired == "detached" {
+		action := "disconnect"
+		if desired != "detached" {
+			action = "reconnect"
+			if err := checkImportBinding(ctx, tx, w); err != nil {
+				return WatchLink{}, err
+			}
+			w.Observed = desired
+		}
+		cmd := WatchCommand{WatchLink: w, Action: action}
+		cmd.Desired = desired
+		cmd.Revision++
+		if _, err := appendWatch(ctx, tx, cmd, "local", "", false); err != nil {
+			return WatchLink{}, err
+		}
 	}
 	w.Desired = desired
 	return saveWatch(ctx, tx, w)

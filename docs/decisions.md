@@ -444,3 +444,22 @@ Filesystem staging may survive a rollback. A job receipt alone gives no
 assurance that the user can read a chapter. Keep these changes ineligible
 for automatic undo because storage, external work and retained evidence
 have separate recovery rules.
+
+## ADR-0037 — Retain Watcher commands across lost replies
+
+Migration 0032 stores append-only command details in SQLite. Reserve a
+link revision and commit the pending intent before remote I/O. Resolve a
+later observation against the original internal source, producer, watch,
+publication, remote source and edition. Continue its original group while
+keeping the observing actor and request ID. Disconnect supersedes pending
+actions locally and disables acquisition atomically. Opposite decisions and
+new intervals supersede earlier requests of the corresponding kind.
+
+The unresolved view coordinates separate processes. A pending write gets a
+30-second window for the existing bounded HTTP operation. An explicit
+uncertain result permits immediate readback. Reconciliation observes state
+and cannot prove causation or confer ownership. Missing remote add receipts
+require discovery of the actual watch. No automatic retry or remote undo.
+For paused links awaiting confirmation, replay rotates through the same
+bounded scheduler and only requests watch status. It skips metadata,
+inventory and downloads.

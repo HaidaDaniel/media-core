@@ -17,6 +17,7 @@ import (
 type ChangeOperation string
 
 const (
+	WatchChanged             ChangeOperation = "watch_changed"
 	SourceChanged            ChangeOperation = "source_changed"
 	RevisionChanged          ChangeOperation = "revision_changed"
 	TranslationChanged       ChangeOperation = "translation_changed"
@@ -49,6 +50,9 @@ type Change struct {
 	BeforeID, AfterID string
 	ReversesSeq       *int64
 	Partial           bool
+	Uncertain         bool
+	// Continue the group of a persisted watch intent, retaining the new request and actor.
+	WatchIntentSeq int64
 }
 
 var changeUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -76,7 +80,7 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	case ReleaseBound, ReleaseRebound, ReleaseRevoked, ReleaseImported, RelationReplaced, OriginReplaced:
 		revision = nil
 	case ReferenceAdded, ReferenceRetired, RelationCreated, RelationConfirmed, RelationRevoked, OriginCreated, OriginConfirmed, OriginRevoked, PublicationRecorded:
-	case SourceChanged, RevisionChanged, TranslationChanged, DownloadChanged, AcquisitionPolicyChanged:
+	case WatchChanged, SourceChanged, RevisionChanged, TranslationChanged, DownloadChanged, AcquisitionPolicyChanged:
 	case CoverSelected, CoverRetired, CatalogDiscovered, ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
 		ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
 	default:
@@ -95,12 +99,23 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	if c.Channel == domain.MachineAPI && !changeUUID.MatchString(strings.TrimPrefix(c.Actor, "api_key/")) {
 		return 0, fmt.Errorf("store: invalid machine key identifier")
 	}
+	if e.WatchIntentSeq != 0 {
+		if e.Operation != WatchChanged {
+			return 0, fmt.Errorf("store: invalid watch continuation")
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT group_id FROM change_log c JOIN watch_changes w USING(seq)
+ WHERE seq=? AND work_id=? AND edition_id=? AND operation='watch_changed' AND w.stage='pending'`, e.WatchIntentSeq, e.WorkID, e.EditionID).Scan(&c.GroupID); err != nil {
+			return 0, err
+		}
+	}
 	undo := "unavailable"
 	if e.ReversesSeq != nil {
 		undo = "reversal"
 	}
 	outcome := "applied"
-	if e.Partial {
+	if e.Uncertain {
+		outcome = "uncertain"
+	} else if e.Partial {
 		outcome = "partial"
 	}
 	var seq int64

@@ -1,5 +1,9 @@
 # Progress
 
+### 0205 · Preserve Watcher intent and read back uncertain actions
+
+In progress. TestWatchChangeLostPause at 69459f8 recorded two upstream pauses, with reconciled=false, after the second service opened the same database.
+
 ### 0204 · Track content and acquisition
 
 Done. Committed source pointers, draft changes, individual selections, acquisition policy and job/run observations share the transaction with their history.

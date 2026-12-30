@@ -247,6 +247,7 @@ func watchState(remote watcher.Watch) string {
 // ConfirmWatch commits local intent first. A failed remote operation can be
 // retried on the same edition. It never acquires ownership from a lost reply.
 func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req WatchConfirmation, actor Actor) (WatchView, error) {
+	ctx = store.ChangeGroup(ctx)
 	if strings.TrimSpace(req.RequestID) == "" || len(req.RequestID) > 128 || (!req.Monitor && req.WatchID != "") {
 		return WatchView{}, NewAppError(ErrInvalidArgument, "request_id required and watch_id only applies to monitoring")
 	}
@@ -297,6 +298,7 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 		v.Reconciled = true
 		return observeConfirmation(ctx, st, v, *v.Link, detail.Watch)
 	}
+	var observed watcher.Binding
 	if req.Monitor {
 		if c == nil {
 			v.Issue = watcher.Disabled
@@ -312,6 +314,7 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 			if creating && priorEdition != v.EditionID {
 				return WatchView{}, watchConflict()
 			}
+			observed = detail.Binding
 			req.WatchID = detail.Binding.WatchID
 		} else if err != watcher.NotFound {
 			v.Issue = watchFailure(err)
@@ -337,10 +340,29 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 	if !req.Monitor {
 		return v, nil
 	}
+	identity := library.WatchIdentity{Producer: importer.DefaultNamespace, Provider: "narou", SourceID: v.SourceID, EditionID: v.EditionID, WatchID: req.WatchID, PublicationID: observed.PublicationID, RemoteSourceID: observed.SourceID}
+	intent, err := st.BeginWatchConfirmation(ctx, identity)
+	if err != nil {
+		return WatchView{}, mapLibraryError(err)
+	}
+	// An earlier add may already have committed. Only an explicit lookup
+	// (never a second add) can resolve it.
+	if intent.Existing && req.WatchID == "" {
+		v.Issue = watcher.Uncertain
+		return v, nil
+	}
 	result, err := c.Ensure(ctx, v.CanonicalURL, req.WatchID)
 	if err != nil {
+		if !intent.Existing {
+			if _, e := st.CompleteWatchAction(ctx, intent, watchResultStage(err), "", "", false); e != nil {
+				return WatchView{}, mapLibraryError(e)
+			}
+		}
 		v.Issue = watchFailure(err)
 		return v, nil
+	}
+	if observed.WatchID != "" && observed != result.Binding {
+		return WatchView{}, watchConflict()
 	}
 	if err := s.checkWatchTarget(ctx, &v, result.Detail); err != nil {
 		return WatchView{}, err
@@ -353,11 +375,11 @@ func (s *Service) ConfirmWatch(ctx context.Context, c *watcher.Client, req Watch
 	}
 	id := library.WatchIdentity{Producer: importer.DefaultNamespace, Provider: "narou", SourceID: v.SourceID, EditionID: v.EditionID,
 		WatchID: b.WatchID, PublicationID: b.PublicationID, RemoteSourceID: b.SourceID}
-	link, err := st.ConfirmWatch(ctx, id, result.Created)
+	link, err := st.CommitWatchConfirmation(ctx, id, result.Created, intent.Seq, intent.Existing || result.Reconciled)
 	if err != nil {
 		return WatchView{}, mapLibraryError(err)
 	}
-	v.Reconciled = result.Reconciled
+	v.Reconciled = result.Reconciled || intent.Existing
 	return observeConfirmation(ctx, st, v, link, result.Watch)
 }
 

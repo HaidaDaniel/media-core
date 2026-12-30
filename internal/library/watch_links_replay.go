@@ -32,7 +32,9 @@ func (s *Store) ReplayTargets(ctx context.Context, limit int) ([]WatchLink, erro
 	rows, err := s.db.QueryContext(ctx, watchQuery+`
  LEFT JOIN watch_replay r USING(producer,watch_id)
  JOIN editions e ON e.id=s.edition_id JOIN works k ON k.id=e.work_id
- WHERE w.producer=? AND s.provider='narou' AND w.desired='active'
+ WHERE w.producer=? AND s.provider='narou' AND (w.desired='active' OR
+ (w.desired='paused' AND EXISTS(SELECT 1 FROM unresolved_watch_changes u
+ WHERE u.source_id=s.id AND u.action IN ('pause','interval'))))
  AND k.archived_at IS NULL AND e.archived_at IS NULL
  ORDER BY COALESCE(r.turn,0),w.watch_id LIMIT ?`, importer.DefaultNamespace, limit)
 	if err != nil {
@@ -60,7 +62,19 @@ func (s *Store) BeginReplay(ctx context.Context, expected WatchLink) (ReplayTurn
 	if err != nil {
 		return ReplayTurn{}, err
 	}
-	if w.Desired != "active" || w.Producer != importer.DefaultNamespace || w.Provider != "narou" {
+	// A paused link with a pending acknowledgement is read back only.
+	// It rotates through the same bounded scheduler as active watches.
+	if w.Desired == "paused" {
+		var pending bool
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM unresolved_watch_changes WHERE producer=? AND watch_id=? AND action IN ('pause','interval'))", w.Producer, w.WatchID).Scan(&pending)
+		if err != nil {
+			return ReplayTurn{}, err
+		}
+		if !pending {
+			return ReplayTurn{}, ErrSourceConflict
+		}
+	}
+	if w.Desired == "detached" || w.Producer != importer.DefaultNamespace || w.Provider != "narou" {
 		return ReplayTurn{}, ErrSourceConflict
 	}
 	// The inventory transaction uses the link revision for its CAS.
@@ -86,7 +100,7 @@ func (s *Store) BeginReplay(ctx context.Context, expected WatchLink) (ReplayTurn
 	if err != nil {
 		return ReplayTurn{}, err
 	}
-	if replacing && !held {
+	if replacing && !held && w.Desired == "active" {
 		t.WatchLink, err = saveWatch(ctx, tx, w)
 	} else {
 		err = tx.Commit()

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/HaidaDaniel/media-core/internal/library"
+	"github.com/HaidaDaniel/media-core/internal/store"
 	"github.com/HaidaDaniel/media-core/internal/watcher"
 )
 
@@ -61,6 +62,7 @@ func (s *Service) WatchStatus(ctx context.Context, c *watcher.Client, edition, s
 // local, even for an owned watch. Only a fresh explicit reconnect can
 // attach the same remote identity again, without enabling downloads.
 func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, source string, req WatchAction) (WatchView, error) {
+	ctx = store.ChangeGroup(ctx)
 	v, st, err := s.watchSource(ctx, edition, source)
 	if err != nil {
 		return WatchView{}, err
@@ -114,14 +116,19 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 		return v, nil
 	}
 	b := watchBinding(link)
-	if req.Action == "scan" {
-		// Consume the caller's revision before the external operation. A
-		// disconnected browser must refresh even if its reply was lost.
-		// Leave both inventory and event checkpoints to their consumers.
-		claimed, err := st.ObserveWatch(ctx, link, library.WatchObservation{State: link.Observed})
+	var intent library.WatchCommand
+	if req.Action != "reconnect" {
+		intent, err = st.BeginWatchAction(ctx, link, req.Action, req.Interval)
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}
+		if intent.Existing {
+			return s.readBackWatch(ctx, c, st, v, intent)
+		}
+		link = intent.WatchLink
+	}
+	if req.Action == "scan" {
+		claimed := link
 		// Reserve part of the HTTP budget for a read-back. No second write,
 		// even when the producer committed but its response was lost.
 		attempt, cancel := context.WithTimeout(ctx, 16*time.Second)
@@ -129,6 +136,10 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 			return s.scanStillAllowed(admit, claimed, target.ID)
 		})
 		cancel()
+		partial := result.Partial != nil && *result.Partial
+		if _, e := st.CompleteWatchAction(ctx, intent, watchResultStage(scanErr), "", result.Outcome, partial); e != nil {
+			return WatchView{}, mapLibraryError(e)
+		}
 		if scanErr == watcher.BindingChanged {
 			return WatchView{}, watchConflict()
 		}
@@ -163,27 +174,22 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}
+		v.Link = &link
+		v.Remote = &remote
+		return v, nil
 	case "interval":
 		remote, err = c.SetInterval(ctx, b, time.Duration(req.Interval)*time.Second)
 	default:
-		desired := "paused"
-		if req.Action == "resume" {
-			desired = "active"
-		}
-		link, err = st.SetWatchDesired(ctx, link, desired)
-		if err != nil {
-			return WatchView{}, mapLibraryError(err)
-		}
 		remote, err = c.SetEnabled(ctx, b, req.Action == "resume")
 	}
-	observation := library.WatchObservation{State: "unavailable"}
+	observed := "unavailable"
 	if err != nil {
 		v.Issue = watchFailure(err)
 	} else {
-		observation.State = watchState(remote)
+		observed = watchState(remote)
 		v.Remote = &remote
 	}
-	link, err = st.ObserveWatch(ctx, link, observation)
+	link, err = st.CompleteWatchAction(ctx, intent, watchResultStage(err), observed, "", false)
 	if err != nil {
 		return WatchView{}, mapLibraryError(err)
 	}
@@ -206,4 +212,50 @@ func (s *Service) scanStillAllowed(ctx context.Context, w library.WatchLink, gra
  AND w.revision=? AND s.provider=? AND s.external_id=? AND e.archived_at IS NULL AND k.archived_at IS NULL)`,
 		grant, w.Producer, w.WatchID, w.PublicationID, w.RemoteSourceID, w.Revision, w.Provider, w.SourceID).Scan(&ok)
 	return err == nil && ok
+}
+
+func watchResultStage(err error) string {
+	switch err {
+	case nil:
+		return "confirmed"
+	case watcher.Uncertain, watcher.Unavailable, watcher.TimedOut, watcher.Malformed, watcher.ScanUnknown:
+		return "uncertain"
+	default:
+		return "rejected"
+	}
+}
+
+// Repeated commands after a timeout use only get_watch. A generic
+// last-success timestamp cannot establish the outcome of a manual scan.
+func (s *Service) readBackWatch(ctx context.Context, c *watcher.Client, st *library.Store, v WatchView, intent library.WatchCommand) (WatchView, error) {
+	d, err := c.Show(ctx, intent.WatchID)
+	if err != nil {
+		v.Issue = watchFailure(err)
+		return v, nil
+	}
+	if d.Binding != watchBinding(intent.WatchLink) {
+		return WatchView{}, watchConflict()
+	}
+	v.Remote = &d.Watch
+	state := watchState(d.Watch)
+	if intent.Action == "scan" {
+		link, err := st.CompleteWatchAction(ctx, intent, "unverified", "", "unknown", false)
+		if err != nil {
+			return WatchView{}, mapLibraryError(err)
+		}
+		v.Link = &link
+		v.Issue = watcher.ScanUnknown
+		return v, nil
+	}
+	if state == "removed" || intent.Action == "interval" && d.Watch.IntervalSeconds != intent.Interval || intent.Action != "interval" && state != intent.Desired {
+		v.Issue = watcher.Uncertain
+		return v, nil
+	}
+	link, err := st.CompleteWatchAction(ctx, intent, "reconciled", state, "", false)
+	if err != nil {
+		return WatchView{}, mapLibraryError(err)
+	}
+	v.Link = &link
+	v.Reconciled = true
+	return v, nil
 }

@@ -88,8 +88,10 @@ func (s *Service) replayOne(ctx context.Context, st *library.Store, c WatchReade
 		return err
 	}
 	// First repair an earlier interruption, even with the producer offline.
-	if err := s.projectMetadata(ctx, st, t, r); err != nil {
-		return err
+	if t.Desired == "active" {
+		if err := s.projectMetadata(ctx, st, t, r); err != nil {
+			return err
+		}
 	}
 	d, err := c.Show(ctx, w.WatchID)
 	if err != nil {
@@ -99,6 +101,16 @@ func (s *Service) replayOne(ctx context.Context, st *library.Store, c WatchReade
 		return watcher.BindingChanged
 	}
 	state := watchState(d.Watch)
+	if _, matched, err := st.ReconcileWatchAction(ctx, t.WatchLink, state, d.Watch.IntervalSeconds); err != nil {
+		return err
+	} else if matched {
+		// A new link revision fences this turn. Begin inventory work on the next tick.
+		r.Status = "reconciled"
+		return nil
+	}
+	if t.Desired == "paused" {
+		return watcher.Inactive
+	}
 	if state != "active" || d.Watch.CheckFailed {
 		if state == "active" {
 			state = "unavailable"

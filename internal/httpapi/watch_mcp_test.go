@@ -22,6 +22,7 @@ import (
 
 // This fixture only speaks MCP on loopback. No source fetches.
 type browserWatchFixture struct {
+	dropPause bool
 	sync.Mutex
 	preflight                               chan struct{}
 	scans                                   int
@@ -143,6 +144,10 @@ func (f *browserWatchFixture) attach(t *testing.T, srv *Server) {
 					f.seconds = 7200
 				} else {
 					f.paused = tool == "pause_watch"
+					if f.paused && f.dropPause {
+						problem = "timeout"
+						f.dropPause = false
+					}
 				}
 				body = watch()
 			}
