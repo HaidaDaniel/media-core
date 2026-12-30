@@ -369,6 +369,7 @@ test("qualify bounded chapter navigation and layout cost",async ({page,browser})
   expect(new Set(runs.map(r=>r.bytes)).size).toBe(1);
   expect(writes).toBe(0);
   expect(unexpected).toEqual([]);
+  expect(runs.filter(run=>run.delay).every(run=>run.receiverP95>=75)).toBe(true);
   await heap.detach();
   console.log("qualification",JSON.stringify({browser:browser.version(),viewport:page.viewportSize(),writes,runs}));
 });
@@ -420,12 +421,12 @@ test("qualify a held save, rotation and bookmark after closing the first session
     expect(saved.anchor.chapter).toBe(3);
     expect(saved.anchor.offset).toBeGreaterThan(0);
     await p.waitForTimeout(200);
-    console.log("geom",await article.evaluate((book,a)=>{
+    console.log("rotated viewport",await article.evaluate((book,a)=>{
       const node=book.children[a.paragraph].firstChild as Text;
       const n=Array.from(node.data).slice(0,a.offset).join("").length;
       const range=document.createRange();range.setStart(node,n);range.setEnd(node,n+1);
       const rect=range.getBoundingClientRect(),box=book.getBoundingClientRect();
-      return JSON.stringify([a.offset,rect.left,rect.top,box.left,box.top,box.width,box.height,book.scrollLeft,scrollY,innerHeight,book.dataset.renderer]);
+      return JSON.stringify({offset:a.offset,y:rect.top,articleTop:box.top,height:innerHeight,renderer:book.dataset.renderer});
     },saved.anchor));
     await expect.poll(()=>inView(p,saved.anchor)).toBe(true);
     await p.getByRole("button",{name:"Закладки",exact:true}).click();
