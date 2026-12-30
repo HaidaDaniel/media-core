@@ -2,7 +2,13 @@
 
 ### 0237 · Reading positions and bookmarks via MCP
 
-In progress. Match session and MCP actions against one verified edition, including two scopes, a stale request and replay.
+Done. TestReadingPositionSurface initially reported four missing tools. TestReadingPositionParity used one synthetic catalog, a loopback browser session and an in-memory MCP client. The stale request for revision 0 did not replace web revision 1. Failed event insertion rolled back. An MCP write and retry plus a web replay returned revision 2, offset 2. Two adds made one bookmark. Removal preserved the anchor and zero completions. An invalid translation digest and unguarded completion failed. Exact retry completed once at revision 3, retaining the separate original offset. No typed command accepts an actor override.
+- Go 1.27.5 MCP, app, store, HTTP and contract suites, web typecheck and history Vitest passed. The inventory checks all production HTTP Go files. 49 tools cover 70 of 95 web operations. A normal browser scroll coalesces outside manual history. Local synthetic checks only.
+- Independent verification confirmed missing edition list returned not_found. Stale retirement left membership and reading status unchanged. Two identical valid retirements left zero active marks at revision 2.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798631618245-ycfbot","status":"done","commitIds":["b50225c9b1fac732374a8616bed5878626dab9be","9debbe3338d4c9501a49b4259d3d28356806f410"],"provenance":{"owner":"codex-next","reviewer":"codex-review-237b","review":"review-1798631700791-wxno1o"},"reviewFindings":["237a found missing negative coverage for listing and retiring bookmarks. Extended the same transport test."],"reason":"Done. TestReadingPositionSurface initially reported four missing tools. TestReadingPositionParity used one synthetic catalog, a loopback browser session and an in-memory MCP client. The stale request for revision 0 did not replace web revision 1. Failed event insertion rolled back. An MCP write and retry plus a web replay returned revision 2, offset 2. Two adds made one bookmark. Removal preserved the anchor and zero completions. An invalid translation digest and unguarded completion failed. Exact retry completed once at revision 3, retaining the separate original offset. No typed command accepts an actor override.","evidence":["evidence-1798631678596-3qugel","evidence-1798631687957-ebe8i0","evidence-1798631721568-u19khd"],"diffId":"candidate:604ae59e24bb2cf22150158d4bea19cc3e009cf52261ea6bdc3aa2e637a6b340"}
+```
 
 ### 0167 · Bookmark a versioned passage
 

@@ -1,6 +1,6 @@
 # Task 0237 - Expose reading positions and bookmarks through MCP
 
-State: review
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
