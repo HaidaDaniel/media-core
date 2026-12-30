@@ -2,7 +2,13 @@
 
 ### 0171 · Large-book continuation and response measurements
 
-In progress. Collect a measured loopback baseline and delayed responses, verify rejection after session rotation and resume after server restart.
+Done. A deliberate page-two interruption initially left chapter 51 absent. readerLoad.spec.ts verified that keyboard retry restored the bounded contents without changing chapters. See docs/engineering/load-profile.md for methodology and the initial 21 / 106 ms p95 pair.
+- The committed run on Chromium 159.0.8154.6, 390×844 reported 20 / 103 ms p95 before and after 80 ms delay, 20 calls and 472610 bytes per group. The same mixed-script offset 1422 of paragraph 80 returned at y=65.78 after process restart, login and 175% text size. TypeScript, Vitest, Go acceptance and all 26 browser scenarios passed.
+- Independent reviewer probe confirmed that 2950 → 2951 returned just 50 entries through 3000 on page 60, with a 1290 byte response, one reader GET and one position request. The second session stored paragraph 110 at revision 2. The earlier device received HTTP 401 and left the new position unchanged. Local synthetic load only.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798633735108-87jju6","status":"done","commitIds":["c339bf21829d96b98ea8f496149006506492565b"],"provenance":{"owner":"codex-next","reviewer":"codex-review-171a","review":"review-1798633872574-yk4qkm"},"reviewFindings":[],"reason":"Done. A deliberate page-two interruption initially left chapter 51 absent. readerLoad.spec.ts verified that keyboard retry restored the bounded contents without changing chapters. See docs/engineering/load-profile.md for methodology and the initial 21 / 106 ms p95 pair.","evidence":["evidence-1798633848351-f6okm4","evidence-1798633848355-dhv67q","evidence-1798633848358-82swhg","evidence-1798633857879-w71pwx"],"diffId":"candidate:2b60fd6ba0605c6ef30e05eea8594e2bec8641f7b2e32f17c55eb7f1a91f4018"}
+```
 
 ### 0170 · Compare verified reader publications
 
