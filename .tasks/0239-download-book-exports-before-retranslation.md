@@ -1,6 +1,6 @@
 # Task 0239 - Download verified EPUB and TXT before retranslation support
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

@@ -1,5 +1,16 @@
 # Progress
 
+### 0239 · Download a verified book in Reader
+
+Done. readerExport.spec.ts originally timed out waiting for Скачать книгу on an earlier translation. The packaged SPA now offered the exact pinned publication, range, selectable chapters and separate export and omission confirmation.
+- Chromium 159.0.8154.6 at 360×740 in touch mode downloaded two files. ZIP/XML parsing found an escaped Japanese title and two TOC items in order, only the earlier Russian publication. A new preview with one unchecked chapter exported TXT with the selected final chapter. Missing session after preview yielded a visible failure with no third download. Progress stayed unchanged.
+- Inventory, TypeScript, reader Vitest and isolated Playwright passed. BookExport.test.tsx covered cancellation, stale plan, truncated response and incomplete translation selection. The browser controls final saving. No physical device, external reader or NAS tested.
+- codex-observe-239 confirmed positions 1 and 3 supplied chapters 1 and 4, missing chapter 3 alone yielded no button, and expiry returned HTTP 401.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798632915454-qffv4f","status":"done","commitIds":["0cb17fc0252f36303ebe2d5c6feccaa39bf50230"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. readerExport.spec.ts originally timed out waiting for \u0421\u043a\u0430\u0447\u0430\u0442\u044c \u043a\u043d\u0438\u0433\u0443 on an earlier translation. The packaged SPA now offered the exact pinned publication, range, selectable chapters and separate export and omission confirmation.","evidence":["evidence-1798632928177-sgjbz2","evidence-1798632928181-b2139e","evidence-1798632928184-l5w8hy","evidence-1798633041775-ay5l3c"],"diffId":"candidate:39794853ad4888c307841ad9961bfb539699593f09cb1b5c021f8e7c1252cf18"}
+```
+
 ### 0168 · Export pinned book chapters as TXT and EPUB
 
 Done. TestBookExport first received 404. An authenticated loopback preview now binds the edition, sorted chapter keys, revision, version, format, session and expiration to a five-minute plan. Download requires an additional owner rights declaration and explicit acceptance of gaps. No permissions changed on any installation.
