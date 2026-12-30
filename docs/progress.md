@@ -8,9 +8,14 @@ Done. The unmodified held-save test on Chromium 159.0.8154.6 reproduced a correc
 {"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798637271939-d7g04i","status":"done","commitIds":["4fa2e8a","e370f3fd9839c0fcf90ea31f17a7e6a012b22df8"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. The unmodified held-save test on Chromium 159.0.8154.6 reproduced a correct offset 358 at y=513.5 outside 740\u00d7360. After reflow the same code point is visible at y=99.5. The first session saved once. The 1080\u00d7800 desktop resumed in scroll mode and reopened the bookmark in pages with zero saves. Planning, TypeScript, reader unit and packaged browser checks passed. Emulated viewports only.","evidence":["evidence-1798637293189-ro1jqz","evidence-1798637293193-1i5poi","evidence-1798637293196-w0fmzc"],"diffId":"candidate:d9795e14b965afbbe3692469e4de6065885d6062be08c296c8f112b4ac78a92a"}
 ```
 
-### 0241 · Reproduce lost viewport during rotation
+### 0241 · Qualify mobile reading and offline export
 
-Released unfinished. At 2fd831a run verify-1798637142769-zu6e1a reproduced offset 358 below the 360 px viewport at y=513.5 during a single held write. Keep the failing assertion. Resume after the renderer correction in 0250.
+Done. Playwright readerModes.spec.ts passed 6/6 in headless Chromium 159.0.8154.6. Plain remains the default. Gate accepted operator attribution for the four intervening commits (evidence-1798637616377-tgj31d) despite the raw scope diagnostic.
+At 2fd831a the held save put offset 358 below the 360px viewport (513.5px). After 0250, codex-observe-241 and the browser check saw 99.5px, writes 1/0 in “qualify a held save, rotation and bookmark after closing the first session”. “qualify bounded chapter navigation and layout cost” recorded 20 requests per group, 0 writes, warm p95 96/117ms plain/pages and 199/208ms at 80ms delay. “qualify published comparison and verify offline export order” kept chapters 1,4 excluding a different version and draft. Extracted XHTML read offline. Emulation only, no standalone EPUB application.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798637629131-h48czx","status":"done","commitIds":["2fd831ad523db862ebef95b6c93805810f4e2c21","8c8fae2195d1ebce1c662514984a24f7891bf265"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":["Held write rotation corrected separately in 0250"],"reason":"Done. Playwright readerModes.spec.ts passed 6/6 in headless Chromium 159.0.8154.6. Plain remains the default. Gate accepted operator attribution for the four intervening commits (evidence-1798637616377-tgj31d) despite the raw scope diagnostic.","evidence":["evidence-1798637666043-qdmv8u","evidence-1798637686666-qit5gu"],"diffId":"candidate:92b74d3d67c48d4bff8f85fbe6da14a9ecb1f092a8ab736a7de13fd698ed95a8"}
+```
 
 ### 0235 · Offer optional pages with stable locations
 
