@@ -85,7 +85,7 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 	}
 	switch req.Action {
 	case "disconnect":
-		link, err = st.SetWatchDesired(ctx, link, "detached")
+		link, err = st.SetWatchDesiredIfIdle(ctx, link, "detached")
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}
@@ -179,7 +179,7 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 			return WatchView{}, watchConflict()
 		}
 		remote = d.Watch
-		link, err = st.SetWatchDesired(ctx, link, watchState(remote))
+		link, err = st.SetWatchDesiredIfIdle(ctx, link, watchState(remote))
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}

@@ -171,6 +171,17 @@ func saveWatch(ctx context.Context, tx *sql.Tx, w WatchLink) (WatchLink, error) 
 // automatic acquisition in the same transaction and retains all history.
 // A deliberate reconnect never enables downloads on its own.
 func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired string) (WatchLink, error) {
+	return s.setWatchDesired(ctx, expected, desired, false)
+}
+
+// SetWatchDesiredIfIdle serializes interactive disconnect and reconnect
+// against pending remote commands. The underlying store still supports
+// superseding a pending intent with an authoritative local decision.
+func (s *Store) SetWatchDesiredIfIdle(ctx context.Context, expected WatchLink, desired string) (WatchLink, error) {
+	return s.setWatchDesired(ctx, expected, desired, true)
+}
+
+func (s *Store) setWatchDesired(ctx context.Context, expected WatchLink, desired string, requireIdle bool) (WatchLink, error) {
 	ctx = store.ChangeGroup(ctx)
 	if desired != "active" && desired != "paused" && desired != "detached" {
 		return WatchLink{}, ErrInvalidInput
@@ -184,8 +195,10 @@ func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired
 	if err != nil {
 		return WatchLink{}, err
 	}
-	if err := checkWatchIdle(ctx, tx, w); err != nil {
-		return WatchLink{}, err
+	if requireIdle {
+		if err := checkWatchIdle(ctx, tx, w); err != nil {
+			return WatchLink{}, err
+		}
 	}
 	if w.Desired == desired {
 		return w, nil
