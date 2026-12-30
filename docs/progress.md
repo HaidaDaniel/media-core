@@ -2,7 +2,12 @@
 
 ### 0231 · Web and MCP proposal review
 
-In progress. Exercise one library through both clients and an optional assistant key.
+Done. TestProposalParity first returned no such route, then used a common disposable database with a browser owner session and an independent MCP connection. Web → MCP declined. MCP → Web applied 145 and 8 with one receipt, two revisions and two undo members. Both opposing decisions conflicted. TestProposalCredentials blocked a reader, allowed an assistant to submit only, refused approval during a work lock and let a full client apply 8 and directly set 9.
+All three Go packages, tsc and 15 history tests passed. Proposals.test.tsx covered lost reply and same request retry, Escape, concurrent rejection, status filtering and receipt links. Independently observed by codex-review-231a. Registry now maps 114 web operations and 75 tools. No credentials or live data involved. TestReview231Locks independently blocked both decisions for a mixed batch affecting a locked second work, allowed an unrelated rating 7. UI checks used jsdom.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798643487053-9lvbn2","status":"done","commitIds":["c567a2f3e47622c5da67a97484a5c8efa17dcf9b"],"provenance":{"owner":"codex-next","reviewer":"codex-review-231a","review":"review-1798643569675-1ctc1k"},"reviewFindings":[],"reason":"Done. TestProposalParity first returned no such route, then used a common disposable database with a browser owner session and an independent MCP connection. Web \u2192 MCP declined. MCP \u2192 Web applied 145 and 8 with one receipt, two revisions and two undo members. Both opposing decisions conflicted. TestProposalCredentials blocked a reader, allowed an assistant to submit only, refused approval during a work lock and let a full client apply 8 and directly set 9.","evidence":["evidence-1798643518097-jmjtz5","evidence-1798643518102-o6ltgu","evidence-1798643553675-luftgy","evidence-1798643624060-08uwhi"],"diffId":"candidate:b58265c212906272081eb7f2beea60cbff5a87ccdf5fbaacfb10f47d7a47fc21"}
+```
 
 ### 0230 · Optional personal edit proposals
 

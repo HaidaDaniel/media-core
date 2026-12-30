@@ -1,6 +1,6 @@
 # Task 0231 - Review optional proposals through web and MCP
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
