@@ -103,6 +103,9 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 		ids := ChangeGroup(ctx).Value(groupKey{}).([2]string)
 		c.RequestID, c.GroupID = ids[0], ids[1]
 	}
+	if id, client := strings.CutPrefix(c.Actor, "mcp_client/"); client && (c.Channel != domain.MCPHTTP || !changeUUID.MatchString(id)) {
+		return 0, fmt.Errorf("store: invalid MCP client identifier")
+	}
 	if c.Channel == domain.MachineAPI && !changeUUID.MatchString(strings.TrimPrefix(c.Actor, "api_key/")) {
 		return 0, fmt.Errorf("store: invalid machine key identifier")
 	}

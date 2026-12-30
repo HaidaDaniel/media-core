@@ -114,12 +114,45 @@ cursors and content out of logs. Choose the destination on the client.
 
 ## Owner-secret authentication
 
-The Streamable HTTP transport authenticates with the state directory's owner secret — the same secret the web login uses, no second secret and no browser session:
+The default HTTP credential remains the owner secret used by web login.
+The MCP endpoint does not use a browser session. An explicitly issued named
+MCP bearer also works on this endpoint. It cannot authenticate to the Library
+API or web login.
 
 - `media-core owner generate --state-dir <dir>` creates `<dir>/owner-secret` (mode 0600) and prints its hex value once; `owner show` prints it again.
 - Every request must carry `Authorization: Bearer <hex>`, compared in constant time. A missing secret file is a distinct 401 ("not configured; run media-core owner generate"), and a missing or wrong token is a 401 that never reaches the protocol — rejected requests touch no state.
 - The listener is loopback by default. A non-loopback address is refused at configuration time unless the explicit remote trio is present (`--allow-remote`, an https `--public-origin`, `--tls-cert` and `--tls-key`); TLS then carries the Bearer token over the wire.
 - Sessions are stateless per request over the same in-process service: no second database, no network-attached DB, no per-client state to clean up.
+
+## Optional named HTTP clients
+
+Run these commands locally with the same `--state-dir` as the server. Issue and
+rotate print the new bearer once, so keep their stdout private. Place it in the
+client's secret store. Never include it in prompts, process arguments or logs.
+
+```sh
+media-core mcp-client issue --name desktop --profile full --state-dir <dir>
+media-core mcp-client list --state-dir <dir>
+media-core mcp-client rotate <id> --name renamed --state-dir <dir>
+media-core mcp-client revoke <id> --state-dir <dir>
+```
+
+Issue defaults to full. Optional `--expires-at` accepts a future RFC3339 instant
+at whole-second precision. Omit it for no expiry. Listing reports UTC Unix
+seconds. Rotation preserves the identity, profile and expiry. Expired or revoked
+identities require a new issue. HTTP checks every request. A failed named
+credential never falls back to owner. Local stdio keeps its process-owner access.
+Filter history by `mcp_client/<id>` across rotations.
+
+Full and admin have the complete product surface. The reserved reader, assistant
+and editor assignments remain unavailable until server enforcement is installed.
+No grant is inferred from model or vendor.
+
+The private state file `mcp-client.local` is created on issuance and excluded from
+application backups. Never copy it into a restored installation. Start with an
+empty destination, review the restored client list offline and revoke unneeded
+identities. Rotate retained IDs before reconnecting. History remains attributable
+even when credentials no longer work.
 
 ## Connection topologies
 

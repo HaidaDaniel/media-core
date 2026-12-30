@@ -95,6 +95,7 @@ var exportTableRegistry = []struct {
 	{"chapter_publications", "seq"},
 	{"content_changes", "seq"},
 	{"api_keys", "id"},
+	{"mcp_clients", "id"},
 	{"api_audit", "recorded_at, id"},
 	{"download_jobs", "id"},
 	{"acquisition_policies", "provider, source_id"},
@@ -176,6 +177,8 @@ func exportTableRows(tx *sql.Tx, name, orderBy string) ([]map[string]any, error)
 	switch name {
 	case "change_log":
 		columns = "seq,format,recorded_at,channel,actor,origin,request_id,group_id,part,operation,work_id,edition_id,before_revision,after_revision,record_id,before_known,before_id,after_id,outcome,undo,reverses_seq"
+	case "mcp_clients":
+		columns = "id,profile,revision,created_at,expires_at,revoked_at"
 	case "api_keys":
 		columns = "id,name,scopes,created_at,revoked_at"
 	case "api_audit":

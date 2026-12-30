@@ -57,6 +57,14 @@ func Command(ctx context.Context, ch Channel) context.Context {
 	return startCommand(ctx, c)
 }
 
+// ClientCommand attributes HTTP calls to the authenticated, stable client ID.
+func ClientCommand(ctx context.Context, id string) context.Context {
+	if len(id) != 36 {
+		return Command(ctx, "unknown")
+	}
+	return startCommand(ctx, ChangeContext{Channel: MCPHTTP, Actor: "mcp_client/" + id, Origin: "command"})
+}
+
 // MachineCommand takes the non-secret ID of a key already verified and scoped.
 func MachineCommand(ctx context.Context, keyID string) context.Context {
 	if keyID == "" || len(keyID) > 128 {

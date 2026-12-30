@@ -5,10 +5,11 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"github.com/HaidaDaniel/media-core/internal/domain"
 	"net/http"
 	"strings"
 
+	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/store"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -29,9 +30,8 @@ type HTTPOptions struct {
 // StreamableHTTP builds the opt-in Streamable HTTP transport over the same
 // in-process service the stdio transport uses: one shared server, one
 // stateless session per request, and plain JSON responses. Every request
-// must carry the state directory's owner secret as a Bearer token,
-// compared in constant time; a missing secret file and a wrong token are
-// distinct 401s, and a rejected request never reaches the protocol.
+// authenticates the owner or a separately issued client. Rejected requests
+// never reach the protocol.
 func (s *Server) StreamableHTTP(opts HTTPOptions) http.Handler {
 	handler := mcpsdk.NewStreamableHTTPHandler(
 		func(*http.Request) *mcpsdk.Server { return s.srv },
@@ -41,10 +41,26 @@ func (s *Server) StreamableHTTP(opts HTTPOptions) http.Handler {
 			CrossOriginProtection: http.NewCrossOriginProtection(),
 		})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Authorization")) > 1 {
+			writeAuthError(w, "ambiguous authorization")
+			return
+		}
+		bearer := bearerToken(r)
+		if strings.HasPrefix(bearer, store.ClientPrefix) {
+			if s.service != nil {
+				if client, err := s.service.AuthenticateClient(r.Context(), bearer); err == nil {
+					ctx := context.WithValue(r.Context(), transportKey{}, domain.MCPHTTP)
+					handler.ServeHTTP(w, r.WithContext(context.WithValue(ctx, clientKey{}, client)))
+					return
+				}
+			}
+			writeAuthError(w, "invalid MCP credential")
+			return
+		}
 		secret, err := opts.SecretReader()
 		switch {
 		case err == nil:
-			if bearer := bearerToken(r); bearer != "" && subtle.ConstantTimeCompare([]byte(bearer), secret) == 1 {
+			if bearer != "" && subtle.ConstantTimeCompare([]byte(bearer), secret) == 1 {
 				handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), transportKey{}, domain.MCPHTTP)))
 				return
 			}

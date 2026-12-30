@@ -93,7 +93,11 @@ func (q *TimelineQuery) normalize() bool {
 	switch q.Actor {
 	case "", "shared_owner", "system", "local_process", "unknown":
 	default:
-		if !strings.HasPrefix(q.Actor, "api_key/") || !timelineUUID.MatchString(strings.TrimPrefix(q.Actor, "api_key/")) {
+		key, ok := strings.CutPrefix(q.Actor, "api_key/")
+		if !ok {
+			key, ok = strings.CutPrefix(q.Actor, "mcp_client/")
+		}
+		if !ok || !timelineUUID.MatchString(key) {
 			return false
 		}
 	}

@@ -483,3 +483,18 @@ The module has no library, network or storage API of its own.
 A failed module or unavailable column layout falls back to scrolling. Keep
 this mode opt-in pending 0241. Withdrawing the import and mode control
 requires no data changes. Retain normal scrolling on unsupported browsers.
+
+## ADR-0040 — Separate named MCP clients from machine and owner credentials
+
+Migration 0035 stores stable client IDs, explicit assignments, expiry and a
+purpose-specific verifier. A random 256-bit bearer is printed once by the local
+operator CLI. Only an HMAC-SHA256 verifier keyed by a private installation file
+enters SQLite. The readable export omits verifiers and labels. Restore to a
+fresh directory therefore needs deliberate rotation. Copying the entire state
+directory outside the backup protocol also copies the local key and can restore
+old grants. Keep that directory private.
+
+The server derives timeline attribution from the authenticated record on each
+HTTP request. Display labels and declared tool actors have no authority. Stdio
+and the existing owner bearer retain shared-owner attribution. Restricted
+profiles require explicit server enforcement before activation.

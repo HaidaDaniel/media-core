@@ -59,6 +59,7 @@ commands:
   doctor   diagnose configuration, schema and permissions without writes
   library  inspect the content library (reconcile --dry-run)
   acquire  configure source download policy and run/recover typed Narou acquisition jobs
+  mcp-client  issue, list, rotate and revoke named MCP credentials
   api-key  create, list and revoke scoped Library API bearer keys
   owner    generate or show the owner secret for HTTP session login
   serve    run the HTTP server (loopback by default, explicit Trusted LAN, or authenticated TLS) with session login

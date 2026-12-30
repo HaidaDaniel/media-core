@@ -1,5 +1,9 @@
 # Progress
 
+### 0228 · Optional client attribution
+
+In progress. Verify opt-in credential separation and preserve owner access.
+
 ### 0232 · Map browser actions and verify atomic creation
 
 Done. Initial TestMCPCreateConfirmed failed both calls at schema validation. Both create_confirmed commands now require explicit consent and nonblank instruction, use one service call and replay with one revision. TestWebMCPBaseline covers all 103 web operations. Eight additional MCP-only actions/scopes remain documented. Observer codex-observe-232 independently removed each confirmed variant and saw the exact missing ID with the POST route intact.

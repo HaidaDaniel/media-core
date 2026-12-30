@@ -9,6 +9,7 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/buildinfo"
 	"github.com/HaidaDaniel/media-core/internal/domain"
+	"github.com/HaidaDaniel/media-core/internal/store"
 	"github.com/HaidaDaniel/media-core/internal/watcher"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -97,6 +98,7 @@ func (s *Server) WithWatcher(c *watcher.Client) *Server {
 }
 
 type transportKey struct{}
+type clientKey struct{}
 
 // AddTool registers a typed tool handler on the server. It is the only
 // seam through which domain capabilities reach the protocol: the handler
@@ -105,6 +107,9 @@ type transportKey struct{}
 func AddTool[In, Out any](s *Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, Out]) {
 	mcpsdk.AddTool(s.srv, t, func(ctx context.Context, req *mcpsdk.CallToolRequest, in In) (*mcpsdk.CallToolResult, Out, error) {
 		channel, _ := ctx.Value(transportKey{}).(domain.Channel)
+		if client, ok := ctx.Value(clientKey{}).(store.ClientProfile); ok && channel == domain.MCPHTTP {
+			return h(domain.ClientCommand(ctx, client.ID), req, in)
+		}
 		return h(domain.Command(ctx, channel), req, in)
 	})
 }

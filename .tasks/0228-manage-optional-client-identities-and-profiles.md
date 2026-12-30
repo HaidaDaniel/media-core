@@ -1,7 +1,7 @@
 # Task 0228 - Add explicitly assigned client identities and optional profiles
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: migration
 Type: migration
@@ -29,6 +29,13 @@ Support voluntary per-connection attribution and revocation. Every existing full
 
 ## Files allowed to edit
 
+- internal/domain/change_context.go
+- internal/app/timeline.go
+- internal/mcp/client_profile_test.go
+- internal/mcp/change_context_test.go
+- internal/store/change_log.go
+- internal/store/migrations/0035_client_profiles.sql
+- tests/acceptance/client_profile_test.go
 - internal/store/migrations/*_client_profiles.sql
 - internal/store/migrations_test.go
 - tests/migrations/migrations_test.go
@@ -110,5 +117,6 @@ Support voluntary per-connection attribution and revocation. Every existing full
 
 ## Notes
 
+- Issue revocable client credentials only in the local CLI. Include the trusted actor context and timeline filters. Pin migration 0035, verify HTTP authentication and exercise a synthetic restore.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.
