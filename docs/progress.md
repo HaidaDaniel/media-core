@@ -2,7 +2,12 @@
 
 ### 0208 · Compensate reading observations
 
-In progress. TestUndoProgress, TestUndoStale, TestUndoObservationKinds, TestUndoProcesses and TestUndoReplay exercise retained corrections, replay and races on disposable SQLite libraries.
+Done. Preview and compensate a single current reading observation with an atomic linked receipt. The original service lacked PreviewUndo and ApplyUndo.
+TestUndoProgress reopened chapter 42 after 42 → 142 → 42 with page 8, completed and saved unchanged. TestUndoStale rejected confirmation after 143 and again after 142. TestUndoProcesses injected a journal error, verified rollback and observed exactly one correction from two independent processes. TestUndoObservationKinds covered the other operations and supersession. TestUndoReplay returned the same receipt from MCP after a later edit to 43. The first review demonstrated a 42 → 42 preview despite changes to total and label. TestUndoProgressAttributes now shows 42/200 new → 42/100 old and verifies both on apply. Both Go packages passed, six focused tests observed independently. Service only, no live data.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798624598526-m2w96a","status":"done","commitIds":["da1350d2445433017781bc000464687f5e0fe088","71573a0e807a42893c3a5de6df7dcd47eddbb520"],"provenance":{"owner":"codex-next","reviewer":"codex-review-208b","review":"review-1798624668704-5nowzm"},"reviewFindings":["Resolved 208a preview omission for total and label. Fresh review passed."],"reason":"Done. Preview and compensate a single current reading observation with an atomic linked receipt. The original service lacked PreviewUndo and ApplyUndo.","evidence":["evidence-1798624644600-f3u0x1","evidence-1798624653883-xm9kw2","evidence-1798624709288-5rn36w"],"diffId":"candidate:5613fc3d5b13a721720ea4b93d08522db2705562d35d4db5f3a71feb88d897f3"}
+```
 
 ### 0207 · Show global and scoped change history
 
