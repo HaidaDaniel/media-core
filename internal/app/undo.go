@@ -17,6 +17,7 @@ type UndoRequest struct {
 
 func undoError(err error, base MutationBase) error {
 	var reason string
+	var unavailable store.UndoUnavailable
 	switch {
 	case err == nil:
 		return nil
@@ -26,6 +27,8 @@ func undoError(err error, base MutationBase) error {
 		reason = "stale"
 	case errors.Is(err, store.ErrUndoReversed):
 		reason = "already_reversed"
+	case errors.As(err, &unavailable):
+		reason = string(unavailable)
 	case errors.Is(err, store.ErrUndoUnsupported):
 		reason = "unsupported"
 	case errors.Is(err, store.ErrUndoReplay):

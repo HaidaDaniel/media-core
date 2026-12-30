@@ -1,5 +1,9 @@
 # Progress
 
+### 0209 · Reverse supported catalog changes
+
+In progress. TestUndoCatalogArchive, TestUndoCatalogTitles, TestUndoCatalogConflict and TestUndoCatalogMeta rejected all four cases before implementation. Exercise corrected snapshots, lost updates and conflicting identity evidence.
+
 ### 0243 · Compensate personal annotations
 
 Done. Personal corrections reuse the guarded tag and rating writers. Note compensation copies a retained revision inside SQLite. On c3b1cf1 the three focused tests reported unsupported corrections.

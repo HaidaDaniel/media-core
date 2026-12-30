@@ -307,3 +307,20 @@ A note preview uses its own revision and visibility. The server restores
 the precise text, spoiler flag, quote and location as a new linked revision.
 Undoing creation retracts the note. Neither previews nor receipts include
 text or quotations. A newer revision conflicts even for identical text.
+
+### Undoing catalog corrections
+
+A preview of manual titles includes the inverse title transitions with
+target, ID and text. An unaffected alias stays active. Restoring a retired
+title creates a fresh row from retained evidence. Older rows remain retired.
+Ambiguous names, provider evidence, discoveries, unsupported relationships
+and combined edition creation require manual correction. Reasons include
+duplicate_title, manual_provider, manual_discovery, manual_relationship,
+manual_identity, manual_titles, edition_kept and work_in_use.
+
+A confirmed correction of a new isolated manual work archives it. Existing
+work and edition archive changes reverse the archive flag without cascading
+into notes, tags or titles. Edition metadata can be restored when its prior
+combination is valid and no active external identity, source, binding,
+origin or relation needs reconciliation. Confirmation rechecks the revision
+and later links in the same transaction as the catalog details and receipt.

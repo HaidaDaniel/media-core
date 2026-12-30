@@ -1,7 +1,7 @@
 # Task 0209 - Reverse supported catalog corrections without deleting works
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

@@ -44,3 +44,34 @@ func TestUndoReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestUndoCatalogManual(t *testing.T) {
+	s := newTestService(t)
+	w := mustCreateWork(t, s, "Scope")
+	addEdition(t, s, w.ID, domain.KindManga, "Edition")
+	n, _, err := s.db.TimelineBoundary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.PreviewUndo(t.Context(), n); appError(t, err).Details["reason"] != "edition_kept" {
+		t.Fatal(err)
+	}
+	a := mustCreateWork(t, s, "Duplicated")
+	n, _, err = s.db.TimelineBoundary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.PreviewUndo(t.Context(), n)
+	if err != nil || !p.Restore.Archived {
+		t.Fatal(p, err)
+	}
+	r := UndoRequest{MutationBase: mustBase(t, "archive", a.Revision), Target: p.Target}
+	if _, err = s.ApplyUndo(t.Context(), r); appError(t, err).Code != ErrInvalidArgument {
+		t.Fatal(err)
+	}
+	mustCreateWork(t, s, "DUPLICATED")
+	r.Confirm = true
+	if _, err = s.ApplyUndo(t.Context(), r); appError(t, err).Details["reason"] != "duplicate_title" {
+		t.Fatal(err)
+	}
+}

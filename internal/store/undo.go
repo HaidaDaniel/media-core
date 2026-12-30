@@ -36,6 +36,7 @@ type UndoValue struct {
 }
 
 type UndoPreview struct {
+	Titles         []TitleDelta        `json:"titles,omitempty"`
 	CommentChanged bool                `json:"comment_changed,omitempty"`
 	Target         UndoTarget          `json:"target"`
 	Operation      ChangeOperation     `json:"operation"`
@@ -52,8 +53,9 @@ type UndoReceipt struct {
 
 type undoPlan struct {
 	UndoPreview
-	record string
-	write  func(time.Time, JournalInput) (Change, error)
+	record  string
+	details func(int64) error
+	write   func(time.Time, JournalInput) (Change, error)
 }
 
 func (d *Database) PreviewUndo(ctx context.Context, seq int64) (UndoPreview, error) {
@@ -86,11 +88,22 @@ func (d *Database) planUndo(ctx context.Context, tx *sql.Tx, seq int64) (undoPla
 	if hasInverse {
 		return p, ErrUndoReversed
 	}
+	if p.Operation == CatalogDiscovered {
+		return p, UndoUnavailable("manual_discovery")
+	}
+	switch p.Operation {
+	case ChangeEditionAdded:
+		return p, UndoUnavailable("edition_kept")
+	case ReferenceAdded, ReferenceRetired, RelationCreated, RelationConfirmed, RelationReplaced, RelationRevoked, OriginCreated, OriginConfirmed, OriginReplaced, OriginRevoked, ReleaseBound, ReleaseRebound, ReleaseRevoked, ReleaseImported:
+		return p, UndoUnavailable("manual_relationship")
+	}
 	if reversed || !known || result != "applied" || !revision.Valid {
 		return p, ErrUndoUnsupported
 	}
 	p.Target.Revision = revision.Int64
 	switch p.Operation {
+	case ChangeArchived, ChangeUnarchived, ChangeMetadata, ChangeTitles, ChangeEntryCreated:
+		err = d.planCatalogUndo(ctx, tx, &p)
 	case NoteCreated, NoteEdited, NoteRetracted:
 		err = planNoteUndo(ctx, tx, &p)
 	case TagAttached, TagDetached:
@@ -115,6 +128,11 @@ func (p undoPlan) apply(ctx context.Context, tx *sql.Tx, now time.Time, j Journa
 	seq, err := AppendChange(ctx, tx, now, change)
 	if err != nil {
 		return UndoReceipt{}, err
+	}
+	if p.details != nil {
+		if err = p.details(seq); err != nil {
+			return UndoReceipt{}, err
+		}
 	}
 	return UndoReceipt{Seq: seq, Reverses: p.Target.Seq, Revision: change.AfterRevision}, nil
 }
