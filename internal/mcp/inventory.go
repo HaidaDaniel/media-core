@@ -395,6 +395,10 @@ func (s *Server) handleGetLibraryJob(ctx context.Context, _ *mcpsdk.CallToolRequ
 	if err != nil {
 		return Failure(err), jobStatusView{}, nil
 	}
+	return nil, projectJob(job), nil
+}
+
+func projectJob(job library.DownloadJob) jobStatusView {
 	view := jobStatusView{
 		ID: job.ID, Provider: job.Provider, SourceID: job.SourceID, Status: job.Status,
 		Trigger: job.Trigger, Attempts: job.Attempts, MaxAttempts: job.MaxAttempts,
@@ -405,7 +409,7 @@ func (s *Server) handleGetLibraryJob(ctx context.Context, _ *mcpsdk.CallToolRequ
 	if job.Result != nil {
 		view.Result = &jobResultView{Status: job.Result.Status, Chapters: job.Result.Chapters}
 	}
-	return nil, view, nil
+	return view
 }
 
 func projectWorkContent(view app.LibraryWorkContent) (libraryWorkContentView, error) {

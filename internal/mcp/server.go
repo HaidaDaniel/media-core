@@ -79,6 +79,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	registerEditTools(s)
 	RegisterImportTools(s)
 	registerInbox(s)
+	registerDownloads(s)
 	return s
 }
 

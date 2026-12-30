@@ -1,7 +1,7 @@
 # Task 0225 - Manage download history, requests and acquisition policy over MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -32,6 +32,7 @@ Match the web plan, request, job creation and manual or automatic policy control
 
 ## Files allowed to edit
 
+- internal/mcp/inventory.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/downloads.go
@@ -106,5 +107,6 @@ Match the web plan, request, job creation and manual or automatic policy control
 
 ## Notes
 
+- Reconciled with 0196 before claim. Reuse the existing redacted job projection for typed creation and lookup.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

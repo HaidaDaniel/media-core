@@ -1,5 +1,9 @@
 # Progress
 
+### 0225 · Plan and enqueue downloads through MCP
+
+In progress. Check sparse IDs, confirmed intent replay and a simulated partial publication.
+
 ### 0224 · Import a staged book over MCP
 
 Done. Added list_inbox, preview_inbox, bind_library_source and import_inbox. Clients choose a listed name or handle and an explicit destination. Catalog creation and binding are separate from publishing. Pending choices are process-local, at most 128 for five minutes.

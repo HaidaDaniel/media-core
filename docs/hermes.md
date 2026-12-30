@@ -212,3 +212,28 @@ edit, undo and a racing update. The same rules apply to every full client.
    After restart, eviction or expiry, check the current edition and preview
    again. A changed input or destination needs a fresh review. The item
    remains staged even on failure. A separately saved binding remains too.
+
+### Download plans, queued jobs and policy
+
+Read `get_download_plan` for the edition and Narou code (`source_id`).
+Chapter pages start at 1. Use `next_jobs` as `jobs_before` and `next_runs`
+as `runs_before` independently. The plan distinguishes available, local,
+removed, changed, missing and active chapters. Chapter 210 can be the
+third available chapter. Read the offered numbers.
+
+For a ready plan, call `request_downloads` with the same edition and source
+and an `intent` containing `plan_id`, a new `intent_id`, `confirm: true` and
+`action`. Use `all` or `missing` without chapter numbers. For `selected` or
+`refresh` pass up to 500 exact numbers in `chapters`. For `retry`, supply
+`job_id` and `failure_id` from current history. Only outstanding work is
+queued. Retry identical input after an ambiguous reply. A stale plan needs
+review before a new request.
+
+The receipt reports queued chapter count and job IDs. Follow each with
+`get_library_job`. A queue receipt does not establish successful publication.
+`create_download_job` is the separate manual operation for a bound source.
+It accepts approved missing, refresh or removal chapter lists. Both this
+operation and `set_acquisition_policy` require explicit confirmation.
+Choose mode `manual` or `automatic` and specify `enabled` explicitly. These
+tools never run a downloader or translator. An independently configured
+worker may pick up approved work.
