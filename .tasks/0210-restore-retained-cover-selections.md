@@ -1,6 +1,6 @@
 # Task 0210 - Restore retained covers with explicit availability checks
 
-State: review
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

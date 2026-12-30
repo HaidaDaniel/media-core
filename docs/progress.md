@@ -2,7 +2,12 @@
 
 ### 0210 · Restore verified retained artwork
 
-In progress. TestUndoCover covers the original missing API, invalidation, retention, eviction and contention. TestUndoCoverPicker and TestUndoCoverAfterRestore check recovery paths.
+Done. Return to verified retained cover bytes, or retire a first choice. No network requests. Content, owner, size and current selection are checked again on confirmation. Selection, discovery, undo and clearing cooperate through a nonblocking directory lock. Outside filesystem changes remain possible.
+TestUndoCover originally lacked a cache verifier and cross-process guard. Twelve fixtures now cover retained A → B → A (1196 bytes in two files, one active), explicit retirement (598 bytes), cleared, deleted, symlinked, evicted and tampered files, lower cap, newer C, archive and contention. TestUndoCoverPicker reports the edition picker or disabled state. TestUndoCoverAfterRestore restored one active B and rejected prior A as unavailable, leaving B current. Three focused race-enabled packages and five canonical packages passed. Operator-approved amendment covers artwork HTTP responses. TestArtworkWriteContention and independent TestReview210Lock changed HTTP 500 to retryable 503 locked, then 200 after release. TestIndependent210/missing removed A after preview and left B readable at 598/1196 bytes with no receipt. Eviction kept B readable at 1196 bytes. After restoring A, pressure from C on another work evicted B and protected A. TestUndoEditionCoverRevision retained B after changing its parent and restored A with a fresh preview.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798636553376-vyiuev","status":"done","commitIds":["69473d0fcc1a59d9c50bf29017543a0ddaf341bd","0a553b0ac0f4afc339365a63d302b177c147de5d"],"provenance":{"owner":"codex-next","reviewer":"codex-review-210b","review":"review-1798636659538-zc8mky"},"reviewFindings":["Cache contention previously returned 500. Selection, discovery and clear now report retryable 503."],"reason":"Done. Return to verified retained cover bytes, or retire a first choice. No network requests. Content, owner, size and current selection are checked again on confirmation. Selection, discovery, undo and clearing cooperate through a nonblocking directory lock. Outside filesystem changes remain possible.","evidence":["evidence-1798636606177-hbgzml","evidence-1798636641113-papbcs","evidence-1798636676748-cm2mo1"],"diffId":"candidate:ecc9ba82d91cc56b230d730f383ce93dc5ec7f8bbdbbd66016187f529044fb1b"}
+```
 
 ### 0209 · Reverse supported catalog changes
 
