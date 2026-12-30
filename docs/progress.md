@@ -48,14 +48,21 @@ The manual observation was recorded separately after automated verification.
 
 ### 0197 · Request attribution
 
-In verification. APK reconciled b174b22..83e1dff (one commit, 35 files)
-in a clean managed checkout after the operator approved the adapter scope.
-Candidate `83e1dff` passed TestChangeContextIsolation, TestChangeContextBoundaries
-and TestChangeContextConcurrentReplay, including three race-enabled runs of
-the concurrent case. Canonical verification and independent review remain open.
-Before this change, two clients with the same label and idempotency key produced
-indistinguishable V1 actors. The isolated cancellation and replay fixture
-produced one work and rejected a changed payload.
+Done. The operator confirmed the actual adapter paths. APK reconciled
+b174b22..83e1dff (35 paths) against f7c5361 in a clean managed checkout.
+The required Go tests passed for domain, app, httpapi, mcp, runtime and cli.
+TestChangeContextIsolation, TestChangeContextBoundaries and
+TestChangeContextConcurrentReplay passed independently. Before, the same V1
+label and key were indistinguishable. After, the fixture saw mcp_stdio,
+mcp_http, mcp_stdio and mcp_http, one cancellation before the write, one
+work, an identical replay and a conflict for a changed payload.
+The reviewer also observed shared_owner for web and both MCP transports at
+transaction entry, separate import origin and CLI local_process. Unattributed
+calls remained unknown. No stored timeline or production changes in this step.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798616842699-ihwwzp","status":"done","commitIds":["83e1dffa2ac50c3bc40b025282cd69774b98cf0a","94822c14fd5864ab8f67e266064282a4edc95909","f7c53616682800c4b24703882d84377f70aa3a18"],"provenance":{"owner":"codex-next","reviewer":"codex-review-197a","review":"review-1798616948325-zedo94"},"reviewFindings":[],"reason":"Done. The operator confirmed the actual adapter paths. APK reconciled","evidence":["evidence-1798616863192-5krng3","evidence-1798616935547-y72fd5","evidence-1798617038559-g4ovdw"],"diffId":"candidate:161c083996e15f74dc1f9ffd3e23be37ba49bb1fece9daa69fcb50d2579b27d1"}
+```
 
 ### 0246 · Batch review and read corrections
 

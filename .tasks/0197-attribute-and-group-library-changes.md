@@ -1,6 +1,6 @@
 # Task 0197 - Attribute library requests at trusted entry points
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
