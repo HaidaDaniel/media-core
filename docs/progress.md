@@ -1,5 +1,28 @@
 # Progress
 
+### 0199 · Reading and intention history
+
+Done. Progress writes and retractions, consumption and intention changes now
+record the inserted observation and both effective row IDs inside the edition
+transaction. Tied observed and recorded milliseconds could select a random UUID.
+The fixed-clock TestProgressReopenPersistsCurrent variant reopened at chapter
+42 instead of 48 in 13 of 20 baseline runs. After ordering tied writes by an
+extra recorded millisecond the same 20 runs passed. Observed time is unchanged.
+Both TestScenarioB and TestScenarioD passed 25 times locally.
+TestReadingChangesEffectiveRows covered 42 → 142 → retract → 42, a historical
+insert and non-current retraction, page 1, rereading chapter 1, stale and
+no-op commands, a completed anime and saved manga. TestReadingChangeFailure
+rolled back the edit, revision and reservation. TestReadingChangeCorrection
+checked explicit supersession and clears. TestProgressRecordReplayAndConflict
+with a temporary count assertion produced one event after replay.
+Race checks passed three times. Store, app and MCP suites passed.
+The preliminary progress note moved to this integration report to keep the
+implementation within the worker file list. No production data was used.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798617863256-m13zlq","status":"done","commitIds":["d175acbda1fca3207e65d63254d5ea0238a89694","80bafc8212e559b94ec163f9a7c3f5d920b5ffbc"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. Progress writes and retractions, consumption and intention changes now","evidence":["evidence-1798617906116-l6i61m"],"diffId":"candidate:8f3d075b77daf5a76b8575a6b77d3a78cc1d7f27adacc4b4e3ed69e1b77f5384"}
+```
+
 ### 0198 · Transactional change log
 
 Done. Migration 0026 adds an append-only library log to the existing database.

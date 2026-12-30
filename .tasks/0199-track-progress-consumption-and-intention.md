@@ -1,6 +1,6 @@
 # Task 0199 - Track progress, consumption and intention changes
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
