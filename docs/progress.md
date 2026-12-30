@@ -2,7 +2,26 @@
 
 ### 0137 · Guard translation writes and approval
 
-In progress. A deterministic split of the original writer accepted a delayed chapter and approved a superseded source. Verify the same snapshots and a suppressed chapter update under the SQLite write lock.
+Done. Go 1.27.5 linux/amd64. TestTranslationCommitFence split the old
+writer at the storage boundary. The old implementation accepted an
+outdated chapter and approved a superseded revision. Six deterministic
+cases now reject both late operations and inventory omissions, extra
+members and changed hashes. A suppressed update leaves the whole draft
+unapproved. Retry and replay leave one stable approved manifest.
+TestLibraryAPITranslationLifecycleAndStaleSource returned 409 for late
+writes with original bytes intact and 409 revision_conflict for a stale
+PUT and approval. Approved replay remained successful after advancement.
+TestConcurrentFinalizeIsIdempotent and TestRestoreDraftManifestOnlyWhenStillDraft
+also passed with -race. Canonical library and HTTP tests passed on
+disposable state. No provider or process crash was involved.
+The reviewer additionally ran TestReview137CommitFault with a deferred
+foreign key violation at COMMIT. The draft row and manifest matched
+after rollback, as did the approved row and manifest after retry.
+Identical repeated PUT results matched.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798620824935-a55gld","status":"done","commitIds":["cd968315b51f62c36ec1848b39d43c3c868d5e52"],"provenance":{"owner":"codex-next","reviewer":"codex-review-137a","review":"review-1798620915780-ii5bai"},"reviewFindings":[],"reason":"Done. Go 1.27.5 linux/amd64. TestTranslationCommitFence split the old","evidence":["evidence-1798620841224-najo84","evidence-1798620900310-us72mq","evidence-1798620968705-vl1q2e"],"diffId":"candidate:84fdda5c33c5cdf89590cd849fb9faac366c9061f4f2d45051a360496aa88b19"}
+```
 
 ### 0248 · Isolate browser origins for dark UI and history
 
