@@ -155,6 +155,9 @@ func (d *Database) CreateWork(ctx context.Context, now time.Time, titles []Title
 			return Work{}, fmt.Errorf("store: insert work title: %w", err)
 		}
 	}
+	if err := appendCatalog(ctx, tx, now, Change{Operation: ChangeEntryCreated, WorkID: workID}, catalogState{}); err != nil {
+		return Work{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Work{}, fmt.Errorf("store: commit work: %w", err)
 	}
@@ -385,6 +388,10 @@ func (d *Database) AddWorkTitle(ctx context.Context, now time.Time, workID strin
 	if err != nil {
 		return Work{}, err
 	}
+	before, err := readCatalogState(ctx, tx, workID, "", ChangeTitles)
+	if err != nil {
+		return Work{}, err
+	}
 	var seq int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COALESCE(MAX(seq), 0) + 1 FROM work_titles WHERE work_id = ?`, workID).Scan(&seq); err != nil {
@@ -405,6 +412,9 @@ func (d *Database) AddWorkTitle(ctx context.Context, now time.Time, workID strin
 	if err := bumpWorkRevision(tx, ctx, workID, revision, now); err != nil {
 		return Work{}, err
 	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
+		return Work{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Work{}, fmt.Errorf("store: commit title: %w", err)
 	}
@@ -422,6 +432,10 @@ func (d *Database) RetireWorkTitle(ctx context.Context, now time.Time, workID st
 	}
 	defer tx.Rollback()
 	revision, err := requireRevision(tx, ctx, workID, expectedRevision)
+	if err != nil {
+		return Work{}, err
+	}
+	before, err := readCatalogState(ctx, tx, workID, "", ChangeTitles)
 	if err != nil {
 		return Work{}, err
 	}
@@ -462,6 +476,9 @@ func (d *Database) RetireWorkTitle(ctx context.Context, now time.Time, workID st
 	if err := bumpWorkRevision(tx, ctx, workID, revision, now); err != nil {
 		return Work{}, err
 	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
+		return Work{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Work{}, fmt.Errorf("store: commit retirement: %w", err)
 	}
@@ -477,6 +494,10 @@ func (d *Database) SetPreferredWorkTitle(ctx context.Context, now time.Time, wor
 	}
 	defer tx.Rollback()
 	revision, err := requireRevision(tx, ctx, workID, expectedRevision)
+	if err != nil {
+		return Work{}, err
+	}
+	before, err := readCatalogState(ctx, tx, workID, "", ChangeTitles)
 	if err != nil {
 		return Work{}, err
 	}
@@ -501,6 +522,9 @@ func (d *Database) SetPreferredWorkTitle(ctx context.Context, now time.Time, wor
 		return Work{}, fmt.Errorf("%w: %s", ErrWorkTitleNotFound, titleID)
 	}
 	if err := bumpWorkRevision(tx, ctx, workID, revision, now); err != nil {
+		return Work{}, err
+	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
 		return Work{}, err
 	}
 	if err := tx.Commit(); err != nil {

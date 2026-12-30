@@ -64,6 +64,8 @@ var exportTableRegistry = []struct {
 	{"external_identities", "id"},
 	{"mutation_journal", "request_id"},
 	{"change_log", "seq"},
+	{"catalog_changes", "seq"},
+	{"catalog_title_changes", "seq, target, title_id"},
 	{"consumption_observations", "observed_at, recorded_at, id"},
 	{"progress_observations", "observed_at, recorded_at, id"},
 	{"intention_observations", "observed_at, recorded_at, id"},

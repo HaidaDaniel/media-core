@@ -1,5 +1,9 @@
 # Progress
 
+### 0201 · Catalog history
+
+In verification. Title selection and archive transitions previously produced just one creation in TestCatalogChangeReplay. The corrected fixture records four events.
+
 ### 0200 · Tag, rating and note history
 
 Done. Tag assignments, rating observations and note revisions now link to

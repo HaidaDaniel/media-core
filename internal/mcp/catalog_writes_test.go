@@ -196,6 +196,10 @@ func TestMCPCatalogWrite(t *testing.T) {
 		if r.Created || r.WorkID != work {
 			t.Fatalf("a matching identity must not clone: %+v", r)
 		}
+		var creations int
+		if err := f.db.DB().QueryRow("SELECT count(*) FROM change_log WHERE operation='entry_created' AND work_id=?", work).Scan(&creations); err != nil || creations != 1 {
+			t.Fatal("phantom creation", creations, err)
+		}
 		gotWorks, _ := counts(t, f.db)
 		if gotWorks != 1 {
 			t.Fatalf("no clone may add a work: %d works", gotWorks)
@@ -339,6 +343,21 @@ func TestMCPCatalogWrite(t *testing.T) {
 		}
 		if archivedAt == "" {
 			t.Fatalf("archive must set the archived instant")
+		}
+
+		res = callTool(t, f, ToolUpdateCatalog, map[string]any{
+			"request_id": "req-unarchive", "actor": testActor, "action": "unarchive", "expected_revision": updatedEdition.Revision + 1, "target_scope": "edition", "edition_id": ed,
+		})
+		if res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		var transitions int
+		if err := f.db.DB().QueryRow(`SELECT count(*) FROM change_log c JOIN catalog_changes d ON d.seq=c.seq
+ WHERE c.channel='mcp_stdio' AND c.work_id=? AND c.edition_id=? AND
+ ((c.operation='metadata_changed' AND d.before_kind='manga' AND d.after_kind='book')
+ OR (c.operation='archived' AND d.before_archived_at IS NULL AND d.after_archived_at IS NOT NULL)
+ OR (c.operation='unarchived' AND d.before_archived_at IS NOT NULL AND d.after_archived_at IS NULL))`, work, ed).Scan(&transitions); err != nil || transitions != 3 {
+			t.Fatal("MCP transitions", transitions, err)
 		}
 
 		// Invalid shapes fail with a clear invalid_argument.

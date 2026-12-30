@@ -689,6 +689,10 @@ func (d *Database) SetWorkArchived(ctx context.Context, now time.Time, workID st
 	}
 	nowS := instantUTC(now)
 	if current.Valid != archived {
+		before, err := readCatalogState(ctx, tx, workID, "", archiveOperation(archived))
+		if err != nil {
+			return Work{}, err
+		}
 		var set any
 		if archived {
 			set = nowS
@@ -697,6 +701,9 @@ func (d *Database) SetWorkArchived(ctx context.Context, now time.Time, workID st
 			return Work{}, fmt.Errorf("store: set work archive: %w", err)
 		}
 		if err := bumpWorkRevision(tx, ctx, workID, revision, now); err != nil {
+			return Work{}, err
+		}
+		if err := before.changed(ctx, tx, now, archiveOperation(archived), revision); err != nil {
 			return Work{}, err
 		}
 		revision++
@@ -729,6 +736,10 @@ func (d *Database) SetEditionArchived(ctx context.Context, now time.Time, editio
 	}
 	nowS := instantUTC(now)
 	if current.Valid != archived {
+		before, err := readCatalogState(ctx, tx, "", editionID, archiveOperation(archived))
+		if err != nil {
+			return Edition{}, err
+		}
 		var set any
 		if archived {
 			set = nowS
@@ -737,6 +748,9 @@ func (d *Database) SetEditionArchived(ctx context.Context, now time.Time, editio
 			return Edition{}, fmt.Errorf("store: set edition archive: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+			return Edition{}, err
+		}
+		if err := before.changed(ctx, tx, now, archiveOperation(archived), revision); err != nil {
 			return Edition{}, err
 		}
 		revision++
@@ -803,6 +817,10 @@ func (d *Database) UpdateEditionMeta(ctx context.Context, now time.Time, edition
 		(language == nil || (curLang.Valid && resLang == curLang.String)) &&
 		(otherLabel == nil || (curLabel.Valid == (resLabel != "") && resLabel == curLabel.String))
 	if !noOp {
+		before, err := readCatalogState(ctx, tx, "", editionID, ChangeMetadata)
+		if err != nil {
+			return Edition{}, err
+		}
 		var lang, label any
 		if resLangPtr != nil {
 			lang = *resLangPtr
@@ -816,6 +834,9 @@ func (d *Database) UpdateEditionMeta(ctx context.Context, now time.Time, edition
 			return Edition{}, fmt.Errorf("store: update edition metadata: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+			return Edition{}, err
+		}
+		if err := before.changed(ctx, tx, now, ChangeMetadata, revision); err != nil {
 			return Edition{}, err
 		}
 		revision++
@@ -864,6 +885,10 @@ func (d *Database) ApplyWorkTitles(ctx context.Context, now time.Time, workID st
 	if err != nil {
 		return Work{}, err
 	}
+	before, err := readCatalogState(ctx, tx, workID, "", ChangeTitles)
+	if err != nil {
+		return Work{}, err
+	}
 	preferred, err := applyTitleMutationTx(tx, ctx, now, "work", workID, m)
 	if err != nil {
 		return Work{}, err
@@ -883,6 +908,9 @@ func (d *Database) ApplyWorkTitles(ctx context.Context, now time.Time, workID st
 		}
 	}
 	if err := bumpWorkRevision(tx, ctx, workID, revision, now); err != nil {
+		return Work{}, err
+	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
 		return Work{}, err
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("work_id", workID, revision+1)); err != nil {
@@ -915,6 +943,10 @@ func (d *Database) ApplyEditionTitles(ctx context.Context, now time.Time, editio
 	if err != nil {
 		return Edition{}, err
 	}
+	before, err := readCatalogState(ctx, tx, "", editionID, ChangeTitles)
+	if err != nil {
+		return Edition{}, err
+	}
 	preferred, err := applyTitleMutationTx(tx, ctx, now, "edition", editionID, m)
 	if err != nil {
 		return Edition{}, err
@@ -932,6 +964,9 @@ func (d *Database) ApplyEditionTitles(ctx context.Context, now time.Time, editio
 		}
 	}
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+		return Edition{}, err
+	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
 		return Edition{}, err
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision+1)); err != nil {

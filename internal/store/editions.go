@@ -153,6 +153,9 @@ func (d *Database) AddEdition(ctx context.Context, now time.Time, workID string,
 	if err := bumpWorkRevision(tx, ctx, workID, workRevision, now); err != nil {
 		return Edition{}, err
 	}
+	if err := appendCatalog(ctx, tx, now, Change{Operation: ChangeEditionAdded, WorkID: workID, EditionID: editionID, BeforeRevision: &workRevision, AfterRevision: workRevision + 1}, catalogState{}); err != nil {
+		return Edition{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Edition{}, fmt.Errorf("store: commit edition: %w", err)
 	}
@@ -372,6 +375,10 @@ func (d *Database) AddEditionTitle(ctx context.Context, now time.Time, editionID
 	if err != nil {
 		return Edition{}, err
 	}
+	before, err := readCatalogState(ctx, tx, "", editionID, ChangeTitles)
+	if err != nil {
+		return Edition{}, err
+	}
 	var (
 		seq    int
 		active int
@@ -403,6 +410,9 @@ func (d *Database) AddEditionTitle(ctx context.Context, now time.Time, editionID
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
 		return Edition{}, err
 	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
+		return Edition{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Edition{}, fmt.Errorf("store: commit edition title: %w", err)
 	}
@@ -420,6 +430,10 @@ func (d *Database) RetireEditionTitle(ctx context.Context, now time.Time, editio
 	}
 	defer tx.Rollback()
 	revision, err := requireEditionRevision(tx, ctx, editionID, expectedRevision)
+	if err != nil {
+		return Edition{}, err
+	}
+	before, err := readCatalogState(ctx, tx, "", editionID, ChangeTitles)
 	if err != nil {
 		return Edition{}, err
 	}
@@ -453,6 +467,9 @@ func (d *Database) RetireEditionTitle(ctx context.Context, now time.Time, editio
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
 		return Edition{}, err
 	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
+		return Edition{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Edition{}, fmt.Errorf("store: commit edition title retirement: %w", err)
 	}
@@ -468,6 +485,10 @@ func (d *Database) SetPreferredEditionTitle(ctx context.Context, now time.Time, 
 	}
 	defer tx.Rollback()
 	revision, err := requireEditionRevision(tx, ctx, editionID, expectedRevision)
+	if err != nil {
+		return Edition{}, err
+	}
+	before, err := readCatalogState(ctx, tx, "", editionID, ChangeTitles)
 	if err != nil {
 		return Edition{}, err
 	}
@@ -490,6 +511,9 @@ func (d *Database) SetPreferredEditionTitle(ctx context.Context, now time.Time, 
 		return Edition{}, fmt.Errorf("%w: %s", ErrEditionTitleNotFound, titleID)
 	}
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+		return Edition{}, err
+	}
+	if err := before.changed(ctx, tx, now, ChangeTitles, revision); err != nil {
 		return Edition{}, err
 	}
 	if err := tx.Commit(); err != nil {

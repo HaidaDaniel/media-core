@@ -387,3 +387,19 @@ adds a new event, with a unique link to the reversed event for the same
 target. Old state remains readable in its existing tables without invented
 actors or prior values. Readable export projects private operational
 tables. Exact recovery uses a verified backup of the full database.
+
+## ADR-0033 — Preserve catalog corrections before commit
+
+Accepted for 0201. Titles keep their text and provenance but selection and
+retirement flags change in place. Edition attributes and archive timestamps
+can also be overwritten. Migration 0027 adds catalog_changes and
+catalog_title_changes. Both are append-only and keyed by the sequence
+of their change_log event. Only changed title states and retained IDs
+are stored, with one bounded row per affected title. Never serialize a
+full catalog request, external identity or title text into these tables.
+The readable export includes both in deterministic sequence order.
+
+Capture active title states before and after each correction inside the
+write transaction. An ignored detail insert also aborts the command. Old
+catalog events remain without detail. Reconstruction from current state
+would incorrectly attribute later edits to earlier commands.

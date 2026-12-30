@@ -673,7 +673,7 @@ func (d *Database) AttemptEntry(ctx context.Context, now time.Time, a EntryAttem
 		event.Operation = ChangeEditionAdded
 		event.BeforeRevision = &previous
 	}
-	if _, err := AppendChange(ctx, tx, now, event); err != nil {
+	if err := appendCatalog(ctx, tx, now, event, catalogState{}); err != nil {
 		return EntryResult{}, err
 	}
 	if err := tx.Commit(); err != nil {

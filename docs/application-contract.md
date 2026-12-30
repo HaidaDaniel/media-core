@@ -166,3 +166,18 @@ download tokens, failure details and diagnostic manifests. Existing
 observations remain available on upgrade. Only actions with an actual
 event have trusted new attribution. The readable export is personal data
 and is unsuitable for restoring the database.
+
+## Catalog history (schema 27)
+
+Entry creation with its optional first edition is a single event with
+parent work revisions. A subsequent edition has an edition_added event.
+Catalog corrections use the target's own revision. A matching external
+identity, an unresolved choice, an unchanged archive flag, a stale
+revision or a replay creates no event.
+
+Archive timestamps, edition kind, language and other label are retained
+as typed values. Changed title IDs distinguish work and edition, with
+transitions between absent, active, preferred and retired. The original
+text stays in its title row. A retired title has no active preference.
+No older snapshot is inferred for rows without catalog details.
+These records do not authorize deleting a work or starting a remote job.

@@ -55,7 +55,8 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 		return 0, fmt.Errorf("store: missing change transaction or time")
 	}
 	switch e.Operation {
-	case ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
+	case ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
+		ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
 	default:
 		return 0, fmt.Errorf("store: unknown change operation")
 	}

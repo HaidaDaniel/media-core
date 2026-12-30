@@ -1,15 +1,15 @@
 # Task 0201 - Track catalog creation, titles, metadata and archive changes
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal
+Scope: internal,docs
 Risk: high
 Parallel: false
 Depends on: 0198
-Tags: history,w6
+Tags: history,w6,migration
 
 ## Goal
 
@@ -25,6 +25,8 @@ Close the demonstrated archive gap and retain the precise facts needed to revers
 - internal/store/identity.go
 - internal/app/addition.go
 - internal/app/mutation.go
+- internal/store/library.go
+- internal/store/change_log.go
 
 ## Files allowed to edit
 
@@ -37,6 +39,15 @@ Close the demonstrated archive gap and retain the precise facts needed to revers
 - internal/app/mutation.go
 - internal/store/catalog_changes_test.go
 - internal/app/catalog_changes_test.go
+- internal/store/library.go
+- internal/store/catalog_changes.go
+- internal/store/change_log.go
+- internal/store/migrations/0027_catalog_changes.sql
+- internal/store/migrations_test.go
+- internal/app/export.go
+- internal/mcp/catalog_writes_test.go
+- docs/decisions.md
+- docs/application-contract.md
 - .tasks/0201-track-catalog-and-archive-changes.md
 - docs/progress.md
 
@@ -90,7 +101,7 @@ Close the demonstrated archive gap and retain the precise facts needed to revers
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/mcp","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/mcp ./tests/migrations ./internal/backup","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -99,5 +110,6 @@ Close the demonstrated archive gap and retain the precise facts needed to revers
 
 ## Notes
 
+- Reconciled by the integration owner at 06a5c1f before claim. Archive, metadata and combined title writers are in library.go. Schema 26 contains row references, but titles and edition attributes are mutable in place. Preserve changed title flags and typed metadata in append-only detail rows via 0027. Pin schema, export, migration and archive checks. Extend the actual MCP catalog test for the missing unarchive path.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.
