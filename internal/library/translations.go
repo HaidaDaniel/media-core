@@ -327,6 +327,13 @@ func (s *Store) commitTranslationChapter(ctx context.Context, v TranslationVersi
 	if err == nil && previous.Status == "draft" && previous.SourceSHA256 == expected && previous.BlobSHA256 == blobSHA {
 		return previous, nil
 	}
+	var published bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM chapter_publications WHERE version_id=? AND number=?)", v.ID, number).Scan(&published); err != nil {
+		return TranslationChapter{}, err
+	}
+	if published {
+		return TranslationChapter{}, ErrTranslationConflict
+	}
 	now := nowUTC()
 	var updated int
 	if err := tx.QueryRowContext(ctx, `INSERT INTO translation_chapters

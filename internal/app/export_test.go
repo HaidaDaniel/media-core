@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/backup"
 	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
@@ -579,4 +580,93 @@ func TestChangeLogExportReplay(t *testing.T) {
 		t.Fatalf("export lost attribution or repeated event: %v", events)
 	}
 	t.Log("web commit, identical HTTP MCP retry, changed stdio retry rejected, one event")
+}
+
+func TestPublicationExportAndRestore(t *testing.T) {
+	svc := newTestService(t)
+	ctx := domain.Command(t.Context(), domain.Web)
+	root := t.TempDir()
+	w := mustCreateWork(t, svc, "Fixture")
+	ed := addEdition(t, svc, w.ID, domain.KindBook, "Book")
+	st, err := library.New(svc.db.DB(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := st.BindSource(ctx, "local", "story", ed.ID, "ja", "Book")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := st.PublishRevision(ctx, library.PublishRequest{Provider: "local", SourceID: "story", Language: "ja", Title: "Book", Chapters: []library.InputChapter{{Number: 3, Text: []byte("source")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := library.ImportExternalTranslationRequest{EditionID: ed.ID, Provider: "local", SourceID: "story", SourceRevision: pub.RevisionID, Language: "ru", Chapters: []library.InputChapter{{Number: 3, Text: []byte("variant-a")}}}
+	a, err := st.ImportExternalTranslation(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Chapters[0].Text = []byte("variant-b")
+	req.ParentVersionID = a.ID
+	b, err := st.ImportExternalTranslation(ctx, req)
+	if err != nil || b.ID == a.ID {
+		t.Fatal(err)
+	}
+	order, err := st.ChapterOrder(ctx, src.SourceID, pub.RevisionID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := order.Entries[0].Key
+	choice := library.ChapterChoice{EditionID: ed.ID, SourceID: src.SourceID, Revision: pub.RevisionID, Key: key, Language: "ru", VersionID: b.ID, SourceSHA256: library.SHA256([]byte("source")), BlobSHA256: library.SHA256(req.Chapters[0].Text)}
+	if _, err = st.SelectChapter(ctx, choice); !errors.Is(err, library.ErrNotReady) {
+		t.Fatal("unaligned import accepted", err)
+	}
+	if _, err = st.PutTranslationChapter(ctx, b.ID, 3, req.Chapters[0].Text, choice.SourceSHA256); err != nil {
+		t.Fatal(err)
+	}
+	selected, err := st.SelectChapter(ctx, choice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, raw := exportDocument(t, svc)
+	versions, pubs := tableRowsFrom(t, raw, "translation_versions"), tableRowsFrom(t, raw, "chapter_publications")
+	if len(versions) != 2 || len(pubs) != 1 || pubs[0]["version_id"] != b.ID || pubs[0]["chapter_key"] != key || pubs[0]["layer"] != "imported" || strings.Contains(raw, "variant-b") {
+		t.Fatal("export omitted metadata or included chapter body")
+	}
+	for _, v := range versions {
+		if v["translator_run_id"] != nil || v["import_identity"] == nil || v["id"] == b.ID && v["parent_version_id"] != a.ID {
+			t.Fatal("lost import identity")
+		}
+	}
+	opts := backup.Options{StateDir: filepath.Dir(svc.db.Path()), LibraryRoot: root, DestDir: t.TempDir(), Name: "published"}
+	if err = svc.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := backup.Create(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := backup.StagePair(ctx, archive.Path, filepath.Join(t.TempDir(), "pair"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(pair.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	restored, err := library.New(db.DB(), pair.LibraryRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{a.ID: "variant-a", b.ID: "variant-b"} {
+		data, _, err := restored.ReadTranslationChapter(ctx, ed.ID, id, 3)
+		if err != nil || string(data) != want {
+			t.Fatal("lost variant", err)
+		}
+	}
+	p, data, err := restored.ReadPublishedChapter(ctx, ed.ID, src.SourceID, key, "ru", 0)
+	if err != nil || p != selected || string(data) != "variant-b" {
+		t.Fatal("lost selection", err)
+	}
+	t.Log("two imported versions, no generated run ID, selected bytes intact after paired restore")
 }

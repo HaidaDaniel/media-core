@@ -28,8 +28,8 @@ func TestMigrationLoadOrdersAndValidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadMigrations: %v", err)
 	}
-	if len(migs) != 29 {
-		t.Fatalf("embedded migrations = %d, want 29 (0001 baseline, 0002 works/titles, 0003 editions, 0004 identity, 0005 consumption, 0006 progress, 0007 intention/tags, 0008 notes, 0009 ratings, 0010 references, 0011 relations, 0012 imports, 0013 release bindings, 0014 artwork, 0015 library, 0016 library api, 0017 translation version identity, 0018 acquisition, 0019 acquisition refresh token, 0020 import external editions, 0021_watch_links.sql, 0022_chapter_keys.sql, 0023_watch_inventory.sql, 0024_watch_replay.sql, 0025_work_catalog_links.sql, 0026_change_log.sql, 0027_catalog_changes.sql, 0028_link_changes.sql, 0029_artwork_changes.sql)", len(migs))
+	if len(migs) != 30 {
+		t.Fatalf("embedded migrations = %d, want 30 (0001 baseline, 0002 works/titles, 0003 editions, 0004 identity, 0005 consumption, 0006 progress, 0007 intention/tags, 0008 notes, 0009 ratings, 0010 references, 0011 relations, 0012 imports, 0013 release bindings, 0014 artwork, 0015 library, 0016 library api, 0017 translation version identity, 0018 acquisition, 0019 acquisition refresh token, 0020 import external editions, 0021_watch_links.sql, 0022_chapter_keys.sql, 0023_watch_inventory.sql, 0024_watch_replay.sql, 0025_work_catalog_links.sql, 0026_change_log.sql, 0027_catalog_changes.sql, 0028_link_changes.sql, 0029_artwork_changes.sql, 0030_chapter_publications.sql)", len(migs))
 	}
 	if migs[0].Version != 1 || migs[0].Name != "0001_schema.sql" {
 		t.Fatalf("migration 1 = %+v, want version 1 named 0001_schema.sql", migs[0])
@@ -115,6 +115,9 @@ func TestMigrationLoadOrdersAndValidates(t *testing.T) {
 	if migs[28].Version != 29 || migs[28].Name != "0029_artwork_changes.sql" {
 		t.Fatalf("migration 29 = %+v", migs[28])
 	}
+	if migs[29].Version != 30 || migs[29].Name != "0030_chapter_publications.sql" {
+		t.Fatalf("migration 30 = %+v", migs[29])
+	}
 	for _, m := range migs {
 		if strings.TrimSpace(m.SQL) == "" {
 			t.Fatalf("migration %s SQL is empty", m.Name)
@@ -153,8 +156,8 @@ func TestMigrationRunAppliesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunMigrations: %v", err)
 	}
-	if version != 29 {
-		t.Fatalf("schema version = %d, want 29", version)
+	if version != 30 {
+		t.Fatalf("schema version = %d, want 30", version)
 	}
 	for _, want := range []struct {
 		version int
@@ -189,6 +192,7 @@ func TestMigrationRunAppliesOnce(t *testing.T) {
 		{27, "0027_catalog_changes.sql"},
 		{28, "0028_link_changes.sql"},
 		{29, "0029_artwork_changes.sql"},
+		{30, "0030_chapter_publications.sql"},
 	} {
 		var name, appliedAt string
 		if err := db.QueryRow(`SELECT name, applied_at FROM schema_migrations WHERE version = ?`, want.version).Scan(&name, &appliedAt); err != nil {
@@ -214,15 +218,15 @@ func TestMigrationRunRepeatIsNoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second RunMigrations: %v", err)
 	}
-	if version != 29 {
-		t.Fatalf("schema version = %d, want 29", version)
+	if version != 30 {
+		t.Fatalf("schema version = %d, want 30", version)
 	}
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatalf("read ledger: %v", err)
 	}
-	if count != 29 {
-		t.Fatalf("ledger rows = %d, want 29", count)
+	if count != 30 {
+		t.Fatalf("ledger rows = %d, want 30", count)
 	}
 }
 
@@ -253,8 +257,8 @@ func TestMigrationRunRollsBackInvalid(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
 		t.Fatalf("read ledger: %v", err)
 	}
-	if count != 29 {
-		t.Fatalf("ledger rows = %d, want 29 (failed migration must not be recorded)", count)
+	if count != 30 {
+		t.Fatalf("ledger rows = %d, want 30 (failed migration must not be recorded)", count)
 	}
 }
 

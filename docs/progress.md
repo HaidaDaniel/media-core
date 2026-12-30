@@ -1,5 +1,9 @@
 # Progress
 
+### 0138 · Publish verified translation chapters
+
+In progress. Legacy 0020 reused an earlier import for changed input. Check sparse per-key choices, imported siblings and paired recovery on schema 30.
+
 ### 0137 · Guard translation writes and approval
 
 Done. Go 1.27.5 linux/amd64. TestTranslationCommitFence split the old

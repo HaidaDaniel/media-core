@@ -354,3 +354,43 @@ Size, modification time, format and name identify the choice. The separate
 0132 confirmation binds actual bytes and edition even if those attributes
 do not change. Only this final action publishes text. Existing explicit
 name clients, CLI and bearer routes are unchanged. No schema change.
+
+## Reviewed chapter publications (schema 30)
+
+SelectChapter takes the edition, internal source ID, exact original revision,
+stable chapter key, language, version, both reviewed SHA-256 values and
+previous selection sequence. Zero means no previous selection. The store
+verifies the pinned inventory and both blobs, then checks alignment, current
+source and the previous selection under the SQLite writer lock. The actor
+comes from trusted command context. The layer records the version origin
+(machine or imported). The approved subset has its own immutable history.
+A chapter in that history cannot be overwritten, even after supersession.
+The other chapters remain editable while the version is a draft.
+
+ReadPublishedChapter reads the head for sequence zero or an explicit
+historical choice scoped by edition, source, key and language. It verifies
+both pinned contents. A caller must compare the returned revision to the
+current source before presenting it as current. Re-selecting an earlier
+verified version appends a choice. Approval of an entire version still
+requires the full inventory and does not select any chapters implicitly.
+No new browser or machine route is exposed by this store change.
+
+New imports distinguish the ordered set of chapter numbers and translated
+hashes, plus optional same-source parent lineage. Missing original alignment
+prevents selection until the imported text has been verified against the
+source. Legacy identities remain NULL and are compared by chapter set.
+A changed draft cannot silently satisfy a retry of the old input. No
+translator run is inferred. To downgrade, restore the matching prior
+database and library pair in isolation with its previous binary.
+
+Local focused tests on Go 1.27.5 linux/amd64 passed with the race detector.
+TestPublicationSelection exposed exactly one of ten chapters, retained
+three choices after rollback, and rejected stale and corrupt content.
+TestPublicationConcurrentChoice gave one winner and one conflict.
+TestChapterPublicationsUpgrade retained legacy and machine records across
+a failed migration and two successful passes. TestPublicationImportSiblings
+previously returned the same ID for different input. It now keeps both.
+TestPublicationExportAndRestore verified both versions after paired restore,
+including the parent reference in the export and exact selected bytes.
+These checks used synthetic books and temporary roots only. The candidate
+and full command results are recorded under 0138 in docs/progress.md.

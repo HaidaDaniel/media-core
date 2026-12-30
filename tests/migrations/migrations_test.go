@@ -623,3 +623,47 @@ func TestChangeLogUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestChapterPublicationsUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := buildFixture(t, dir, 29)
+	seedFixture(t, db, 29)
+	_, err := db.Exec(`
+ INSERT INTO editions(id,work_id,kind,created_at,updated_at) VALUES ('book-ed','work-fixture','book','now','now');
+ INSERT INTO content_sources(id,provider,external_id,edition_id,language,title,current_revision,created_at,updated_at)
+ VALUES ('book-source','local','story','book-ed','ja','Story','rev','now','now');
+ INSERT INTO content_revisions VALUES ('book-source','rev','rev',1,'original','{}','now');
+ INSERT INTO translation_versions(id,edition_id,source_id,source_revision,language,status,origin,created_at,updated_at)
+ VALUES ('legacy','book-ed','book-source','rev','ru','draft','imported','now','now'),('machine','book-ed','book-source','rev','ru','draft','machine','now','now');
+ CREATE TABLE chapter_publications(blocker INTEGER)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.RunMigrations(db); err == nil {
+		t.Fatal("expected migration conflict")
+	}
+	var n int
+	if err = db.QueryRow("SELECT count(*) FROM pragma_table_info('translation_versions') WHERE name IN ('import_identity','parent_version_id')").Scan(&n); err != nil || n != 0 {
+		t.Fatal("partial upgrade", n, err)
+	}
+	if _, err = db.Exec("DROP TABLE chapter_publications"); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		current := migrateToCurrent(t, dir)
+		assertLedgerComplete(t, dir, current)
+		reopened := openRaw(t, dir)
+		if err = reopened.QueryRow("SELECT count(*) FROM translation_versions WHERE id IN ('legacy','machine') AND translator_run_id IS NULL AND import_identity IS NULL AND parent_version_id IS NULL").Scan(&n); err != nil || n != 2 {
+			t.Fatal("lost legacy rows", n, err)
+		}
+		if _, err = reopened.Exec(`INSERT INTO translation_versions(id,edition_id,source_id,source_revision,language,status,origin,created_at,updated_at) VALUES ('duplicate','book-ed','book-source','rev','ru','draft','machine','now','now')`); err == nil {
+			t.Fatal("machine uniqueness lost")
+		}
+		if err = reopened.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
