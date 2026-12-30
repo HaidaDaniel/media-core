@@ -1,6 +1,6 @@
 # Task 0226 - Create translation drafts and import staged translations via MCP
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

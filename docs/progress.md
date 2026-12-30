@@ -2,7 +2,12 @@
 
 ### 0226 · Save translation drafts against explicit originals
 
-In progress. Keep imported text separate from sources and require translation-specific staged approval.
+Done. Explicit run drafts, numbered imports and translation-only staged choices preserve the selected original. Before implementation create_translation_draft was unknown.
+At d6e2b6d go test -count=1 ./internal/mcp ./internal/app ./internal/library ./internal/httpapi ./tests/contracts passed. TestMCPTranslationRoles retried an English draft and bound unverified Russian chapters 1 and 7 to an older Japanese edition revision without changing the Russian source. The web service returned the same version and the history held two changes. TestMCPTranslationStage rejected changed content, purpose, language and source. A staged retry kept one missing chapter, zero approvals and zero reader publications. TestReview226a also confirmed the same progress on reordered replay and preservation of a manual edit. Temporary data only. No translation process ran.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798639925903-bupacg","status":"done","commitIds":["d6e2b6d925d1483d7269c60f24020b19c2fce65c"],"provenance":{"owner":"codex-next","reviewer":"codex-review-226a","review":"review-1798640045752-4opd0g"},"reviewFindings":[],"reason":"Done. Explicit run drafts, numbered imports and translation-only staged choices preserve the selected original. Before implementation create_translation_draft was unknown.","evidence":["evidence-1798639956045-3d2o0f","evidence-1798640013281-yle6jz","evidence-1798640064307-1hiat6"],"diffId":"candidate:af3f72b89c7142ea52adcd8423346595798d65ad23880d7bb6fddc8125c0472e"}
+```
 
 ### 0225 · Plan and enqueue downloads through MCP
 
