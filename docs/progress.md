@@ -2,9 +2,25 @@
 
 ### 0234 · Foliate.js qualification
 
-In progress. A disposable Chromium fixture reproduced refusal of an inline
-shadow style and a blob frame under the existing policy. The trial uses a
-pinned upstream module in a separate test entry only.
+Done. The qualification is complete. Foliate remains a no-go for rollout.
+[Reader qualification](engineering/reader-qualification.md) records the pin,
+license, build measurements, policy refusal and limits. On `fcc20b0` the
+TypeScript, reader Vitest and two Playwright scenarios passed. The packaged
+test at readerFoliate.spec.ts:97 observed six blocked shadow styles, four
+local requests and readable fallback at 360×740 and 900×520 in Chromium
+159.0.8154.6. The cancellation test at line 170 left no stale mount or
+location callback. Independent observation and review confirmed the
+negative result. The production entry and policy remain unchanged.
+Review also tested switching to Plain during loading. Switching on a
+zero-delay timer or on a policy violation worked in four trials each.
+An instrumented microtask that switched inside the paginator's own load
+dispatch produced two upstream null dereferences per attempt. Plain text
+survived and no stale mount or callback remained. Resolve this lifecycle
+risk as well as the CSS incompatibility before reconsidering rollout.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798616272151-r9frja","status":"done","commitIds":["fcc20b0352f2a2f7ad731fd544e68bd671aa0031"],"provenance":{"owner":"codex-next","reviewer":"codex-reader-234a","review":"review-1798616361292-xkrpm2"},"reviewFindings":[],"reason":"Done. The qualification is complete. Foliate remains a no-go for rollout.","evidence":["evidence-1798616284228-nv5bxl","evidence-1798616284232-ntgn4l","evidence-1798616365352-bg7bei","evidence-1798616443870-fjf7kd"],"diffId":"candidate:26d0b199f4e4fb9b77d219e8a133a30dbc75cd4464c9ac58a2c3c4b2e4a09862"}
+```
 
 ### 0215 · Private paired archives
 

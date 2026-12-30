@@ -1,6 +1,6 @@
 # Task 0234 - Qualify a pinned Foliate.js adapter on synthetic chapters
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
