@@ -1,6 +1,6 @@
 # Task 0165 - Continue reading on a second device after a closed session
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation

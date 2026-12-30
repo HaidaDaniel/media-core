@@ -165,9 +165,26 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     const stale = await desktop.context().newPage();
     await stale.goto(desktop.url());
     await expect(paragraph(stale,80)).toBeInViewport();
-    await move(desktop, 110);
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => { finish = resolve; });
+    const completion = desktop.getByRole("button",{name:"Отметить главу прочитанной"});
+    await desktop.route("**/reading-anchor", async route => {
+      await delayed;
+      await route.continue();
+    }, {times:1});
+    const firstSave = desktop.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/reading-anchor"));
+    await move(desktop,103);
+    await firstSave;
+    try {
+      await move(desktop,110);
+      await expect(completion).toBeDisabled();
+      await expect(desktop.getByText("Сохраняем позицию…")).toBeVisible();
+    } finally { finish(); }
     await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+    await expect(completion).toBeEnabled();
     let latest = await status(desktop);
+    expect(latest.anchor.paragraph).toBe(110);
+    expect(latest.completed).toBe(0);
     await move(stale, 99);
     await expect(stale.getByText(/Позиция изменилась/)).toBeVisible();
     expect(await status(desktop)).toEqual(latest);

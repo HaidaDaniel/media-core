@@ -126,7 +126,8 @@ class PositionWriter {
     if (this.blocked) return;
     this.lastIntent = next;
     this.queued = next;
-    this.announce("pending");
+    // A queued movement must not re-enable completion during a network write.
+    if (!this.running) this.announce("pending");
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.flush(), 450);
   }
