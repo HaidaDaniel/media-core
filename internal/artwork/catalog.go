@@ -153,13 +153,20 @@ func catalogMetadata(hit *shikiResult, rows []shikiResult) ([]store.TitleInput, 
 	addName(hit.Japanese, "ja", domain.TitleAlias, hit.URL)
 	addName(hit.Name, "ja-Latn", domain.TitleRomanized, hit.URL)
 	seen := map[string]bool{}
+	// Carry one extra distinct key to the transaction so it can distinguish
+	// a truncated response from exactly MaxCatalogLinks stored links.
+	keys := map[[2]string]bool{}
 	add := func(m *shikiMedia, kind string) {
-		if m == nil || len(links) >= store.MaxCatalogLinks {
+		if m == nil || len(links) > store.MaxCatalogLinks {
 			return
 		}
 		l, ok := m.link(kind)
-		if ok && !seen[l.URL] {
-			seen[l.URL] = true
+		key := [2]string{l.Kind, l.ExternalID}
+		if ok && !keys[key] {
+			keys[key] = true
+			if len(links) < store.MaxCatalogLinks {
+				seen[l.URL] = true
+			}
 			links = append(links, l)
 		}
 	}

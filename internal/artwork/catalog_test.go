@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -289,4 +290,103 @@ func TestDelayedPoster(t *testing.T) {
 			t.Logf("outcome=%s titles=%d links=%d automatic=%t manual=%t", outcome, result.Titles, result.Links, result.Cover, manual.SelectedByUser)
 		})
 	}
+}
+func TestCappedDiscovery(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.OpenForMaintenance(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = store.RunMigrations(db.DB()); err != nil {
+		t.Fatal(err)
+	}
+	cache, err := NewCache(dir, 1<<20, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var edges []string
+	for i := 1; i <= 16; i++ {
+		edges = append(edges, fmt.Sprintf(`{"relationKind":"adaptation","anime":{"id":"%d","name":"Series %d","url":"https://shikimori.io/animes/%d"}}`, i, i, i))
+	}
+	client, _, base := testClientFor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"data":{"mangas":[{"id":"7","name":"Hana","japanese":"花","kind":"light_novel","url":"https://shikimori.io/ranobe/7","related":[%s]}]}}`, strings.Join(edges, ","))
+	}))
+	svc := NewService(db, NewRegistry(&shikimoriProvider{client: client, baseURL: base, kind: KindBook}), client, cache)
+	w, err := db.CreateWork(ctx, time.Now(), []store.TitleInput{{Text: "花", Kind: domain.TitleOriginal, Provenance: "manual"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.AddEdition(ctx, time.Now(), w.ID, w.Revision, store.EditionInput{Kind: domain.KindWebNovel}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.DiscoverBook(ctx, w.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outcome string
+	var links int
+	if err = db.DB().QueryRow("SELECT outcome, count(*) FROM change_log JOIN discovery_links USING(seq) WHERE operation='catalog_discovered' GROUP BY outcome").Scan(&outcome, &links); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("provider links=17 (anchor + 16 valid adaptations), inserted=%d, response=%+v, history=%s", links, result, outcome)
+	if links != 16 || outcome != "partial" || !result.Partial {
+		t.Error("link cap omitted one valid adaptation without flagging partial completion")
+	}
+}
+func TestReview203aPostClearReplay(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.OpenForMaintenance(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = store.RunMigrations(db.DB()); err != nil {
+		t.Fatal(err)
+	}
+	w, err := db.CreateWork(ctx, time.Now(), []store.TitleInput{{Text: "Test", Kind: domain.TitleOriginal, Provenance: "manual"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := tinyJPEG(t)
+	size := int64(len(img) + 1)
+	cache, err := NewCache(dir, 2*size, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(db, NewRegistry(), newSafeClient("test"), cache)
+	var old string
+	var last store.ArtworkRecord
+	for i := 0; i < 3; i++ {
+		c := ScoredCandidate{Provider: "kitsu", ExternalID: "7", Title: "Test", Kind: string(KindBook), SourceURL: "https://kitsu.io/7", AttributionURL: "https://kitsu.io/"}
+		token := svc.previews.Put(c, append(append([]byte{}, img...), byte(i)), "image/jpeg", time.Now())
+		last, err = svc.Select(ctx, w.ID, "", token, i > 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			old = token
+		}
+	}
+	if n, total, err := svc.ClearCache(); err != nil || n != 2 || total != size*2 {
+		t.Fatal(n, total, err)
+	}
+	if _, err = svc.Select(ctx, w.ID, "", old, true); err != ErrUnknownPreview {
+		t.Fatal(err)
+	}
+	if n, total, err := cache.Stats(); err != nil || n != 0 || total != 0 {
+		t.Fatal(n, total, err)
+	}
+	active, err := db.ArtworkForWorks(ctx, []string{w.ID})
+	if err != nil || active[w.ID].ID != last.ID {
+		t.Fatal(err)
+	}
+	var count int
+	if err = db.DB().QueryRow("SELECT count(*) FROM change_log WHERE operation='cover_selected' AND undo='unavailable'").Scan(&count); err != nil || count != 3 {
+		t.Fatal(count, err)
+	}
+	t.Log("After explicit clear: 0 files/0 bytes, rejected stale replay, latest selection active, 3 events without direct undo")
 }

@@ -1,6 +1,6 @@
 # Task 0203 - Record cover selection and metadata discovery effects
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation
