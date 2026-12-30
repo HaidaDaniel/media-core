@@ -1,6 +1,6 @@
 # Task 0225 - Manage download history, requests and acquisition policy over MCP
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

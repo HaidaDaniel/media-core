@@ -2,7 +2,13 @@
 
 ### 0225 · Plan and enqueue downloads through MCP
 
-In progress. Check sparse IDs, confirmed intent replay and a simulated partial publication.
+Done. MCP can read a download plan, submit a confirmed intent, create a typed manual job and set a policy. The initial sparse fixture returned unknown tool. No downloader or translator ran.
+At f352e99 go test -count=1 ./internal/mcp ./internal/app ./internal/httpapi ./tests/contracts passed. TestMCPSparseDownload selected [1,210]. After a simulated worker failure and a local publication of 1, retry queued [210]. TestMCPDownloadRace queued one job across two intents. TestMCPDownloadPolicyAndHistory covered 11 synthetic attempts with independent cursor pages and two policy transitions.
+TestReview225SparseAndPolicy independently observed 3 available, 1 removed and zero jobs before selection. Unknown, dense, removed and duplicate selections failed. Simultaneous exact retries returned one queued job with zero runs. A paused source supplied no plan ID.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798639581709-3bgxnj","status":"done","commitIds":["f352e994545bad800890707e4f94af1d00f42b83"],"provenance":{"owner":"codex-next","reviewer":"codex-review-225a","review":"review-1798639715504-wgxygr"},"reviewFindings":[],"reason":"Done. MCP can read a download plan, submit a confirmed intent, create a typed manual job and set a policy. The initial sparse fixture returned unknown tool. No downloader or translator ran.","evidence":["evidence-1798639613791-xmnpnr","evidence-1798639688272-60x3ro","evidence-1798639731821-zkou04"],"diffId":"candidate:ad05c0b415ead413f99fc7b54862ad13250e80254fd51b8aff3e6d41ed309d9a"}
+```
 
 ### 0224 · Import a staged book over MCP
 
