@@ -1,5 +1,9 @@
 # Progress
 
+### 0170 · Compare verified reader publications
+
+In progress. Check independent scroll, version mismatch and unchanged progress at two widths.
+
 ### 0240 · Verified book exports over MCP
 
 Done. TestBookExportSurface initially reported missing export_book. The same preview and permissions now serve MCP preview and chunk, with 24 KiB parts, structured bytes and a short text summary.

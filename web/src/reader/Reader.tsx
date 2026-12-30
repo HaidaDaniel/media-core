@@ -1,3 +1,4 @@
+import { Compare } from "./Compare";
 import { BookExport } from "./BookExport";
 import { Bookmarks } from "./Bookmarks";
 import { positionLink, useReadingPosition, type Pin } from "./anchor";
@@ -197,6 +198,7 @@ function ChapterView({
       {title && <p>{title}</p>}
     </header>
     <PublicationLinks data={current} path={base + current.chapter} />
+    <Compare current={current} endpoint={endpoint} />
     <BookExport current={current} />
     <TableOfContents current={current} endpoint={endpoint} />
     {anchor && <PositionNotice position={position} pin={anchor} />}

@@ -89,6 +89,7 @@ test.beforeAll(async ({ request }) => {
   const imported = await post("library-browser/import", { ...source, name: "book", edition_id: edition,
     base_revision: preview.base_revision, preview_id: preview.preview_id }, csrf_token);
   expect(imported.chapters).toBe(3);
+  seedPublications();
 });
 
 test.afterAll(async () => {
@@ -139,6 +140,7 @@ func main() {
    EditionID:src.EditionID, SourceRevision:src.CurrentRevision, Language:"ru", TranslatorRunID:text,
   }))
   if text == "Первая версия" { text += strings.Repeat("\\nК морю тихо спускался вечер. В окнах зажглись огни.", 130) }
+  if text == "Вторая версия" { text += strings.Repeat("\\nПоздняя редакция.", 90) }
   chapter := must(st.PutTranslationChapter(ctx,version.ID,1,[]byte(text),""))
   if previous > 0 && text == "Закрытый черновик" {
    must(st.PutTranslationChapter(ctx,version.ID,3,[]byte(text),""))
@@ -165,7 +167,6 @@ func main() {
 }
 
 test("download only the reviewed version with explicit gaps", async ({ page, browser }) => {
-  seedPublications();
   console.log("Chromium", browser.version(), page.viewportSize());
   await page.goto(origin + "/login");
   await login(page);
@@ -235,4 +236,58 @@ test("download only the reviewed version with explicit gaps", async ({ page, bro
   await expect(box.getByRole("alert")).toContainText(/Сеанс завершён|Разрешение истекло/);
   await expect(box).not.toContainText("Файл передан браузеру");
   expect(downloads).toBe(2);
+});
+
+test("compare two published texts without moving the saved position", async ({page}) => {
+  await page.goto(origin + "/login");
+  await login(page);
+  await page.waitForURL(origin + "/");
+  await page.goto(origin + "/works/" + workID);
+  await page.getByRole("link", {name:/Читать на японском|Read original/}).click();
+  await page.getByText(/Published translations \(/).click();
+  await page.getByRole("link", {name:/ru #1 .*earlier/}).click();
+  await expect(page.locator("article")).toContainText("Первая версия");
+  const position = async () => (await (await page.request.get(origin+"/api/v1/library-browser/editions/"+edition+"/reading-anchor")).json()).data;
+  const before = await position();
+  let saves = 0;
+  page.on("request", req => {if (req.url().includes("reading-anchor") && req.method()==="POST") saves++});
+  const compare = page.getByRole("button",{name:"Сравнить версии"});
+  await compare.click({timeout:3000});
+  const dialog = page.getByRole("dialog",{name:"Сравнение версий"});
+  const left = dialog.getByRole("region",{name:"Открытая версия",includeHidden:true});
+  const right = dialog.getByRole("region",{name:"Версия для сравнения",includeHidden:true});
+  await expect(left).toContainText("Первая версия");
+  await left.evaluate(el=>el.scrollTop=350);
+  await dialog.getByRole("button",{name:"Второй текст"}).click();
+  await expect(right).toContainText("Вторая версия");
+  await right.evaluate(el=>el.scrollTop=150);
+  await dialog.getByRole("button",{name:"Первый текст"}).click();
+  expect(await left.evaluate(el=>el.scrollTop)).toBe(350);
+  await page.setViewportSize({width:1280,height:780});
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+  expect(await right.evaluate(el=>el.scrollTop)).toBe(150);
+  expect((await right.boundingBox())!.x).toBeGreaterThan((await left.boundingBox())!.x);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(compare).toBeFocused();
+  await page.route("**/reader/**",async route=>{
+    const response=await route.fetch();
+    const json=await response.json();
+    json.data.chapter_key="wrong";
+    await route.fulfill({response,json});
+  });
+  await compare.click();
+  await expect(dialog.getByRole("alert")).toContainText("недоступен");
+  await expect(right).not.toContainText("Вторая версия");
+  await expect(left).toContainText("Первая версия");
+  await page.unroute("**/reader/**");
+  await dialog.getByRole("button",{name:"Повторить"}).click();
+  await expect(right).toContainText("Вторая версия");
+  await dialog.getByRole("button",{name:"Выйти из сравнения"}).click();
+  await page.waitForTimeout(550);
+  expect(saves).toBe(0);
+  await page.reload();
+  await expect(page.locator("article")).toContainText("Первая версия");
+  expect(await position()).toEqual(before);
 });

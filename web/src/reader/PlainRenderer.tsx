@@ -84,7 +84,8 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
       const next = visibleLocation(nodes);
       if (!next || readerLocationsEqual(last, next)) return;
       last = next;
-      callback.current?.(next);
+      // Resizing a side-by-side comparison can reflow the hidden chapter.
+      if (!document.querySelector(".reader-compare[open]")) callback.current?.(next);
     };
     window.addEventListener("scroll", report, { passive: true });
     window.addEventListener("resize", report);
