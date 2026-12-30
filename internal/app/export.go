@@ -178,6 +178,8 @@ func exportTableRows(tx *sql.Tx, name, orderBy string) ([]map[string]any, error)
 		columns = "seq,producer,watch_id,event_id,metadata_done,acquisition_done"
 	case "download_jobs":
 		columns = "id,provider,source_id,status,created_at,updated_at,completed_at,attempts,max_attempts,trigger,published_revision"
+	case "acquisition_event_state":
+		columns = "event_id,status,job_id,processed_at"
 	case "acquisition_runs":
 		columns = "id,job_id,provider,source_id,status,attempt,started_at,finished_at,published_revision"
 	}

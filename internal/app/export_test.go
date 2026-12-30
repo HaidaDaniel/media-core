@@ -557,6 +557,8 @@ func TestChangeLogExportReplay(t *testing.T) {
  INSERT INTO api_keys VALUES('k','key','private-fixture-verifier','read','now',NULL);
  INSERT INTO download_jobs(id,provider,source_id,missing_chapters_json,status,request_sha256,error,requested_by,created_at,updated_at,refresh_token)
  VALUES('j','local','s','[]','failed','request','private-fixture-error','owner','now','now','private-fixture-token');
+ INSERT INTO acquisition_event_state(event_id,status,job_id,detail,processed_at)
+ VALUES('e','failed','j','private-fixture-detail','now');
  INSERT INTO acquisition_runs(id,job_id,provider,source_id,status,attempt,lease_until,started_at,diagnostics_json)
  VALUES('run','j','local','s','failed',1,'now','now','private-fixture-diagnostics');
  INSERT INTO import_events(id,event_id,schema_version,event_type,raw_payload,canonical_payload,namespace,created_at)
@@ -567,6 +569,10 @@ func TestChangeLogExportReplay(t *testing.T) {
 	_, raw := exportDocument(t, s)
 	if strings.Contains(raw, "private-fixture") {
 		t.Fatal("private metadata in readable export")
+	}
+	states := tableRowsFrom(t, raw, "acquisition_event_state")
+	if len(states) != 1 || states[0]["status"] != "failed" || states[0]["job_id"] != "j" || len(states[0]) != 4 {
+		t.Fatal("wrong event state projection")
 	}
 	events := tableRowsFrom(t, raw, "change_log")
 	if len(events) != 1 || events[0]["channel"] != "web" || events[0]["actor"] != "shared_owner" || events[0]["work_id"] != before.WorkID || events[0]["edition_id"] != *before.EditionID {
