@@ -1,5 +1,14 @@
 # Progress
 
+### 0206 · Read filtered change history through both clients
+
+Done. HTTP and MCP now share list and detail projections with filters, high water, retained titles and explicit incomplete legacy coverage.
+TestHTTPTimeline moved from a missing route at 932c3f8 to authenticated reads with mismatched cursor and duplicate parameter errors. TestTimelinePaging preserved all three equal-time entries while a fourth arrived. TestTimelineRetainedTitles verified both preferred labels on an archived target. TestTimelineHiddenDraft, TestTimelinePrivateFields and TestMCPTimeline verified privacy, an unavailable cover, bounded detail and typed errors. The five-package canonical go test passed with 87 inventory mappings and 44 tools. No live access.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798623652213-vlwqn2","status":"done","commitIds":["35dd9acab4b4a9c6ad7dad98567da681d7796a11"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. HTTP and MCP now share list and detail projections with filters, high water, retained titles and explicit incomplete legacy coverage.","evidence":["evidence-1798623712688-7kgk9u"],"diffId":"candidate:ad6f81d8351b16c5ad8f639a4087dcf74ac32eb662107851e2e37b762e7e37d8"}
+```
+
 ### 0205 · Preserve Watcher intent and read back uncertain actions
 
 Done. Durable Watcher intents, outcomes and observation-only recovery across HTTP and a reopened service.
