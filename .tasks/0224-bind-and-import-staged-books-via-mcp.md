@@ -1,7 +1,7 @@
 # Task 0224 - Bind sources and import staged books through MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -32,6 +32,10 @@ Expose source binding, staged item listing, import preview and confirmed import 
 
 ## Files allowed to edit
 
+- internal/library/store.go
+- internal/library/inbox.go
+- internal/library/inbox_confirmation_test.go
+- internal/app/library_import_test.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/inbox.go
@@ -107,5 +111,6 @@ Expose source binding, staged item listing, import preview and confirmed import 
 
 ## Notes
 
+- Reconciled before claim. The binding transaction is in store.go and InboxImportRequest in inbox.go. Recheck the selected work and edition in the same transaction as the source change, preserving existing browser and CLI contracts.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

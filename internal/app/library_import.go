@@ -112,3 +112,31 @@ func (s *Service) BrowserInboxName(ctx context.Context, name string, handle *str
 	}
 	return selected, nil
 }
+
+func (s *Service) BookDestination(ctx context.Context, work, edition string) (library.BookDestination, error) {
+	st, err := s.libraryStore()
+	if err != nil {
+		return library.BookDestination{}, err
+	}
+	d, err := st.BookDestination(ctx, work, edition)
+	if err != nil {
+		return d, mapLibraryError(err)
+	}
+	return d, nil
+}
+
+func (s *Service) BindBookSource(ctx context.Context, work string, req BindSourceRequest) (library.Source, error) {
+	st, err := s.libraryStore()
+	if err != nil {
+		return library.Source{}, err
+	}
+	d, err := st.BookDestination(ctx, work, req.EditionID)
+	if err != nil {
+		return library.Source{}, mapLibraryError(err)
+	}
+	src, err := st.BindBookSource(ctx, d, req.Provider, req.SourceID, req.Language, req.Title)
+	if err != nil {
+		return library.Source{}, mapLibraryError(err)
+	}
+	return src, nil
+}

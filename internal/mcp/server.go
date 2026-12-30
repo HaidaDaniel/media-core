@@ -25,6 +25,7 @@ type Server struct {
 	watcher *watcher.Client
 	artwork *artworkRuntime
 	books   bookTransfer
+	inbox   inboxChoices
 }
 
 // registeredTools is the tool surface the server exposes, recorded at
@@ -77,6 +78,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	RegisterTimelineTools(s)
 	registerEditTools(s)
 	RegisterImportTools(s)
+	registerInbox(s)
 	return s
 }
 

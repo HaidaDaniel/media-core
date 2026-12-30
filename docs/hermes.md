@@ -185,3 +185,30 @@ unknown outcome. Never retry a conflict as a new correction without review.
 Inspect `list_changes` with the returned group ID to recover its history.
 The [worked example](application-contract.md#edit-routes) covers a two-field
 edit, undo and a racing update. The same rules apply to every full client.
+
+### Importing a staged book
+
+1. Use `list_inbox`. Send one exact listed `name` or `entry_handle` to
+   `preview_inbox` to inspect the title, language, chapter count and possible
+   duplicates. A label alone never selects a destination.
+2. Search the library and choose the work and its book edition explicitly.
+   For a new work or edition use the existing `create_entry` confirmation
+   flow first. These catalog entries are separate committed changes.
+3. Select a matching source or use `bind_library_source` after approval.
+   Specify `work_id`, `edition_id`, `provider`, the external `source_id`,
+   `language`, `title` and `confirm: true`. A local copy uses provider
+   `local` and a new stable external ID. Reuse it on a retry. The response
+   shows that external ID under `source.id`. Binding an existing identity
+   to the same edition can update its language and title. Binding does
+   not publish text.
+4. Call `preview_inbox` again with the selection plus all four identifiers.
+   Check the destination, effective language, title, chapters, base revision
+   and duplicates. For an approved import send the returned `choice` and
+   `confirm: true` to `import_inbox`. Use `override_duplicates: true` only
+   after reviewing the exact duplicate set. `dry_run: true` validates only.
+5. An identical retry can return `already_present` with the same revision.
+   Open `book_path` or read the edition inventory to check the publication.
+   Each server retains at most 128 actor-bound choices for five minutes.
+   After restart, eviction or expiry, check the current edition and preview
+   again. A changed input or destination needs a fresh review. The item
+   remains staged even on failure. A separately saved binding remains too.

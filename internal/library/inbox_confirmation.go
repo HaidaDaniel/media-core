@@ -102,6 +102,9 @@ func (s *Store) boundInbox(ctx context.Context, name, provider, id string, base 
 // keep their explicit quarantine path.
 func (s *Store) ConfirmInboxImport(ctx context.Context, req InboxImportRequest) (InboxImportResult, error) {
 	ctx = inboxContext(ctx)
+	if err := req.Destination.check(ctx, s.db, req.EditionID); err != nil {
+		return InboxImportResult{}, err
+	}
 	if !validSHA(req.PreviewID) || req.EditionID == "" || (req.BaseRevision != "" && !validSHA(req.BaseRevision)) {
 		return InboxImportResult{}, fmt.Errorf("%w: preview this entry for the target edition before confirming", ErrInvalidInput)
 	}
@@ -140,10 +143,18 @@ func (s *Store) ConfirmInboxImport(ctx context.Context, req InboxImportRequest) 
 	pub, err := s.PublishRevision(ctx, PublishRequest{
 		Provider: v.Provider, SourceID: v.SourceID, Language: v.Language, Title: v.Title,
 		Chapters: snapshot.chapters, ExpectedRevision: &req.BaseRevision,
-		Provenance:   Provenance{Version: 1, Publisher: publisher, RequestSHA256: v.PreviewID, PublishedAt: nowUTC()},
-		PostCASGuard: func(tx *sql.Tx) error { return snapshot.checkTarget(ctx, tx) },
+		Provenance: Provenance{Version: 1, Publisher: publisher, RequestSHA256: v.PreviewID, PublishedAt: nowUTC()},
+		PostCASGuard: func(tx *sql.Tx) error {
+			if err := req.Destination.check(ctx, tx, req.EditionID); err != nil {
+				return err
+			}
+			return snapshot.checkTarget(ctx, tx)
+		},
 	})
 	if errors.Is(err, ErrRevisionConflict) {
+		if err := req.Destination.check(ctx, s.db, req.EditionID); err != nil {
+			return InboxImportResult{}, err
+		}
 		return s.confirmedInboxReplay(ctx, snapshot)
 	}
 	if err != nil {
@@ -201,4 +212,43 @@ func (s *Store) confirmedInboxReplay(ctx context.Context, b inboxSnapshot) (Inbo
 		return InboxImportResult{}, ErrNotReady
 	}
 	return InboxImportResult{Name: b.view.Name, Status: "already_present", Chapters: len(b.chapters), RevisionID: b.revision}, nil
+}
+
+// BookDestination binds a reviewed import to one active catalog pair.
+// These revisions are server observations, never accepted from the tool.
+type BookDestination struct {
+	WorkID          string
+	EditionID       string
+	WorkRevision    int64
+	EditionRevision int64
+}
+
+type bookReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func readDestination(ctx context.Context, q bookReader, work, edition string) (BookDestination, error) {
+	d := BookDestination{WorkID: work, EditionID: edition}
+	err := q.QueryRowContext(ctx, `SELECT w.revision,e.revision FROM works w JOIN editions e ON e.work_id=w.id
+ WHERE w.id=? AND e.id=? AND w.archived_at IS NULL AND e.archived_at IS NULL AND e.kind IN ('book','web_novel','light_novel')`, work, edition).Scan(&d.WorkRevision, &d.EditionRevision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrRevisionConflict
+	}
+	return d, err
+}
+func (s *Store) BookDestination(ctx context.Context, work, edition string) (BookDestination, error) {
+	return readDestination(ctx, s.db, work, edition)
+}
+func (d *BookDestination) check(ctx context.Context, q bookReader, edition string) error {
+	if d == nil {
+		return nil
+	}
+	actual, err := readDestination(ctx, q, d.WorkID, edition)
+	if err != nil {
+		return err
+	}
+	if actual != *d {
+		return ErrRevisionConflict
+	}
+	return nil
 }

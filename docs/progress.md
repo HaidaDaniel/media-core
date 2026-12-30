@@ -1,5 +1,9 @@
 # Progress
 
+### 0224 · Import a staged book over MCP
+
+In progress. Recheck the exact staged choice, duplicate decision and active destination before publishing.
+
 ### 0213 · Review and undo edits from history
 
 Done. The edition screen and history offer a two-field preview, separate single and group confirmations, clear outcomes and links to the correction. Before implementation the mobile scenario timed out at the missing batch control.

@@ -42,6 +42,16 @@ func (s *Store) Root() string {
 
 // BindSource explicitly binds a provider identity to an edition.
 func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID, language, title string) (Source, error) {
+	return s.bindSource(ctx, provider, externalID, editionID, language, title, nil)
+}
+
+// BindBookSource additionally checks the chosen work and edition in the
+// transaction that records the binding.
+func (s *Store) BindBookSource(ctx context.Context, d BookDestination, provider, externalID, language, title string) (Source, error) {
+	return s.bindSource(ctx, provider, externalID, d.EditionID, language, title, &d)
+}
+
+func (s *Store) bindSource(ctx context.Context, provider, externalID, editionID, language, title string, target *BookDestination) (Source, error) {
 	if err := s.CheckStorage(); err != nil {
 		return Source{}, err
 	}
@@ -56,6 +66,9 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 		return Source{}, err
 	}
 	defer tx.Rollback()
+	if err := target.check(ctx, tx, editionID); err != nil {
+		return Source{}, err
+	}
 	stage := "bound"
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM editions WHERE id = ?`, editionID).Scan(&exists); err != nil {

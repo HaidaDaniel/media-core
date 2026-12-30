@@ -29,6 +29,7 @@ const (
 // single-file import whose extracted title collides with the library or
 // another staged entry instead of quarantining it.
 type InboxImportRequest struct {
+	Destination        *BookDestination `json:"-"`
 	Name               string
 	Provider           string
 	SourceID           string
