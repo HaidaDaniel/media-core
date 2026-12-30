@@ -74,8 +74,10 @@ export function PlainRenderer({ section, settings, location, onLocationChange }:
     if (!root) return;
     const initial = location === undefined ? undefined : normalizeReaderLocation(section.text, location);
     const nodes = root.querySelectorAll<HTMLElement>("[data-paragraph-index]");
-    let last = initial ?? visibleLocation(nodes);
     if (initial && nodes[initial.paragraph]) restore(nodes[initial.paragraph], initial.offset);
+    // The restored character can be midway along the first visible line.
+    // Treat the viewport after mounting as the baseline, not reader input.
+    let last = visibleLocation(nodes) ?? initial;
     let disposed = false;
     const report = () => {
       if (disposed) return;

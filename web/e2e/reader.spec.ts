@@ -346,8 +346,20 @@ test("published choices stay pinned across reload and never expose a pending cha
   expect(saved.anchor).toMatchObject({language:"ru", selection:Number(bad.searchParams.get("selection")), paragraph:67});
   await page.close();
 
+  // A cold server and a new session must retain the same pinned choice.
+  await new Promise<void>(resolve => {
+    server.once("exit", () => resolve());
+    server.kill("SIGTERM");
+  });
+  server = spawn(path.join(workDir, "media-core"), ["serve", "--state-dir", path.join(workDir, "state"), "--listen", address], {
+    cwd: workDir, env: { ...process.env, MEDIA_CORE_LIBRARY_ROOT: library }, stdio: "ignore",
+  });
   const desktop = await browser.newPage({viewport:{width:1100,height:800}});
   try {
+    await expect.poll(async () => {
+      try { return (await desktop.request.get(origin + "/api/v1/library-browser/status")).status(); }
+      catch { return 0; }
+    }).toBe(401);
     await desktop.goto(origin + "/login");
     await login(desktop);
     await desktop.waitForURL(origin + "/");
@@ -365,5 +377,31 @@ test("published choices stay pinned across reload and never expose a pending cha
     await desktop.reload();
     await expect(desktop.getByRole("article")).toBeVisible();
     expect(await status(desktop)).toEqual(completed);
+    const source = { provider: "narou", source_id: "n1234a", language:"ja", title:"夜の旅", edition_id:edition };
+    const session = await desktop.request.get(origin + "/api/v1/session");
+    const headers = {Origin:origin,"X-CSRF-Token":(await session.json()).data.csrf_token};
+    const importBook = async (step: string,data: unknown) => {
+      const response = await desktop.request.post(origin+"/api/v1/library-browser/"+step, {headers,data});
+      const result = await response.json();
+      expect(result.ok, result.error?.code).toBe(true);
+      return result.data;
+    };
+    const book = path.join(library, "inbox", "book");
+    mkdirSync(book, {recursive:true});
+    writeFileSync(path.join(book,"0001.txt"),"改訂版".repeat(100));
+    for (let n = 3; n <= 52; n++) {
+      writeFileSync(path.join(book, String(n).padStart(4, "0") + ".txt"), "原文 " + n);
+    }
+    const preview = await importBook("import-preview",{provider:source.provider,source_id:source.source_id,name:"book"});
+    await importBook("import",{...source,name:"book",base_revision:preview.base_revision,preview_id:preview.preview_id});
+    await desktop.goto(origin + "/works/" + workID);
+    await desktop.getByRole("link",{name:/Открыть новую редакцию/}).click();
+    await expect(desktop.getByRole("article")).toContainText("改訂版");
+    expect((await status(desktop)).relocation_required).toBe(true);
+    const restart = desktop.getByRole("button",{name:"Начать главу заново"});
+    await restart.click();
+    await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+    expect((await status(desktop)).relocation_required).toBe(false);
+    expect((await status(desktop)).completed).toBe(1);
   } finally { await desktop.close(); }
 });

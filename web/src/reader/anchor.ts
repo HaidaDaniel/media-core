@@ -60,6 +60,20 @@ export async function readPosition(edition: string, pin?: Pin) {
   return get<ReadingStatus>(endpoint(edition) + query);
 }
 
+// A stale edition-wide location can belong to a translated version. A
+// scoped original alone would miss the required restart after replacement.
+async function chapterPosition(edition: string, pin: Pin) {
+  const global = await readPosition(edition);
+  const a = global.anchor;
+  if (!a || (a.provider === pin.provider && a.source_id === pin.source_id &&
+    ((a.selection ?? 0) === (pin.selection ?? 0) || (global.relocation_required && a.chapter_key === pin.chapter_key)))) {
+    return global;
+  }
+  const scoped = await readPosition(edition, pin);
+  if (scoped.revision !== global.revision) throw new Error("Position changed while loading");
+  return scoped;
+}
+
 export function resumeLocation(pin: Pin, status: ReadingStatus, text: string): ReaderLocation | undefined {
   const a = status.anchor;
   if (status.relocation_required || !a || a.provider !== pin.provider || a.source_id !== pin.source_id ||
@@ -212,7 +226,7 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
     const drag = (e: PointerEvent) => { if (e.clientX >= document.documentElement.clientWidth) mark(); };
     const flush = () => writer.current?.flush();
     const hide = () => { if (document.visibilityState === "hidden") flush(); };
-    void readPosition(edition, pin).then(value => {
+    void chapterPosition(edition, pin).then(value => {
       if (!active) return;
       if (!Number.isSafeInteger(value.revision) || value.revision < 0) throw new Error("Position unavailable");
       const saved = resumeLocation(pin, value, text);
