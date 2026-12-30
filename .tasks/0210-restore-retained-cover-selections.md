@@ -1,6 +1,6 @@
 # Task 0210 - Restore retained covers with explicit availability checks
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation
@@ -39,6 +39,8 @@ Restore a previous manual cover when its bytes are still verifiable or explain h
 - internal/artwork/service.go
 - internal/artwork/catalog.go
 - internal/app/undo_test.go
+- internal/httpapi/artwork.go
+- internal/httpapi/artwork_test.go
 - .tasks/0210-restore-retained-cover-selections.md
 - docs/progress.md
 
@@ -92,7 +94,7 @@ Restore a previous manual cover when its bytes are still verifiable or explain h
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/artwork ./internal/app ./internal/backup","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/artwork ./internal/app ./internal/backup ./internal/httpapi","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates

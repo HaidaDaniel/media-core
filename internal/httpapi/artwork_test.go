@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -163,4 +164,29 @@ func TestArtworkFindMissingWorkContract(t *testing.T) {
 	if len(work) != 3 || work["id"] != id || work["title"] != "Dune" || work["kind"] != "book" {
 		t.Fatalf("missing work = %v, want id, title and kind", work)
 	}
+}
+
+func TestArtworkWriteContention(t *testing.T) {
+	srv, cookie, csrf := artworkTestServer(t, true)
+	locker, err := artwork.NewCache(srv.cfg.StateDir, artwork.DefaultMaxCacheBytes, artwork.DefaultMaxImageBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{"Cookie": cookie.String(), "X-CSRF-Token": csrf}
+	clear := "/api/v1/artwork/cache/clear"
+	func() {
+		release, err := locker.LockSelections()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		resp, raw := doJSON(t, srv, http.MethodDelete, clear, headers, nil)
+		expectFailure(t, resp, raw, http.StatusServiceUnavailable, "locked")
+		if !strings.Contains(string(raw), `"retryable":true`) {
+			t.Fatal("missing retry hint", string(raw))
+		}
+	}()
+	resp, raw := doJSON(t, srv, http.MethodDelete, clear, headers, nil)
+	expectSuccess(t, resp, raw)
+	t.Log("cache busy: HTTP 503 locked retryable=true, released: HTTP", resp.StatusCode)
 }

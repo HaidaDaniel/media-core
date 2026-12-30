@@ -39,8 +39,19 @@ type artworkFindBody struct {
 // WriteTimeout, even when every provider is slow or unreachable.
 const artworkRequestBudget = 25 * time.Second
 
+// Cache writes use a nonblocking directory lock shared with recovery.
+func writeArtworkFailure(w http.ResponseWriter, status int, err error) {
+	ae := artworkError(err)
+	if ae.Code == app.ErrLocked {
+		status = ae.Code.HTTPStatus()
+	}
+	writeError(w, status, ae)
+}
+
 func artworkError(err error) *app.AppError {
 	switch {
+	case errors.Is(err, store.ErrLocked):
+		return app.NewAppError(app.ErrLocked, "cover cache is busy")
 	case errors.Is(err, artwork.ErrDisabled):
 		return app.NewAppError(app.ErrConfigError, "artwork discovery is disabled")
 	case errors.Is(err, artwork.ErrInvalidInput):
@@ -141,7 +152,7 @@ func (s *Server) handleDiscoverBook(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, artwork.ErrDisabled):
 		writeError(w, http.StatusConflict, artworkError(err))
 	default:
-		writeError(w, http.StatusInternalServerError, artworkError(err))
+		writeArtworkFailure(w, http.StatusInternalServerError, err)
 	}
 }
 
@@ -167,7 +178,7 @@ func (s *Server) handleArtworkSelect(w http.ResponseWriter, r *http.Request) {
 		} else if errors.Is(err, artwork.ErrUnknownPreview) || errors.Is(err, store.ErrArtworkNotFound) {
 			status = http.StatusNotFound
 		}
-		writeError(w, status, artworkError(err))
+		writeArtworkFailure(w, status, err)
 		return
 	}
 	writeSuccess(w, map[string]any{"artwork": app.ArtworkViewFromStore(record)})
@@ -258,7 +269,7 @@ func (s *Server) handleArtworkClearCache(w http.ResponseWriter, r *http.Request)
 	}
 	removed, bytes, err := s.artwork.ClearCache()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, artworkError(err))
+		writeArtworkFailure(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeSuccess(w, map[string]any{"removed": removed, "bytes": bytes})
