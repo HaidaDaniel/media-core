@@ -2,7 +2,12 @@
 
 ### 0229 · Explicit MCP write policy
 
-In progress. Check unlocked defaults, attribution, cross-process fencing and target resolution.
+Done. TestWritePolicyUpgrade failed before 0036 and now checks populated rollback, repeat and reopen. Six packages and TestClientPolicy passed. Both stdio and HTTP recorded six denials and four decisions, kept a locked work unchanged and accepted a different work. TestClientPolicyProfiles passed for all five explicit assignments. Full stays the default. No production policy changed.
+Independent reviewer verified TestPolicyWaitsForFence on two DB handles, TestMCPPolicyIndirect with zero jobs, TestPolicyApproval with three redacted decisions and one denial, and the five TestMCPParity cases. Accepted external work is not canceled by a later pause. Owner recovery in the CLI remains independent of the MCP pause.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798642151104-hwfksb","status":"done","commitIds":["fa502d0ed0a04e7cbaa82f48295dc9d4b09ddfd7"],"provenance":{"owner":"codex-next","reviewer":"codex-review-229a","review":"review-1798642239158-78njh9"},"reviewFindings":[],"reason":"Done. TestWritePolicyUpgrade failed before 0036 and now checks populated rollback, repeat and reopen. Six packages and TestClientPolicy passed. Both stdio and HTTP recorded six denials and four decisions, kept a locked work unchanged and accepted a different work. TestClientPolicyProfiles passed for all five explicit assignments. Full stays the default. No production policy changed.","evidence":["evidence-1798642214380-5qxzku","evidence-1798642214384-f5pqxn","evidence-1798642223929-6pfpa4","evidence-1798642294698-fmk39w"],"diffId":"candidate:e726a294b53633626cc6839212eb34380b0249288b31aadc3017a4cd25fc0f65"}
+```
 
 ### 0228 · Optional client attribution
 

@@ -1,6 +1,6 @@
 # Task 0229 - Enforce explicit profiles and owner-controlled write locks
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: migration
