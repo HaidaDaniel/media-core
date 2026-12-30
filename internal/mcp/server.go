@@ -62,6 +62,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	RegisterLibraryTools(s)
 	RegisterInventoryTools(s)
 	RegisterWatchReadTools(s)
+	registerWatchCommands(s)
 	RegisterBookStatusTools(s)
 	RegisterReaderTools(s)
 	registerReadingPositions(s)

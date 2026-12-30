@@ -104,16 +104,8 @@ func (s *Store) BeginWatchAction(ctx context.Context, expected WatchLink, action
 		return WatchCommand{}, err
 	}
 
-	// Coordinate separate processes until a response or the end of the
-	// bounded RPC window. A retry for the same command only reads back.
-	var busy bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM unresolved_watch_changes i JOIN change_log l USING(seq)
- WHERE i.producer=? AND i.watch_id=? AND i.lost=0 AND julianday(l.recorded_at)>julianday('now','-30 seconds'))`, w.Producer, w.WatchID).Scan(&busy)
-	if err != nil {
+	if err := checkWatchIdle(ctx, tx, w); err != nil {
 		return WatchCommand{}, err
-	}
-	if busy {
-		return WatchCommand{}, ErrSourceConflict
 	}
 	if c.Existing && c.Interval == interval {
 		return c, nil
@@ -241,4 +233,19 @@ func (s *Store) ReconcileWatchAction(ctx context.Context, expected WatchLink, st
 	w.Observed = state
 	w, err = saveWatch(ctx, tx, w)
 	return w, err == nil, err
+}
+
+// Coordinate separate processes until a response or the end of the
+// bounded RPC window. A retry for the same command only reads back.
+func checkWatchIdle(ctx context.Context, tx *sql.Tx, w WatchLink) error {
+	var busy bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM unresolved_watch_changes i JOIN change_log l USING(seq)
+ WHERE i.producer=? AND i.watch_id=? AND i.lost=0 AND julianday(l.recorded_at)>julianday('now','-30 seconds'))`, w.Producer, w.WatchID).Scan(&busy)
+	if err != nil {
+		return err
+	}
+	if busy {
+		return ErrSourceConflict
+	}
+	return nil
 }

@@ -184,6 +184,9 @@ func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired
 	if err != nil {
 		return WatchLink{}, err
 	}
+	if err := checkWatchIdle(ctx, tx, w); err != nil {
+		return WatchLink{}, err
+	}
 	if w.Desired == desired {
 		return w, nil
 	}

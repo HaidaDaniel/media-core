@@ -1,5 +1,9 @@
 # Progress
 
+### 0221 · Manage Watcher subscriptions from MCP
+
+In progress. TestWatchMCPRace initially failed with unknown tool change_watch. Check web and MCP concurrency through separate database handles and count writes after lost replies.
+
 ### 0217 · Rehearse scheduled recovery with the real CLI
 
 Done. Before this change go test reported no tests to run. TestPairedSchedule passed on Linux with Go 1.27.5 and Python 3.12. Independent observer codex-observe-217b confirmed 0.072s simulated service window, 0.155s through verification and 1.49s overall. The real CLI restored eight table signatures, two sources, three revisions, edited translation, chapter hashes and selected cover with both original directories absent. V2, corrupt inventory and canonical pointer_mismatch failed without staging. A collision preserved the target. Signal, failed health and missing volume retained the verified success and initial service set. Inactive MCP stayed off. Synthetic topology and services only. No physical failover or NAS change.

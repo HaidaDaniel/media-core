@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
+
 	"sync"
 	"time"
 
@@ -53,24 +53,10 @@ func decodeWatch(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if err != nil {
 		return invalid()
 	}
-	d := json.NewDecoder(bytes.NewReader(body))
-	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+	if !app.ValidWatchBody(body) {
 		return invalid()
 	}
-	seen := map[string]bool{}
-	for d.More() {
-		name, err := d.Token()
-		k, ok := name.(string)
-		if err != nil || !ok || strings.ToLower(k) != k || seen[k] {
-			return invalid()
-		}
-		seen[k] = true
-		var raw json.RawMessage
-		if d.Decode(&raw) != nil || string(raw) == "null" {
-			return invalid()
-		}
-	}
-	d = json.NewDecoder(bytes.NewReader(body))
+	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
 	if d.Decode(dst) != nil || d.Decode(new(any)) != io.EOF {
 		return invalid()
