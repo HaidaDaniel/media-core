@@ -48,7 +48,7 @@ The manual observation was recorded separately after automated verification.
 
 ### 0197 · Request attribution
 
-Blocked on scope approval for the actual CLI, machine API and import paths.
+Approved adapter scope. Recheck the original range b174b22..83e1dff in an isolated APK checkout to exclude unrelated later tasks and pre-existing local files.
 Candidate `83e1dff` passed TestChangeContextIsolation, TestChangeContextBoundaries
 and TestChangeContextConcurrentReplay, including three race-enabled runs of
 the concurrent case. Canonical verification and independent review remain open.

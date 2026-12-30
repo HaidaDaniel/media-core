@@ -1,6 +1,6 @@
 # Task 0197 - Attribute library requests at trusted entry points
 
-State: blocked
+State: todo
 Owner: none
 Mode: mvp
 Lane: implementation
@@ -134,4 +134,4 @@ Carry a server-derived channel, authenticated actor, request correlation and opt
 - Scope reconciled at b174b22. The scoped API key boundary, release import service and legacy CLI commands create their own contexts outside the initially listed files. Include those entry points to keep CLI defaults local and associate imports with the actual transport.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.
-- block: Waiting on explicit approval of the expanded adapter file list for verification of 83e1dff. Focused checks and three race runs passed.
+- The operator confirmed the adapter scope. Reconcile the original task commit in an isolated managed checkout.
