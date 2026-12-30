@@ -2,7 +2,7 @@
 
 ### 0163 · Published translations in Content and Reader
 
-In progress. Exercise session reads, version pinning and explicit unavailable states on disposable content.
+Released while addressing the Watcher lost-response browser regression in a separate task. Focused tests of publication selection and accessible reading passed at 699cf31. Full verification pending.
 
 ### 0162 · Read only published translation chapters
 

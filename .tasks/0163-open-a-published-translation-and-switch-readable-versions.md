@@ -1,7 +1,7 @@
 # Task 0163 - Open a published translation and switch readable versions
 
-State: doing
-Owner: codex-next
+State: todo
+Owner: none
 Mode: mvp
 Lane: implementation
 Type: feature
