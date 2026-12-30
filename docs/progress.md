@@ -1,5 +1,15 @@
 # Progress
 
+### 0238 · Read published translations in MCP
+
+Done. read_translation lists choices and reads bounded 8192-byte chunks. TestPublishedReader initially reported a missing tool. It now verifies exact source, language, key and selection, pending and missing states, an unaligned import, approved-only exclusion, publication between chunks, rejected cross-version continuation, an exact match to the web service, stale content after revision change and unchanged progress.
+
+TestReviewedMissingTranslation and TestMCPBookStatusLocalOnlyPublishedAndValidation uncovered a compatibility issue during the first verification. Verified whole-version publications remain marked legacy when no chapter choices exist. A legacy flag never grants access to text. Selected chapters are counted in a single snapshot. The MCP, app and contract suites passed with 45 tools and 91 operation rows using local fixtures.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798628894085-buyodb","status":"done","commitIds":["2c7cade651055567183e7e313f24a04d67c5b312","a02b3ff111556bc31a1e772fccccad04c267354b"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":["Legacy whole-version publication metadata retained, explicitly distinguished from selected text."],"reason":"Done. read_translation lists choices and reads bounded 8192-byte chunks. TestPublishedReader initially reported a missing tool. It now verifies exact source, language, key and selection, pending and missing states, an unaligned import, approved-only exclusion, publication between chunks, rejected cross-version continuation, an exact match to the web service, stale content after revision change and unchanged progress.","evidence":["evidence-1798628914419-52t82n"],"diffId":"candidate:619314334c783d88c3c49339b8899bc1c4622e774879e82847188ce7573c1188"}
+```
+
 ### 0164 · Cross-device reading position
 
 Done. GET and POST /api/v1/library-browser/editions/{id}/reading-anchor share one edition revision for position writes and retain separate original and publication locations. An exact session read can address provider, source_id and selection (0 for original). A save checks the chapter key, digest, revision, version, paragraph and Unicode code point offset. Completion is explicit and additionally guards edition progress. No automatic progress from opening a chapter. The existing owner login replaces the previous session.
