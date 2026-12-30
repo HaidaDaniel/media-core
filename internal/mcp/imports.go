@@ -160,7 +160,7 @@ func RegisterImportTools(s *Server) {
 	}, s.handleRevokeRelease)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolListReleases,
-		Description: "Read imported events projected through active edition bindings, oldest first. For upstream checks use get_watch_history. Continue with the returned cursor.",
+		Description: "Read imported events projected through active bindings per edition, oldest first. For upstream checks use get_watch_history. Continue with returned cursor.",
 		InputSchema: listReleasesSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleListReleases)
