@@ -2,7 +2,15 @@
 
 ### 0216 · Opt-in paired capture coordinator
 
-In progress. Exercise the private journal, timer and writer transitions only against injected local controllers.
+Done. The discovery command initially collected zero tests (exit 5). All 13 Python tests passed at the fixed candidate. Templates ship disabled. Capture is gated on the independent helper preflight, service health, a cooperating transfer lock and stopped writers. Verification begins only after restoring the prior active set. The coordinator records durable stop intent, age of the last verified pair and failure codes.
+- First review found a shared manual transfer lock could block recovery after a kill, and multiple queries could continue past a simulated deadline. The initial observed check failed. test_manual_transfer_after_crash_cannot_block_recovery and test_slow_query_does_not_extend_the_stopped_window now cover both cases.
+- Independent probes on the fix covered 20 abrupt exits under manual transfer contention. Exactly four active units resumed, one inactive stayed off. At 38 separate deadline failures, all five resumed, no journal entries remained and capture was skipped. The fixed controller refuses other unit names and has no enable action.
+- No actual systemd, NAS, real storage, health endpoints or activation tested. Installation requires the documented unit control grants, cooperating lock, independent mount identities and authorized deployment rehearsal.
+- A fresh independent review repeated 80 signal cases after the earlier review record was refused as stale. Every restored set matched, capture and verification were skipped and no recovery remained pending.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798634716342-w7iw3q","status":"done","commitIds":["9220cf9c0345b9b35c7f89289327b4da5eabc03e","c44e8f383c6203fafac412cf12c14835f1834ee2"],"provenance":{"owner":"codex-next","reviewer":["codex-review-216c","codex-review-216d"],"review":["review-1798634836940-j4o0py","review-1798634883012-l84qba"]},"reviewFindings":["216a recovery and manual lock conflict resolved","216b stop probe timeout fixed"],"reason":"Done. The discovery command initially collected zero tests (exit 5). All 13 Python tests passed at the fixed candidate. Templates ship disabled. Capture is gated on the independent helper preflight, service health, a cooperating transfer lock and stopped writers. Verification begins only after restoring the prior active set. The coordinator records durable stop intent, age of the last verified pair and failure codes.","evidence":["evidence-1798634717135-29j9mj","evidence-1798634826670-1fmid0","evidence-1798634908121-pw66az"],"diffId":"candidate:aa4bbad3b0c219c0b5542bf59a4cafc710fb5a8c6f073f12f5a76c4e70005ee2"}
+```
 
 ### 0171 · Large-book continuation and response measurements
 
