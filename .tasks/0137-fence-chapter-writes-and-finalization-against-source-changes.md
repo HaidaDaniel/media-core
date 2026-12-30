@@ -1,7 +1,7 @@
 # Task 0137 - Fence chapter writes and finalization against source changes
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: bugfix
 Type: bugfix

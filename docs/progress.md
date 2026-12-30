@@ -1,5 +1,9 @@
 # Progress
 
+### 0137 · Guard translation writes and approval
+
+In progress. A deterministic split of the original writer accepted a delayed chapter and approved a superseded source. Verify the same snapshots and a suppressed chapter update under the SQLite write lock.
+
 ### 0248 · Isolate browser origins for dark UI and history
 
 Done. Chromium passed both dark UI cases including 360px and both history cases B and D including a server restart. All four used assigned loopback browser origins and isolated state. TypeScript passed. No existing listener was stopped.

@@ -272,3 +272,110 @@ func TestRestoreDraftManifestOnlyWhenStillDraft(t *testing.T) {
 		t.Fatalf("draft manifest not restored: %+v %v", manifest, err)
 	}
 }
+
+// Pause at the storage boundary with a real draft snapshot and staged blob.
+// Another writer commits first. No sleep or scheduler ordering is required.
+func TestTranslationCommitFence(t *testing.T) {
+	for _, action := range []string{"advance", "approve", "missing", "extra", "modified", "retry"} {
+		t.Run(action, func(t *testing.T) {
+			st, db, root := newTestStore(t)
+			ctx := t.Context()
+			if _, err := st.BindSource(ctx, "narou", "fence", "e1", "ja", "Fixture"); err != nil {
+				t.Fatal(err)
+			}
+			req := PublishRequest{Provider: "narou", SourceID: "fence", Language: "ja", Title: "Fixture", Chapters: []InputChapter{chapter(1, "first"), chapter(7, "last")}}
+			pub, err := st.PublishRevision(ctx, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			v, err := st.CreateTranslationVersion(ctx, CreateTranslationRequest{EditionID: "e1", Language: "ru", SourceRevision: pub.RevisionID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range []int{1, 7} {
+				if _, err = st.PutTranslationChapter(ctx, v.ID, n, []byte("original"), ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			snapshot, err := st.translationVersionByID(ctx, v.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			delayed := []byte("late")
+			if err = st.putBlob(delayed); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root, "translations", "e1", v.ID, "translation.json")
+			manifest := func() string {
+				t.Helper()
+				b, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			before := manifest()
+			wantStatus := "draft"
+			switch action {
+			case "advance":
+				req.Chapters[0] = chapter(1, "new")
+				if _, err = st.PublishRevision(ctx, req); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = st.commitTranslationChapter(ctx, snapshot, 1, SHA256([]byte("first")), SHA256(delayed)); !errors.Is(err, ErrRevisionConflict) {
+					t.Errorf("late PUT = %v, want revision conflict", err)
+				}
+				if _, err = st.approveDraft(ctx, snapshot); !errors.Is(err, ErrRevisionConflict) {
+					t.Errorf("late finalize = %v, want revision conflict", err)
+				}
+			case "approve":
+				approved, err := st.FinalizeTranslationVersion(ctx, "e1", v.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				before = manifest()
+				if _, err = st.commitTranslationChapter(ctx, snapshot, 1, SHA256([]byte("first")), SHA256(delayed)); !errors.Is(err, ErrTranslationConflict) {
+					t.Errorf("late PUT = %v, want translation conflict", err)
+				}
+				if replay, err := st.approveDraft(ctx, snapshot); err != nil || replay != approved {
+					t.Fatalf("replay differs %v", err)
+				}
+				wantStatus = "approved"
+			case "retry":
+				if _, err = db.DB().Exec("CREATE TRIGGER fail_chapter BEFORE UPDATE ON translation_chapters WHEN NEW.status='approved' AND NEW.number=7 BEGIN SELECT RAISE(IGNORE); END"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = st.FinalizeTranslationVersion(ctx, "e1", v.ID); err == nil || manifest() != before {
+					t.Fatal("injected failure should retain draft")
+				}
+				if _, err = db.DB().Exec("DROP TRIGGER fail_chapter"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = st.FinalizeTranslationVersion(ctx, "e1", v.ID); err != nil {
+					t.Fatal(err)
+				}
+				before = manifest()
+				if _, err = st.FinalizeTranslationVersion(ctx, "e1", v.ID); err != nil {
+					t.Fatal(err)
+				}
+				wantStatus = "approved"
+			default:
+				q := map[string]string{"missing": "DELETE FROM translation_chapters WHERE version_id=? AND number=7", "extra": "UPDATE translation_chapters SET number=8 WHERE version_id=? AND number=7", "modified": "UPDATE translation_chapters SET source_sha256='wrong' WHERE version_id=? AND number=7"}[action]
+				if _, err = db.DB().Exec(q, v.ID); err != nil {
+					t.Fatal(err)
+				}
+				if _, err = st.approveDraft(ctx, snapshot); !errors.Is(err, ErrNotReady) {
+					t.Errorf("changed membership accepted: %v", err)
+				}
+			}
+			after, err := st.translationVersionByID(ctx, v.ID)
+			if err != nil || after.Status != wantStatus || manifest() != before {
+				t.Errorf("version=%s want %s, unchanged manifest=%t error=%v", after.Status, wantStatus, manifest() == before, err)
+			}
+			data, c, err := st.ReadTranslationChapter(ctx, "e1", v.ID, 1)
+			if err != nil || string(data) != "original" || c.Status != wantStatus {
+				t.Errorf("chapter status=%s unchanged=%t err=%v", c.Status, string(data) == "original", err)
+			}
+		})
+	}
+}

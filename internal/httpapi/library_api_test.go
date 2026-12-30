@@ -313,6 +313,10 @@ func TestLibraryAPITranslationLifecycleAndStaleSource(t *testing.T) {
 		}
 	}
 
+	// A late writer must not replace the bytes exposed by approval.
+	resp, raw = doJSON(t, srv, http.MethodPut, "/api/v1/library/editions/"+editionID+"/translations/"+versionID+"/chapters/1", bearer(writeKey), app.PutTranslationChapterRequest{Text: "late"})
+	expectFailure(t, resp, raw, http.StatusConflict, string(app.ErrConflict))
+
 	// Read translated chapter bytes.
 	resp, raw = rawLibraryGet(t, srv, "/api/v1/library/editions/"+editionID+"/translations/"+versionID+"/chapters/1", readKey)
 	if resp.StatusCode != http.StatusOK || string(raw) != "перевод 1\n" {
@@ -336,6 +340,12 @@ func TestLibraryAPITranslationLifecycleAndStaleSource(t *testing.T) {
 	body := app.PutTranslationChapterRequest{SourceSHA256: library.SHA256([]byte("源1\n")), Text: "старый\n"}
 	resp, raw = doJSON(t, srv, http.MethodPut, "/api/v1/library/editions/"+editionID+"/translations/"+staleVersion+"/chapters/1", bearer(writeKey), body)
 	expectFailure(t, resp, raw, http.StatusConflict, string(app.ErrRevisionConflict))
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/editions/"+editionID+"/translations/"+staleVersion+"/finalize", bearer(writeKey), nil)
+	expectFailure(t, resp, raw, http.StatusConflict, string(app.ErrRevisionConflict))
+	resp, raw = doJSON(t, srv, http.MethodPost, "/api/v1/library/editions/"+editionID+"/translations/"+versionID+"/finalize", bearer(writeKey), nil)
+	if expectSuccess(t, resp, raw)["status"] != "approved" {
+		t.Fatal("approval replay changed")
+	}
 }
 
 func TestLibraryAPIPathContainment(t *testing.T) {

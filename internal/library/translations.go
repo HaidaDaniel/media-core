@@ -192,9 +192,15 @@ func (s *Store) translationVersionByID(ctx context.Context, id string) (Translat
 	if !validSourceID(id) {
 		return TranslationVersion{}, fmt.Errorf("%w: invalid translation version id %q", ErrUnsafePath, id)
 	}
+	return loadTranslationVersion(ctx, s.db, id)
+}
+
+func loadTranslationVersion(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, id string) (TranslationVersion, error) {
 	var v TranslationVersion
 	var run, finalized sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
+	err := q.QueryRowContext(ctx, `SELECT id, edition_id, language, source_id, source_revision,
 		COALESCE(translator_run_id, ''), origin, status, created_at, updated_at, finalized_at
 		FROM translation_versions WHERE id = ?`, id).Scan(
 		&v.ID, &v.EditionID, &v.Language, &v.SourceID, &v.SourceRevision, &run, &v.Origin, &v.Status, &v.CreatedAt, &v.UpdatedAt, &finalized)
@@ -284,19 +290,61 @@ func (s *Store) PutTranslationChapter(ctx context.Context, versionID string, num
 	if err := s.CheckStorage(); err != nil {
 		return TranslationChapter{}, err
 	}
+	return s.commitTranslationChapter(ctx, v, number, expected, blobSHA)
+}
+
+// The blob is staged. The earlier version and hash checks were advisory.
+func (s *Store) commitTranslationChapter(ctx context.Context, v TranslationVersion, number int, expected, blobSHA string) (TranslationChapter, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TranslationChapter{}, err
+	}
+	defer tx.Rollback()
+	current, err := lockedTranslation(ctx, tx, v)
+	if err != nil {
+		return TranslationChapter{}, err
+	}
+	if current.Status != "draft" {
+		return TranslationChapter{}, fmt.Errorf("%w: version is %s", ErrTranslationConflict, current.Status)
+	}
+	var hash string
+	if err = tx.QueryRowContext(ctx, `SELECT source_sha256 FROM content_chapters
+  WHERE source_id=? AND revision_id=? AND number=?`, current.SourceID, current.SourceRevision, number).Scan(&hash); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return TranslationChapter{}, ErrRevisionNotFound
+		}
+		return TranslationChapter{}, err
+	}
+	if hash != expected {
+		return TranslationChapter{}, ErrRevisionConflict
+	}
+	var previous TranslationChapter
+	err = tx.QueryRowContext(ctx, `SELECT number,source_sha256,blob_sha256,status,updated_at
+ FROM translation_chapters WHERE version_id=? AND number=?`, v.ID, number).Scan(&previous.Number, &previous.SourceSHA256, &previous.BlobSHA256, &previous.Status, &previous.UpdatedAt)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return TranslationChapter{}, err
+	}
+	if err == nil && previous.Status == "draft" && previous.SourceSHA256 == expected && previous.BlobSHA256 == blobSHA {
+		return previous, nil
+	}
 	now := nowUTC()
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO translation_chapters
+	var updated int
+	if err := tx.QueryRowContext(ctx, `INSERT INTO translation_chapters
 		(version_id, number, source_sha256, blob_sha256, status, updated_at)
 		VALUES (?, ?, ?, ?, 'draft', ?)
 		ON CONFLICT (version_id, number) DO UPDATE SET
 			source_sha256 = excluded.source_sha256,
 			blob_sha256 = excluded.blob_sha256,
 			status = 'draft',
-			updated_at = excluded.updated_at`,
-		v.ID, number, expected, blobSHA, now); err != nil {
+			updated_at = excluded.updated_at RETURNING number`,
+		v.ID, number, expected, blobSHA, now).Scan(&updated); err != nil {
 		return TranslationChapter{}, fmt.Errorf("library: store translation chapter: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE translation_versions SET updated_at = ? WHERE id = ?`, now, v.ID); err != nil {
+	var id string
+	if err := tx.QueryRowContext(ctx, `UPDATE translation_versions SET updated_at = ? WHERE id = ? AND status='draft' RETURNING id`, now, v.ID).Scan(&id); err != nil {
+		return TranslationChapter{}, err
+	}
+	if err := s.commitOnStorage(tx); err != nil {
 		return TranslationChapter{}, err
 	}
 	return TranslationChapter{Number: number, SourceSHA256: expected, BlobSHA256: blobSHA, Status: "draft", UpdatedAt: now}, nil
@@ -443,96 +491,91 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 	if v.Status != "draft" {
 		return TranslationVersion{}, fmt.Errorf("%w: version is %s", ErrTranslationConflict, v.Status)
 	}
-	var current sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT current_revision FROM content_sources WHERE id = ?`, v.SourceID).Scan(&current); err != nil {
-		return TranslationVersion{}, err
-	}
-	if !current.Valid || current.String != v.SourceRevision {
-		return TranslationVersion{}, fmt.Errorf("%w: source advanced past the translation's bound revision", ErrRevisionConflict)
-	}
-	sourceHashes := map[int]string{}
-	rows, err := s.db.QueryContext(ctx, `SELECT number, source_sha256 FROM content_chapters
-		WHERE source_id = ? AND revision_id = ?`, v.SourceID, v.SourceRevision)
+	return s.approveDraft(ctx, v)
+}
+
+// The store opens immediate transactions. Read the winning row and
+// bound source under the same write lock as the chapter or approval.
+// A completed approval is replayable even after a later source update.
+func lockedTranslation(ctx context.Context, tx *sql.Tx, snapshot TranslationVersion) (TranslationVersion, error) {
+	v, err := loadTranslationVersion(ctx, tx, snapshot.ID)
 	if err != nil {
 		return TranslationVersion{}, err
 	}
-	for rows.Next() {
-		var number int
-		var hash string
-		if err := rows.Scan(&number, &hash); err != nil {
-			rows.Close()
+	if v.EditionID != snapshot.EditionID || v.SourceID != snapshot.SourceID || v.SourceRevision != snapshot.SourceRevision {
+		return TranslationVersion{}, ErrRevisionConflict
+	}
+	if v.Status == "draft" {
+		var current sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT current_revision FROM content_sources WHERE id=? AND edition_id=?`, v.SourceID, v.EditionID).Scan(&current); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return TranslationVersion{}, ErrRevisionConflict
+			}
 			return TranslationVersion{}, err
 		}
-		sourceHashes[number] = hash
+		if !current.Valid || current.String != v.SourceRevision {
+			return TranslationVersion{}, fmt.Errorf("%w: source advanced past the translation's bound revision", ErrRevisionConflict)
+		}
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return TranslationVersion{}, err
-	}
-	chapters, err := s.translationChapterRows(ctx, v.ID)
+	return v, nil
+}
+
+func (s *Store) approveDraft(ctx context.Context, snapshot TranslationVersion) (TranslationVersion, error) {
+	dir, err := s.layout.ensureTranslationDir(snapshot.EditionID, snapshot.ID)
 	if err != nil {
 		return TranslationVersion{}, err
 	}
-	stored := map[int]string{}
-	for _, c := range chapters {
-		if c.Status == "stale" {
-			return TranslationVersion{}, fmt.Errorf("%w: version has stale chapters", ErrNotReady)
-		}
-		stored[c.Number] = c.SourceSHA256
-	}
-	for number, hash := range sourceHashes {
-		if stored[number] != hash {
-			return TranslationVersion{}, fmt.Errorf("%w: chapter %d is missing", ErrNotReady, number)
-		}
-	}
-	for number := range stored {
-		if _, ok := sourceHashes[number]; !ok {
-			return TranslationVersion{}, fmt.Errorf("%w: chapter %d is not in the source revision", ErrNotReady, number)
-		}
-	}
-	now := nowUTC()
-	// A filesystem failure (including a symlinked version directory) must
-	// leave the version in draft before any transaction starts.
-	dir, err := s.layout.ensureTranslationDir(v.EditionID, v.ID)
-	if err != nil {
-		return TranslationVersion{}, err
-	}
-	approved := v
-	approved.Status = "approved"
-	approved.UpdatedAt = now
-	approved.FinalizedAt = now
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return TranslationVersion{}, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE translation_versions SET status = 'approved', finalized_at = ?, updated_at = ?
-		WHERE id = ? AND status = 'draft'`, now, now, v.ID)
+	v, err := lockedTranslation(ctx, tx, snapshot)
 	if err != nil {
 		return TranslationVersion{}, err
 	}
-	affected, err := res.RowsAffected()
+	if v.Status == "approved" || v.Status == "published" {
+		return v, nil
+	}
+	if v.Status != "draft" {
+		return TranslationVersion{}, ErrTranslationConflict
+	}
+
+	// Match both cardinalities and every (number, source hash) pair. Numbers
+	// may be sparse. A missing or extra chapter prevents whole-book approval.
+	var complete bool
+	var count int64
+	err = tx.QueryRowContext(ctx, `SELECT r.chapter_count,r.chapter_count=(SELECT COUNT(*) FROM content_chapters WHERE source_id=r.source_id AND revision_id=r.revision_id)
+ AND r.chapter_count=(SELECT COUNT(*) FROM translation_chapters WHERE version_id=?)
+ AND r.chapter_count=(SELECT COUNT(*) FROM content_chapters c JOIN translation_chapters t
+ ON c.number=t.number AND c.source_sha256=t.source_sha256
+ WHERE c.source_id=r.source_id AND c.revision_id=r.revision_id AND t.version_id=? AND t.status='draft')
+ FROM content_revisions r WHERE r.source_id=? AND r.revision_id=?`, v.ID, v.ID, v.SourceID, v.SourceRevision).Scan(&count, &complete)
 	if err != nil {
 		return TranslationVersion{}, err
 	}
-	if affected == 0 {
-		// A concurrent finalize won. Only the winner owns the manifest; this
-		// path is an idempotent read and never rewrites it.
-		var status string
-		if err := tx.QueryRowContext(ctx, `SELECT status FROM translation_versions WHERE id = ?`, v.ID).Scan(&status); err != nil {
-			return TranslationVersion{}, err
-		}
-		if status != "approved" && status != "published" {
-			return TranslationVersion{}, fmt.Errorf("%w: version is %s", ErrTranslationConflict, status)
-		}
-		if err := s.commitOnStorage(tx); err != nil {
-			return TranslationVersion{}, err
-		}
-		return s.translationVersionByID(ctx, v.ID)
+	if !complete {
+		return TranslationVersion{}, fmt.Errorf("%w: translation does not match the complete source inventory", ErrNotReady)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE translation_chapters SET status = 'approved', updated_at = ?
-		WHERE version_id = ? AND status = 'draft'`, now, v.ID); err != nil {
+	now := nowUTC()
+	approved := v
+	approved.Status = "approved"
+	approved.UpdatedAt = now
+	approved.FinalizedAt = now
+	var id string
+	if err = tx.QueryRowContext(ctx, `UPDATE translation_versions SET status='approved',finalized_at=?,updated_at=?
+ WHERE id=? AND status='draft' RETURNING id`, now, now, v.ID).Scan(&id); err != nil {
 		return TranslationVersion{}, err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE translation_chapters SET status = 'approved', updated_at = ?
+		WHERE version_id = ? AND status = 'draft'`, now, v.ID)
+	if err != nil {
+		return TranslationVersion{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return TranslationVersion{}, err
+	} else if n != count {
+		return TranslationVersion{}, ErrNotReady
 	}
 	if err := s.writeTranslationManifest(dir, approved); err != nil {
 		// The rename can succeed just before a storage check fails.
@@ -544,7 +587,7 @@ func (s *Store) FinalizeTranslationVersion(ctx context.Context, editionID, versi
 		s.restoreDraftManifestIfDraft(context.WithoutCancel(ctx), dir, v)
 		return TranslationVersion{}, err
 	}
-	return s.translationVersionByID(ctx, v.ID)
+	return approved, nil
 }
 
 // restoreDraftManifestIfDraft acquires the database write lock, re-checks
@@ -569,6 +612,10 @@ func (s *Store) restoreDraftManifestIfDraft(ctx context.Context, dir string, v T
 	// The database write lock prevents replacing a concurrent winner.
 	pinned, err := s.layout.translationDir(v.EditionID, v.ID)
 	if err != nil || pinned != dir {
+		return
+	}
+	v, err = loadTranslationVersion(ctx, tx, v.ID)
+	if err != nil || v.Status != "draft" {
 		return
 	}
 	if err := writeCheckedJSON(filepath.Join(pinned, "translation.json"), translationManifest(v), s.layout.mount.checkAnchor); err != nil {
