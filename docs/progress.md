@@ -2,7 +2,13 @@
 
 ### 0249 · Unresolved manual checks
 
-In progress. Distinguish readback from a newly requested scan.
+Done. The subscription status now distinguishes an unresolved lost scan from a new check. A readback acknowledges the missing result without another upstream scan. A new check requires an explicit action with a fresh revision.
+
+The packaged Watcher test had observed only one scan at the second click. With the separate review label it observed one dispatch through refresh and acknowledgement, then exactly two after a new check. Concurrent click and cooldown checks passed. TestWatchChangeLostScan also covered duplicate GETs and rejected stale commands. Planning, Go app and HTTP packages, typechecking and both browser tests passed with local fixtures.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798627318443-23o1dm","status":"done","commitIds":["201c979fe155c676a9f927ac274a14d3e2bb84a4","6f14fc99c8854944f7aacd5bc9050e27ee8b9165"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. The subscription status now distinguishes an unresolved lost scan from a new check. A readback acknowledges the missing result without another upstream scan. A new check requires an explicit action with a fresh revision.","evidence":["evidence-1798627350681-zctswp","evidence-1798627350685-2jtxm3","evidence-1798627350687-t65t2w","evidence-1798627350690-wkdhxt"],"diffId":"candidate:0556a00464809732622393afcfb9a3187bad5818d19a1ac5f8d7e9458807d353"}
+```
 
 ### 0163 · Published translations in Content and Reader
 

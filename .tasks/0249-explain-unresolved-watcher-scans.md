@@ -1,6 +1,6 @@
 # Task 0249 - Explain unresolved Watcher scans before another explicit check
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
