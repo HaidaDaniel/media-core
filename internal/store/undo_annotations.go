@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/HaidaDaniel/media-core/internal/domain"
 )
@@ -42,7 +43,9 @@ func (d *Database) planTagUndo(ctx context.Context, tx *sql.Tx, p *undoPlan) err
 	if err != nil {
 		return err
 	}
-	if normalized, err := NormalizeTagName(name); err != nil || normalized != name {
+	// The dictionary key was normalized at insertion. A second NFKC
+	// pass after case folding can compose a different key.
+	if name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxTagNameRunes {
 		return ErrUndoUnsupported
 	}
 	active, err := activeAssignmentTx(ctx, tx, tag, col, id)

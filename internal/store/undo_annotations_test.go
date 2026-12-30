@@ -160,3 +160,33 @@ func TestUndoNote(t *testing.T) {
 	}
 	t.Log("reopened at revision 5 with all fields restored, same-text later revision blocked undo, nine revisions retained")
 }
+
+func TestUndoTagUnicode(t *testing.T) {
+	db := openMigrated(t, t.TempDir())
+	defer db.Close()
+	e := undoFixture(t, db)
+	now := libraryNow()
+	const raw = "ß\u0301"
+	name, _ := NormalizeTagName(raw)
+	other, _ := NormalizeTagName(name)
+	if name == other {
+		t.Fatal("fixture needs two distinct keys")
+	}
+	e = mustAttachEditionTag(t, db, now, e, e.Revision, name)
+	e = mustAttachEditionTag(t, db, now, e, e.Revision, raw)
+	p, err := db.PreviewUndo(t.Context(), getHigh(t, db))
+	if err != nil || p.Current.Value != name {
+		t.Fatal(p, err)
+	}
+	e = checkUndo(t, db, "unicode-detach")
+	if len(e.Tags) != 1 || e.Tags[0] != other {
+		t.Fatal(e.Tags)
+	}
+	e = mustAttachEditionTag(t, db, now, e, e.Revision, raw)
+	e = mustDetachEditionTag(t, db, now, e, e.Revision, raw)
+	e = checkUndo(t, db, "unicode-restore")
+	if len(e.Tags) != 2 || !((e.Tags[0] == name && e.Tags[1] == other) || (e.Tags[0] == other && e.Tags[1] == name)) {
+		t.Fatal(e.Tags)
+	}
+	t.Logf("recovered %q and preserved %q", name, other)
+}

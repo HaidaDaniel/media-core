@@ -1,6 +1,6 @@
 # Task 0243 - Undo tags, notes and ratings using immutable prior evidence
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation
