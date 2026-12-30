@@ -298,6 +298,46 @@ func planTitleUndo(ctx context.Context, tx *sql.Tx, p *undoPlan, current catalog
 	if m.empty() {
 		return m, UndoUnavailable("manual_titles")
 	}
+	// A titleless edition inherits the work's preferred title. Include
+	// the parent revision in the confirmation guard on either transition.
+	active := len(current.titles)
+	restored := active - len(m.Retire) + len(m.Add)
+	p.Current.Kind, p.Restore.Kind = target, target
+	if target == "edition" && (active == 0 || restored == 0) {
+		var inherited string
+		err = tx.QueryRowContext(ctx, `SELECT w.revision,t.text FROM works w JOIN work_titles t ON t.work_id=w.id
+ WHERE w.id=? AND t.preferred=1 AND t.retired_at IS NULL`, p.Target.WorkID).Scan(&p.Target.ParentRevision, &inherited)
+		if errors.Is(err, sql.ErrNoRows) || len(inherited) > 1024 {
+			return m, UndoUnavailable("manual_titles")
+		}
+		if err != nil {
+			return m, err
+		}
+		if active == 0 {
+			p.Current.Value, p.Current.Kind = inherited, "work"
+		}
+		if restored == 0 {
+			p.Restore.Value, p.Restore.Kind = inherited, "work"
+		}
+	}
+	// A change to an alias alone leaves the display title intact.
+	if p.Current.Value == "" || p.Restore.Value == "" {
+		var preferred string
+		query := "SELECT text FROM " + target + "_titles WHERE " + target + "_id=? AND retired_at IS NULL AND preferred=1"
+		err = tx.QueryRowContext(ctx, query, id).Scan(&preferred)
+		if errors.Is(err, sql.ErrNoRows) || len(preferred) > 1024 {
+			return m, UndoUnavailable("manual_titles")
+		}
+		if err != nil {
+			return m, err
+		}
+		if p.Current.Value == "" {
+			p.Current.Value = preferred
+		}
+		if p.Restore.Value == "" {
+			p.Restore.Value = preferred
+		}
+	}
 	return m, nil
 }
 

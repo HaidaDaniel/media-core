@@ -20,10 +20,11 @@ var (
 // Only this selector comes back from the caller. Rebuild the compensation
 // from the event and retained rows on every confirmation.
 type UndoTarget struct {
-	Seq       int64  `json:"seq"`
-	WorkID    string `json:"work_id"`
-	EditionID string `json:"edition_id,omitempty"`
-	Revision  int64  `json:"revision"`
+	ParentRevision int64  `json:"parent_revision,omitempty"`
+	Seq            int64  `json:"seq"`
+	WorkID         string `json:"work_id"`
+	EditionID      string `json:"edition_id,omitempty"`
+	Revision       int64  `json:"revision"`
 }
 
 // Use pointer fields for optional progress attributes so an explicitly

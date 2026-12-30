@@ -225,3 +225,38 @@ func TestUndoCatalogPartial(t *testing.T) {
 		t.Log("unchanged aliases", len(after.Titles)-1, "revision", after.Revision, "no receipt")
 	}
 }
+
+func TestUndoCatalogInherited(t *testing.T) {
+	db := openMigrated(t, t.TempDir())
+	defer db.Close()
+	now, ctx := libraryNow(), t.Context()
+	w := mustWork(t, db, now, "First")
+	w = mustWorkAddTitle(t, db, w, "Second")
+	e, w := mustEdition(t, db, now, w, domain.KindManga)
+	e, err := db.AddEditionTitle(ctx, now, e.ID, e.Revision, TitleInput{Text: "Override", Kind: domain.TitleOriginal, Provenance: "manual"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := db.PreviewUndo(ctx, getHigh(t, db))
+	if err != nil || p.Current.Value != "Override" || p.Restore.Kind != "work" || p.Restore.Value != "First" || p.Target.ParentRevision != w.Revision {
+		t.Fatal(p, err)
+	}
+	if _, err = db.SetPreferredWorkTitle(ctx, now, w.ID, w.Revision, w.Titles[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	high := getHigh(t, db)
+	if _, err = db.ApplyUndo(ctx, now, p.Target, undoJournal("inherit")); !errors.Is(err, ErrUndoStale) || getHigh(t, db) != high {
+		t.Fatal(err)
+	}
+	fresh, err := db.PreviewUndo(ctx, p.Target.Seq)
+	if err != nil || fresh.Restore.Value != "Second" {
+		t.Fatal(err, fresh)
+	}
+	if _, err = db.ApplyUndo(ctx, now, fresh.Target, undoJournal("inherit")); err != nil {
+		t.Fatal(err)
+	}
+	if e, err = db.GetEdition(ctx, e.ID); err != nil || len(e.Titles) != 0 {
+		t.Fatal(e, err)
+	}
+	t.Log("Override to First blocked after rename, fresh confirmation inherits Second")
+}

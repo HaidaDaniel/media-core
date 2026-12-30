@@ -311,7 +311,9 @@ text or quotations. A newer revision conflicts even for identical text.
 ### Undoing catalog corrections
 
 A preview of manual titles includes the inverse title transitions with
-target, ID and text. An unaffected alias stays active. Restoring a retired
+target, ID and text. If an edition inherits a display title on either side,
+the preview shows the work title and binds parent_revision to confirmation.
+An unaffected alias stays active. Restoring a retired
 title creates a fresh row from retained evidence. Older rows remain retired.
 Ambiguous names, provider evidence, discoveries, unsupported relationships
 and combined edition creation require manual correction. Reasons include
