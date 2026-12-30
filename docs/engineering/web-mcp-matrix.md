@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **97 operation rows** (70 mapped and 27 pending) covering every registered browser-visible product route in
+The snapshot contains **97 operation rows** (72 mapped and 25 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across all production Go files under `internal/httpapi`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
@@ -24,11 +24,11 @@ actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows ma
 
 ## MCP surface at this snapshot
 
-With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238 and 0237 mapped, the MCP surface is **49 tools** including **31 read-only** and **18 write** tools. The live in-memory
+With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238, 0237 and 0240 mapped, the MCP surface is **50 tools** including **32 read-only** and **18 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
 
-Read-only tools: `get_reading_position`, `list_bookmarks`, `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `read_translation` (actions `versions`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
+Read-only tools: `export_book` (actions `preview`, `chunk`), `get_reading_position`, `list_bookmarks`, `get_artwork_image`, `get_artwork_preview`, `get_book_status` (typed composition), `get_change`, `get_edition`, `get_history`, `get_library_edition`, `get_library_job`, `get_library_source`, `get_library_status`, `get_library_translation_progress`, `get_library_work`, `get_release_binding`, `get_watch_history`, `get_watch_status`, `get_work`, `list_activity`, `list_artwork_providers`, `list_changes`, `list_library_translations`, `list_pending_imports`, `list_related`, `list_releases`, `list_watches`, `read_original` (actions `toc`, `chapter`), `read_translation` (actions `versions`, `chapter`), `resolve_addition`, `search_artwork`, `search_library`.
 
 | Write tool | Actions |
 | --- | --- |
@@ -84,7 +84,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -215,8 +215,8 @@ confirmation, and note strings are in each row of the fixture.
 | `op.library.bookmark.list` | Reader bookmarks | `GET /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ListBookmarks` | `list_bookmarks` | read, none | TestReadingPositionParity | `0237` |
 | `op.library.bookmark.add` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `add` | write, Explicit add | TestReadingPositionParity | `0237` |
 | `op.library.bookmark.retire` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `retire` | write, Explicit removal | TestReadingPositionParity | `0237` |
-| `op.library.book_export.preview` | Reader → Скачать книгу | `POST /api/v1/library-browser/editions/{id}/book-export/preview` | `Service.PreviewBookExport` | — (pending `0240`) | read, Preview | TestBookExport / TestBookExportPlan | `0240` |
-| `op.library.book_export.download` | Reader → Скачать книгу | `POST /api/v1/library-browser/editions/{id}/book-export` | `Service.ExportBook` | — (pending `0240`) | read, Explicit export permission | TestBookExport / TestBookExportPlan | `0240` |
+| `op.library.book_export.preview` | Reader → Скачать книгу | `POST /api/v1/library-browser/editions/{id}/book-export/preview` | `Service.PreviewBookExport` | `export_book` / `preview` | read, Preview | TestBookExportParity | `0240` |
+| `op.library.book_export.download` | Reader → Скачать книгу | `POST /api/v1/library-browser/editions/{id}/book-export` | `Service.ExportBook` | `export_book` / `chunk` | read, Explicit export permission | TestBookExportParity | `0240` |
 
 ### Watch
 
@@ -325,8 +325,8 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.library.bookmark.list` | Session. Up to 64 active names and verified coordinates with outdated version indication. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.list` | `0237` |
 | `op.library.bookmark.add` | Session and CSRF. Request ID, bookmark set revision, label and verified anchor. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.add` | `0237` |
 | `op.library.bookmark.retire` | Session and CSRF. Request ID, bookmark set revision and active bookmark ID. | Invalid coordinates, edition mismatch or stale set rejected. Retries preserve the original receipt. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.bookmark.retire` | `0237` |
-| `op.library.book_export.preview` | Session and CSRF. Exact source revision, optional published version, range of at most 128 positions and format. Lists omissions. | No substitution of drafts or missing content. Deny stale preview or permission before emitting any file bytes. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.book_export.preview` | `0240` |
-| `op.library.book_export.download` | Separate rights confirmation, matching five-minute session preview and explicit acceptance of any omissions. Up to 8 MiB. | No substitution of drafts or missing content. Deny stale preview or permission before emitting any file bytes. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.book_export.download` | `0240` |
+| `op.library.book_export.preview` | Web session and CSRF or authenticated MCP owner. Exact source revision, optional published version, range of at most 128 positions and format. Lists omissions. | No substitution of drafts or missing content. Deny stale preview or permission before emitting any file bytes. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.book_export.preview` | `0240` |
+| `op.library.book_export.download` | Separate rights confirmation, matching five-minute caller-bound preview and explicit acceptance of any omissions. Up to 8 MiB. | No substitution of drafts or missing content. Deny stale preview or permission before emitting any file bytes. | `tests/contracts/fixtures/web_mcp_inventory.json#op.library.book_export.download` | `0240` |
 | `op.watch.overview` | Session-gated; reads configured Watcher client; bounded overview of watch links and publication status; offline handled explicitly. | Unavailable Watcher reported as outage, never as empty list; missing session 401. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.overview` | `0218` |
 | `op.watch.history` | Session-gated; edition/source path; reads logged checks/chapter observations bounded by 22s request context; loads on demand without scanning. | Unavailable Watcher reported as explicit outage/missing log; removed watch distinguished; late result for another work discarded. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.history` | `0218` |
 | `op.watch.preview` | Strict watch JSON <=64 KiB rejecting duplicate keys, unknown keys, null values, uppercase keys and trailing values; edition/source title decisions validated; watcher timeout bounded 25s. | Invalid body returns 400 'invalid watch request'; denied candidate reported and manual confirmation remains possible; ambiguous replies preserve request ID. | `tests/contracts/fixtures/web_mcp_inventory.json#op.watch.preview` | pending `0221` |
@@ -410,7 +410,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0227` | Reduce MCP description and response overhead for every client | Cross-client schema/description reduction and paging polish | Must preserve equal product access and validations for every client. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
 | `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |
-| `0240` | Share verified book exports via MCP | Future MCP export retrieval | Depends on 0239 and 0238. |
 | `0242` | Manage explicit access and locks from both clients | Optional explicit profiles and write-lock controls | Opt-in only; never auto-assign a restricted profile. |
 
 ## Composed flows

@@ -68,7 +68,13 @@ func TestBookExportPlan(t *testing.T) {
 		}
 	}
 	req := BookExportRequest{Selection: in, AuthorizeExport: true, Token: preview(in).Token}
+	if err := svc.ValidateBookExport(ctx, caller, id, req); err != nil {
+		t.Fatal(err)
+	}
 	now = now.Add(5 * time.Minute)
+	if err := svc.ValidateBookExport(ctx, caller, id, req); err == nil {
+		t.Fatal("expired continuation")
+	}
 	denied(req, ErrForbidden)
 	req.Token = preview(in).Token
 	order.Entries[0], order.Entries[1] = order.Entries[1], order.Entries[0]

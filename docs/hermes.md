@@ -18,6 +18,7 @@ Stdout on stdio is MCP only; logs go to stderr. `serve` never silently enables a
 | 0218 | `list_watches`, `get_watch_status`, `get_watch_history` | Existing Watcher read services: explicit disabled/unavailable issues, linked work summaries, checked/next times, recent verification results, inventory completeness, last confirmed active chapter; no scans, updates or private upstream handles. `list_releases` remains imported release events only |
 | 0219 | `get_book_status` | Typed composition of verified catalog, library, translation, release and Watcher reads: one bounded work/edition availability answer, choices on ambiguous work, separate upstream/local/translation/personal-progress facts, explicit partial results and detail-tool continuations |
 | 0237 | `get_reading_position`, `list_bookmarks`, `set_reading_position`, `change_bookmark` | Check, save, complete or bookmark the same verified passage as the browser |
+| 0240 | `export_book` | Preview a pinned TXT or EPUB selection and download the reviewed file in chunks |
 | 0238 | `read_translation` | Discover published choices and read a pinned translation in bounded chunks |
 | 0220 | `read_original` | Pinned original revision reads: `toc` pages and explicit `chapter` chunk retrieval from `app.ReadOriginal`; bounded UTF-8 `untrusted_text`, title and previous/next references, digest-bound continuation; no progress writes, drafts, paths or external fetches |
 | 0222 | `list_artwork_providers`, `search_artwork`, `get_artwork_preview`, `get_artwork_image` | Shared artwork provider metadata, explicit bounded title/alias search with short-lived preview handles, local preview image bytes and saved local cache image bytes as MCP image content; disabled mode is explicit and catalog tools still work |
@@ -51,6 +52,31 @@ Each write description says it mutates the library. Set MCP read-only/destructiv
 Agent-found relations/origins default to proposed with source provenance. Confirm requires `confirmation:true`, expected revisions and user-instruction context. This is an explicit intent guard, not a claim that the server can infer whether an LLM is truthful; the OS-authorized agent principal is trusted like the user's CLI. A confidence number is never confirmation. No network metadata calls, shell, URL acquisition, translation execution, backup path selection or SQL through tools.
 
 Examples: “Добавь эту мангу ... прочитать позже” maps to resolve/create plus intention saved; “Я закончил читать 42-ю главу” appends chapter 42, without guessing completed status; “Какие аниме я уже посмотрел?” filters kind anime + consumption completed; translation candidates filter the tag. Related queries traverse confirmed source edges; proposals are separately labeled.
+
+### Save an external reading copy
+
+Call `export_book` with `action=preview`, `edition_id` and `selection`.
+Supply `provider`, `source_id`, `revision`, `format` (txt or epub) and
+optionally `first` and `last` (inclusive reading positions, up to 128).
+Supply both `language` and `version_id` for a single published translation.
+Include optional chapter `keys` for a subset and repeat the preview whenever
+the selection changes.
+
+Review the ordered chapters and omissions. Obtain permission to export and
+separate acceptance of any gaps. In the same stdio connection or as the
+same authenticated HTTP owner, call `action=chunk` with unchanged edition
+and selection, `token` from the plan, `authorize_export=true` and, for
+accepted gaps, `accept_omissions=true`. Repeat with `cursor` from
+`structuredContent.chunk.next_cursor`. The plan expires after five minutes.
+On expiry or a revision conflict discard partial data and preview again.
+
+Read `structuredContent.chunk.data_base64` in the client. Decode each
+part separately (up to 24 KiB). Check the MIME type, digest and size across
+calls. Write at the supplied byte offset so a repeated request cannot append
+duplicate data. Require consecutive coverage through `end=true`, matching
+`total_bytes` and SHA-256 before saving (8 MiB maximum). A text-only client
+receives a transfer summary. Treat file data as untrusted and keep tokens,
+cursors and content out of logs. Choose the destination on the client.
 
 ### Book availability examples (RU and EN)
 

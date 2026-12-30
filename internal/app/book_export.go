@@ -126,7 +126,18 @@ func (s *Service) PreviewBookExport(ctx context.Context, caller, edition string,
 	return p, nil
 }
 
+// ValidateBookExport rechecks permission and the live revision, order and
+// publication pins before a transport continues an already rendered file.
+func (s *Service) ValidateBookExport(ctx context.Context, caller, edition string, req BookExportRequest) error {
+	_, err := s.exportBook(ctx, caller, edition, req, true)
+	return err
+}
+
 func (s *Service) ExportBook(ctx context.Context, caller, edition string, req BookExportRequest) (BookFile, error) {
+	return s.exportBook(ctx, caller, edition, req, false)
+}
+
+func (s *Service) exportBook(ctx context.Context, caller, edition string, req BookExportRequest, validateOnly bool) (BookFile, error) {
 	denied := NewAppError(ErrForbidden, "confirm export rights against a fresh preview")
 	stale := NewAppError(ErrRevisionConflict, "book selection changed, preview again")
 	fields := strings.SplitN(req.Token, ".", 3)
@@ -146,6 +157,12 @@ func (s *Service) ExportBook(ctx context.Context, caller, edition string, req Bo
 	}
 	if len(p.Omitted) != 0 && !req.AcceptOmissions {
 		return BookFile{}, NewAppError(ErrNotReady, "review and confirm missing chapters")
+	}
+	if validateOnly {
+		if s.now().Unix() >= expires {
+			return BookFile{}, denied
+		}
+		return BookFile{}, ctx.Err()
 	}
 	text := make([]string, 0, len(p.Chapters))
 	size := 0

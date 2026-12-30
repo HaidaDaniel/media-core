@@ -24,6 +24,7 @@ type Server struct {
 	runtime RuntimeConfig
 	watcher *watcher.Client
 	artwork *artworkRuntime
+	books   bookTransfer
 }
 
 // registeredTools is the tool surface the server exposes, recorded at
@@ -64,6 +65,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	RegisterBookStatusTools(s)
 	RegisterReaderTools(s)
 	registerReadingPositions(s)
+	registerBookExport(s)
 	RegisterArtworkReadTools(s)
 	RegisterCatalogWriteTools(s)
 	RegisterReadingTools(s)
@@ -110,7 +112,7 @@ func (s *Server) Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser) 
 // Serve runs the protocol over an arbitrary SDK transport (the stdio
 // streams in production, an in-memory pipe in tests).
 func (s *Server) Serve(ctx context.Context, t mcpsdk.Transport) error {
-	err := s.srv.Run(context.WithValue(ctx, transportKey{}, domain.MCPStdio), t)
+	err := s.srv.Run(context.WithValue(stdioExportContext(ctx), transportKey{}, domain.MCPStdio), t)
 	if errors.Is(err, io.EOF) {
 		return nil
 	}

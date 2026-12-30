@@ -1,7 +1,7 @@
 # Task 0240 - Share verified book exports over MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -27,6 +27,8 @@ Give full MCP clients the same explicit EPUB and TXT selection and bytes without
 
 ## Files allowed to edit
 
+- internal/app/book_export.go
+- internal/app/book_export_test.go
 - internal/mcp/book_export.go
 - internal/mcp/book_export_test.go
 - internal/mcp/server.go
@@ -96,5 +98,6 @@ Give full MCP clients the same explicit EPUB and TXT selection and bytes without
 
 ## Notes
 
+- Reconciled before claim against 0168. Reuse its service permission and current plan validation for each chunk without regenerating all EPUB bytes each time. Add deterministic expiry coverage at the service clock.
 - Milestone: W8. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.
