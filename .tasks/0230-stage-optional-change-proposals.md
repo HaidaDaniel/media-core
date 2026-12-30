@@ -1,6 +1,6 @@
 # Task 0230 - Stage edits for optional proposal review
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: migration

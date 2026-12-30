@@ -2,7 +2,12 @@
 
 ### 0230 · Optional personal edit proposals
 
-In progress. Isolate proposals from library edits until an authorized decision.
+Done. TestChangeProposalsUpgrade failed before migration 0037, then checked a populated 36 → 37, rollback on index collision, repeated migration and reopen. Application, store and migrations packages passed. TestProposalRace verified an assistant could submit but could not approve. Two independent connections returned one receipt and two timeline events, 42 → 145 and rating 8 → 42 without rating after group undo. Retry after undo did not reapply. Export held one decision without request hash or raw input.
+TestProposalDecisions covered expired at 24 hours, rejected, manual 146 preserved, revoked grant stale, lock and pause, and an injected failure saving the decision. No partial edits. Independently observed by codex-review-230a. Submission and decision use local SQLite only. Reviewer probes TestReview230Opposed and TestReview230Page found one accepted decision, one conflicting decision, two pages of 10 and 2 for the owner and one visible submission for the assistant.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798643075048-cts4g3","status":"done","commitIds":["7b8d7f77ff2283782a97cc3449066a774bf1e3fb"],"provenance":{"owner":"codex-next","reviewer":"codex-review-230a","review":"review-1798643170777-ro2qg2"},"reviewFindings":[],"reason":"Done. TestChangeProposalsUpgrade failed before migration 0037, then checked a populated 36 \u2192 37, rollback on index collision, repeated migration and reopen. Application, store and migrations packages passed. TestProposalRace verified an assistant could submit but could not approve. Two independent connections returned one receipt and two timeline events, 42 \u2192 145 and rating 8 \u2192 42 without rating after group undo. Retry after undo did not reapply. Export held one decision without request hash or raw input.","evidence":["evidence-1798643143192-4k6jti","evidence-1798643154942-bm4wp8","evidence-1798643209783-ewm2o0"],"diffId":"candidate:3211f654f33103d07e46e11192eb86386740c7ef6a0cf0b07cc899efbfc807de"}
+```
 
 ### 0242 · Review MCP access in both clients
 
