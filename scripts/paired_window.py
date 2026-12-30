@@ -65,13 +65,17 @@ def read(root, filename, empty):
     return json.loads(path.read_bytes())
 
 
-@contextmanager
-def exclusive(root):
+def validate_root(root):
     info = root.lstat()
     require(root.resolve(strict=True) == root and stat.S_ISDIR(info.st_mode)
             and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700,
             "private_state_required")
-    fd = os.open(root / "window.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+
+
+@contextmanager
+def exclusive(root, filename="coordinator.lock"):
+    validate_root(root)
+    fd = os.open(root / filename, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
         require(stat.S_ISREG(os.fstat(fd).st_mode), "unsafe_lock")
         try:
@@ -112,9 +116,20 @@ class Window:
                                                last_success=last, **fields))
         return self.status()
 
-    def idle(self):
+    def remaining(self, deadline):
+        self.check()
+        if deadline is None:
+            return 25
+        seconds = deadline - self.clock()
+        require(seconds > 0, "deadline")
+        return min(25, seconds)
+
+    def active(self, unit, deadline=None):
+        return self.control.active(unit, timeout=self.remaining(deadline))
+
+    def idle(self, deadline=None):
         for name in JOBS:
-            require(not self.control.active(name), "busy_" + name)
+            require(not self.active(name, deadline), "busy_" + name)
         self.check()
 
     def restore(self, touched):
@@ -143,38 +158,37 @@ class Window:
 
     def capture(self, active):
         touched = []
-        start = self.clock()
+        deadline = self.clock() + self.seconds
         try:
             for unit in CONTROLLED:
-                self.idle()
-                require(self.clock() - start < self.seconds, "deadline")
-                require(self.control.active(unit) == (unit in active), "unit_changed")
+                self.idle(deadline)
+                require(self.active(unit, deadline) == (unit in active), "unit_changed")
                 if unit not in active:
                     continue
+                self.remaining(deadline)
                 touched.append(unit)
                 persist(self.root, "resume.json", touched)
-                self.check()
-                require(self.clock() - start < self.seconds, "deadline")
-                self.control.change("stop", unit)
-                require(not self.control.active(unit), "stop_" + unit)
-            self.idle()
+                self.control.change("stop", unit, timeout=self.remaining(deadline))
+                require(not self.active(unit, deadline), "stop_" + unit)
+            self.idle(deadline)
             for unit in CONTROLLED:
-                require(not self.control.active(unit), "unit_reappeared")
-            left = self.seconds - (self.clock() - start)
-            self.check()
+                require(not self.active(unit, deadline), "unit_reappeared")
+            self.remaining(deadline)
+            left = deadline - self.clock()
             require(left > 0, "deadline")
             data = self.backup("capture", left, self.check)
             self.check()
-            require(self.clock() - start <= self.seconds, "deadline")
+            self.remaining(deadline)
             require(data["status"] == "captured" and NAME.fullmatch(data["name"]), "capture_failed")
             return data["name"]
         finally:
             self.restore(touched)
 
     def execute(self, mode):
+        if mode == "status":
+            validate_root(self.root)
+            return self.status()
         with exclusive(self.root):
-            if mode == "status":
-                return self.status()
             try:
                 pending = read(self.root, "resume.json", [])
                 if pending != []:
@@ -188,28 +202,33 @@ class Window:
                 require(mode in ("preflight", "run"), "invalid_action")
                 require(mode == "preflight" or self.enabled is True, "disabled")
                 require(1 <= self.seconds <= 600, "invalid_deadline")
-                self.idle()
-                ready = self.backup("preflight", 1800, self.check)
-                require(ready["status"] == "ready", "preflight_failed")
-                active = [unit for unit in CONTROLLED if self.control.active(unit)]
-                for unit in WRITERS:
-                    if unit in active:
-                        self.control.healthy(unit)
-                self.idle()
-                if mode == "preflight":
-                    return {"status": "ready", "active": active}
-                self.report("running", "capture")
-                start = self.clock()
-                name = self.capture(active)
-                duration = self.clock() - start
-                self.check()
-                self.report("running", "verify", window_seconds=duration)
-                result = self.backup("verify", 3900, self.check, name)
-                self.check()
-                require(result["status"] == "verified" and result["name"] == name, "verification_failed")
-                return self.report("verified", "ok", window_seconds=duration, name=name)
+                with exclusive(self.root, "window.lock"):
+                    return self.cycle(mode)
             except Exception as error:
                 return self.report("failed", reason(error))
+
+    def cycle(self, mode):
+        self.idle()
+        ready = self.backup("preflight", 1800, self.check)
+        require(ready["status"] == "ready", "preflight_failed")
+        active = [unit for unit in CONTROLLED if self.control.active(unit)]
+        for unit in WRITERS:
+            if unit in active:
+                self.control.healthy(unit)
+        self.idle()
+        if mode == "preflight":
+            return {"status": "ready", "active": active}
+        self.report("running", "capture")
+        start = self.clock()
+        name = self.capture(active)
+        duration = self.clock() - start
+        self.check()
+        self.report("running", "verify", window_seconds=duration)
+        result = self.backup("verify", 3900, self.check, name)
+        self.check()
+        require(result["status"] == "verified" and result["name"] == name, "verification_failed")
+        return self.report("verified", "ok", window_seconds=duration, name=name)
+
 
 class Systemd:
     """The fixed optional timers may be absent. Fail closed on unknown states."""
@@ -217,13 +236,13 @@ class Systemd:
         self.env = env
 
     @staticmethod
-    def call(*args):
+    def call(*args, timeout=25):
         return subprocess.run(["/usr/bin/systemctl", "--no-ask-password", *args],
-                              capture_output=True, timeout=25, check=True, text=True).stdout
+                              capture_output=True, timeout=timeout, check=True, text=True).stdout
 
-    def active(self, name):
+    def active(self, name, timeout=25):
         require(name in CONTROLLED + JOBS, "unexpected_unit")
-        response = self.call("show", "--property=LoadState,ActiveState", name)
+        response = self.call("show", "--property=LoadState,ActiveState", name, timeout=timeout)
         values = dict(line.split("=", 1) for line in response.splitlines())
         if values == {"LoadState": "not-found", "ActiveState": "inactive"}:
             require(name != WRITERS[0], "web_unit_missing")
@@ -232,9 +251,9 @@ class Systemd:
                 values.get("ActiveState") in ("active", "inactive"), "check_unit_" + name)
         return values["ActiveState"] == "active"
 
-    def change(self, action, name):
+    def change(self, action, name, timeout=25):
         require(name in CONTROLLED and action in ("start", "stop"), "unexpected_control")
-        self.call(action, name)
+        self.call(action, name, timeout=timeout)
 
     def healthy(self, unit):
         # This tests listener readiness without requiring a session or a secret.

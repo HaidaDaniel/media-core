@@ -582,7 +582,9 @@ capacity or participation of all transfer tools have not been established.
   `/var/lib/media-core-paired/window.lock` for the entire duration of
   manual transfers and out-of-band jobs. For example, wrap each such
   command with `flock --shared --nonblock` on that path. The coordinator
-  takes the same lock exclusively without waiting. Uncoordinated copies,
+  takes the same lock exclusively without waiting. A separate
+  `coordinator.lock` serializes recovery with scheduled runs. Manual
+  transfers cannot block restart after a crash. Uncoordinated copies,
   remounts and outside service changes cannot be fenced by this program.
   An additional reader such as a stdio client can still cause capture to
   fail at the exclusive Go maintenance lock. Leave it alone and retry later.
@@ -592,8 +594,9 @@ The helper checks the identities, separate backing disks, paths, executable
 and free space. No unit transitions occur. Only an explicitly enabled
 `run` pauses running timers and writers and invokes v3 capture. The
 configured 1–600 second budget includes stopping time and limits the
-helper. Individual systemctl calls have a 25-second timeout. An in-flight
-transition or restart may exceed the capture budget. Measure the actual
+helper. Every stop and status call inside the window has a timeout of at most
+25 seconds or the remaining budget, whichever is shorter. Restoration still
+runs after expiration. OS delays or restart may exceed the capture budget. Measure the actual
 window on staging before authorizing any schedule.
 
 The coordinator durably records intent before each stop. It restarts

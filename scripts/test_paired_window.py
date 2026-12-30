@@ -21,11 +21,11 @@ class Fake:
         self.clock = 1
         self.healthy_now = True
 
-    def active(self, unit):
+    def active(self, unit, timeout=25):
         assert unit in w.CONTROLLED + w.JOBS
         return unit in self.running
 
-    def change(self, action, unit):
+    def change(self, action, unit, timeout=25):
         assert unit in w.CONTROLLED
         self.calls.append((action, unit))
         assert unit in json.loads((self.root / "resume.json").read_bytes())
@@ -224,3 +224,33 @@ class PairedWindowTests(unittest.TestCase):
             argv=runner.call_args.args[0]
             self.assertEqual(argv[-2:],["verify",NAME])
             self.assertNotIn("--apply-retention",argv)
+
+    def test_manual_transfer_after_crash_cannot_block_recovery(self):
+        self.reset((w.TIMERS[0], w.WRITERS[0]))
+        self.c.running.clear()
+        w.persist(self.root, "resume.json", list(self.c.original))
+        with (self.root / "window.lock").open("ab") as manual:
+            w.fcntl.flock(manual, w.fcntl.LOCK_SH)
+            self.assertEqual(self.window.execute("recover")["status"], "recovered")
+            self.assertEqual(self.c.running, self.c.original)
+            self.assertEqual(self.window.execute("run")["reason"], "busy_window_or_transfer")
+            self.assertNotIn("stop", dict(self.c.calls))
+        self.assertEqual(self.window.execute("recover")["status"], "idle")
+
+    def test_slow_query_does_not_extend_the_stopped_window(self):
+        self.window.seconds = 1
+        delays = []
+        original = self.c.active
+
+        def slow(unit, timeout=25):
+            if not self.c.running:
+                delays.append(timeout)
+                self.c.clock += 20
+            return original(unit)
+
+        self.c.active = slow
+        result = self.window.execute("run")
+        self.assertEqual(result["reason"], "deadline")
+        self.assertEqual(delays, [1])
+        self.assertEqual(self.c.running, self.c.original)
+        self.assertNotIn("capture", dict(self.c.calls))
