@@ -2,7 +2,12 @@
 
 ### 0242 · Review MCP access in both clients
 
-In progress. Test current status, preview, stale intent and owner recovery.
+Done. Initially get_access was unregistered. TestClientPolicyParity now starts full and unlocked on both paths, locks a work and refuses an obsolete pause. MCP cannot unlock. The web owner unlocked, paused and resumed with four events.
+TestAccessCredentials rejected reader self-assignment and reuse of an owner preview. The named full client assigned editor and paused. Web resumed with five events including both issuances. Revoked credentials returned HTTP 401. Independent observation by codex-review-242a. All five Go packages, tsc and 12 history tests passed. All 23 focused work tests passed after separating background status failures from mutation alerts. Explicit exceptions remain for CLI key management and web or CLI recovery. No live changes. Reviewer probe TestReview242Cross also rejected an outstanding MCP pause after a web lock and verified web unlocking during pause.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798642736463-wl580t","status":"done","commitIds":["2a388531765f437ac2166a4d2712e3f6903f80d8"],"provenance":{"owner":"codex-next","reviewer":"codex-review-242a","review":"review-1798642832780-ooxzk0"},"reviewFindings":[],"reason":"Done. Initially get_access was unregistered. TestClientPolicyParity now starts full and unlocked on both paths, locks a work and refuses an obsolete pause. MCP cannot unlock. The web owner unlocked, paused and resumed with four events.","evidence":["evidence-1798642802302-m9p37z","evidence-1798642802306-12ahgx","evidence-1798642815834-rr2vf2","evidence-1798642862938-l2ajp1"],"diffId":"candidate:cba17fe0eae99ac5b4374831ba642091564afbdc5bd4018d50c404973337ccc4"}
+```
 
 ### 0229 · Explicit MCP write policy
 

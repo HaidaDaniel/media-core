@@ -1,6 +1,6 @@
 # Task 0242 - Manage explicit access and locks from both clients
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
