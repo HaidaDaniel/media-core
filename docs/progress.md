@@ -1,5 +1,9 @@
 # Progress
 
+### 0171 · Large-book continuation and response measurements
+
+In progress. Collect a measured loopback baseline and delayed responses, verify rejection after session rotation and resume after server restart.
+
 ### 0170 · Compare verified reader publications
 
 Done. readerExport.spec.ts initially timed out looking for the comparison button. The packaged reader now offers comparison when two readable versions share a chapter key and a verified source. A modal isolates it from the reading surface.
