@@ -67,3 +67,44 @@ func TestClientProfileRecovery(t *testing.T) {
 	}
 	t.Log("populated export redacted, restart accepted, staged pair denied original, rotation accepted")
 }
+
+func TestClientProfileInPlaceRestore(t *testing.T) {
+	s := newTestService(t)
+	ctx := t.Context()
+	dir := filepath.Dir(s.db.Path())
+	c, token, err := s.db.ManageClient(ctx, "issue", store.ClientProfile{Name: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := backup.Create(ctx, backup.Options{StateDir: dir, DestDir: t.TempDir(), Name: "before-revoke"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.db.ManageClient(ctx, "revoke", store.ClientProfile{ID: c.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.db.AuthenticateClient(ctx, token); err == nil {
+		t.Fatal("revocation ineffective")
+	}
+	if err = s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = backup.Restore(ctx, backup.RestoreOptions{Archive: snap.Path, StateDir: dir, Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.AuthenticateClient(ctx, token); err == nil {
+		t.Fatal("revoked key revived by restore")
+	}
+	if _, _, err = db.ManageClient(ctx, "issue", store.ClientProfile{Name: "fresh"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.AuthenticateClient(ctx, token); err == nil {
+		t.Fatal("old key active after fresh issue")
+	}
+	t.Log("revoked token denied before and after forced restore, including after issuing a new key")
+}

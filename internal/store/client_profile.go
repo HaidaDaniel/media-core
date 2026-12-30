@@ -8,9 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"io"
-	"os"
-	"path/filepath"
+
 	"strings"
 	"time"
 	"unicode"
@@ -54,34 +52,19 @@ func (d *Database) clientVerifier(token string, create bool) ([]byte, error) {
 	if !strings.HasPrefix(token, ClientPrefix) || len(token) != len(ClientPrefix)+64 {
 		return nil, ErrClient
 	}
-	path := filepath.Join(filepath.Dir(d.path), "mcp-client.local")
+	// The database file is replaced by both restore paths. A sidecar
+	// in the same directory would survive an in-place restore and could
+	// re-enable a credential revoked after the snapshot.
+	const attr = "user.media_core_mcp_clients"
 	key := make([]byte, 32)
 	if create {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err == nil {
-			rand.Read(key)
-			_, err = f.Write(key)
-			if err == nil {
-				err = f.Sync()
-			}
-			closeErr := f.Close()
-			if err != nil || closeErr != nil {
-				return nil, ErrClient
-			}
-		} else if !errors.Is(err, os.ErrExist) {
-			return nil, ErrClient
+		rand.Read(key)
+		if err := unix.Lsetxattr(d.path, attr, key, unix.XATTR_CREATE); err != nil && !errors.Is(err, unix.EEXIST) {
+			return nil, errors.New("MCP client keys require user extended attributes on the state filesystem")
 		}
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, ErrClient
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() != int64(len(key)) {
-		return nil, ErrClient
-	}
-	if _, err = io.ReadFull(f, key); err != nil {
+	n, err := unix.Lgetxattr(d.path, attr, key)
+	if err != nil || n != len(key) {
 		return nil, ErrClient
 	}
 	mac := hmac.New(sha256.New, key)

@@ -1,6 +1,6 @@
 # Task 0228 - Add explicitly assigned client identities and optional profiles
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: migration

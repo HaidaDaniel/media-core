@@ -148,11 +148,12 @@ Full and admin have the complete product surface. The reserved reader, assistant
 and editor assignments remain unavailable until server enforcement is installed.
 No grant is inferred from model or vendor.
 
-The private state file `mcp-client.local` is created on issuance and excluded from
-application backups. Never copy it into a restored installation. Start with an
-empty destination, review the restored client list offline and revoke unneeded
-identities. Rotate retained IDs before reconnecting. History remains attributable
-even when credentials no longer work.
+Named credentials require user extended attributes on the state filesystem.
+The local verification key lives on the private SQLite file. Both restoring a
+pair and replacing the database in place invalidate named keys. Review the
+restored client list offline, revoke unneeded IDs and rotate retained IDs before
+reconnecting. A raw filesystem copy with extended attributes can revive old
+credentials. Use application backups. History remains attributable after rotation.
 
 ## Connection topologies
 

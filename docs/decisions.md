@@ -488,11 +488,13 @@ requires no data changes. Retain normal scrolling on unsupported browsers.
 
 Migration 0035 stores stable client IDs, explicit assignments, expiry and a
 purpose-specific verifier. A random 256-bit bearer is printed once by the local
-operator CLI. Only an HMAC-SHA256 verifier keyed by a private installation file
-enters SQLite. The readable export omits verifiers and labels. Restore to a
-fresh directory therefore needs deliberate rotation. Copying the entire state
-directory outside the backup protocol also copies the local key and can restore
-old grants. Keep that directory private.
+operator CLI. Only an HMAC-SHA256 verifier enters SQLite. Its random local key
+is a user extended attribute on the private database file. Named client keys
+require a state filesystem with user xattrs. Owner access is independent.
+Readable export omits verifiers and labels. Both official restore procedures
+install a new file without the attribute, including forced replacement in an
+existing directory. Reusing a raw filesystem snapshot that includes extended
+attributes can restore old grants. Protect such snapshots as credentials.
 
 The server derives timeline attribution from the authenticated record on each
 HTTP request. Display labels and declared tool actors have no authority. Stdio
