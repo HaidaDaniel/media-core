@@ -7,6 +7,8 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+
+	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
 // The client confirms a snapshot. It cannot supply a trigger, attempt
@@ -226,6 +228,7 @@ func queueDownloadBatches(ctx context.Context, tx *sql.Tx, snap downloadSnapshot
 // RequestDownloads uses the same immediate transaction for confirmation,
 // exclusion of active work, bounded batches and the idempotency receipt.
 func (s *Store) RequestDownloads(ctx context.Context, edition, code string, a DownloadIntent) (DownloadReceipt, error) {
+	ctx = store.ChangeGroup(ctx)
 	empty := DownloadReceipt{}
 	if err := a.validate(); err != nil {
 		return empty, err

@@ -1,15 +1,15 @@
 # Task 0204 - Track inbox imports, acquisition and translation changes
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal
+Scope: internal,docs
 Risk: high
 Parallel: false
 Depends on: 0198
-Tags: history,w6
+Tags: history,w6,migration
 
 ## Goal
 
@@ -48,6 +48,16 @@ Correlate the user's local content commands with their eventual results, includi
 - internal/library/inbox_confirmation.go
 - internal/library/acquisition_recovery.go
 - internal/library/acquisition_snapshot.go
+- internal/store/change_log.go
+- internal/store/migrations/0031_content_changes.sql
+- internal/store/migrations_test.go
+- internal/app/export.go
+- internal/library/publication.go
+- internal/library/watch_links.go
+- internal/library/acquisition_remainder.go
+- internal/library/watch_links_replay.go
+- docs/decisions.md
+- docs/application-contract.md
 - .tasks/0204-track-content-and-acquisition-state.md
 - docs/progress.md
 
@@ -101,7 +111,7 @@ Correlate the user's local content commands with their eventual results, includi
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/app","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/library ./internal/app ./internal/store ./tests/migrations ./internal/backup ./internal/acquisition ./internal/httpapi","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -110,5 +120,6 @@ Correlate the user's local content commands with their eventual results, includi
 
 ## Notes
 
+- Scope reconciled by integration owner codex-next before claim. Include 0198 writer, typed migration and export, 0138 chapter selection, policy disable on disconnect and shared acquisition queue. Keep all original checks and expand migration and adapter coverage.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

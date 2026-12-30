@@ -359,6 +359,7 @@ type ImportExternalTranslationRequest struct {
 // source_revision) foreign key migrations 0015/0017 establish. A repeated
 // identical import returns the existing version instead of duplicating it.
 func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExternalTranslationRequest) (TranslationVersion, error) {
+	ctx = domain.AsImport(ctx)
 	if req.EditionID == "" || req.Language == "" {
 		return TranslationVersion{}, fmt.Errorf("%w: edition id and language are required", ErrTranslationConflict)
 	}
@@ -468,7 +469,7 @@ func (s *Store) ImportExternalTranslation(ctx context.Context, req ImportExterna
 		SourceRevision: req.SourceRevision, Origin: "imported",
 		Status: "draft", CreatedAt: now, UpdatedAt: now,
 	}
-	return s.commitNewDraft(tx, v)
+	return s.commitNewDraft(ctx, tx, v)
 }
 
 // epubContent is one EPUB's extracted metadata and spine chapters.

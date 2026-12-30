@@ -1,5 +1,9 @@
 # Progress
 
+### 0204 · Track content and acquisition
+
+In progress. TestContentFailedJobReplay on 9b072c4 returned zero history events before and after replay despite one failed job, zero files and zero revisions.
+
 ### 0138 · Publish verified translation chapters
 
 Done. Immutable per-chapter publication, version lineage and replay-safe imported siblings.

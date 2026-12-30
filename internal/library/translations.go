@@ -136,12 +136,19 @@ func (s *Store) CreateTranslationVersion(ctx context.Context, req CreateTranslat
 		SourceRevision: req.SourceRevision, TranslatorRunID: req.TranslatorRunID,
 		Origin: "machine", Status: "draft", CreatedAt: now, UpdatedAt: now,
 	}
-	return s.commitNewDraft(tx, v)
+	return s.commitNewDraft(ctx, tx, v)
 }
 
 // Keep the draft and any imported chapters invisible until the manifest
 // is durable. A retry must never find committed rows with no manifest.
-func (s *Store) commitNewDraft(tx *sql.Tx, v TranslationVersion) (TranslationVersion, error) {
+func (s *Store) commitNewDraft(ctx context.Context, tx *sql.Tx, v TranslationVersion) (TranslationVersion, error) {
+	stage := "draft"
+	if v.Origin == "imported" {
+		stage = "imported_draft"
+	}
+	if err := logTranslation(ctx, tx, v.ID, stage, 0, 0); err != nil {
+		return TranslationVersion{}, err
+	}
 	dir, err := s.layout.ensureTranslationDir(v.EditionID, v.ID)
 	if err != nil {
 		return TranslationVersion{}, err
@@ -349,6 +356,9 @@ func (s *Store) commitTranslationChapter(ctx context.Context, v TranslationVersi
 	}
 	var id string
 	if err := tx.QueryRowContext(ctx, `UPDATE translation_versions SET updated_at = ? WHERE id = ? AND status='draft' RETURNING id`, now, v.ID).Scan(&id); err != nil {
+		return TranslationChapter{}, err
+	}
+	if err := logTranslation(ctx, tx, v.ID, "chapter", number, 0); err != nil {
 		return TranslationChapter{}, err
 	}
 	if err := s.commitOnStorage(tx); err != nil {
@@ -583,6 +593,9 @@ func (s *Store) approveDraft(ctx context.Context, snapshot TranslationVersion) (
 		return TranslationVersion{}, err
 	} else if n != count {
 		return TranslationVersion{}, ErrNotReady
+	}
+	if err := logTranslation(ctx, tx, v.ID, "approved", 0, 0); err != nil {
+		return TranslationVersion{}, err
 	}
 	if err := s.writeTranslationManifest(dir, approved); err != nil {
 		// The rename can succeed just before a storage check fails.

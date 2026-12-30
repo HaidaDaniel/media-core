@@ -163,6 +163,9 @@ func (s *Store) SelectChapter(ctx context.Context, choice ChapterChoice) (Chapte
 	if err != nil {
 		return zero, err
 	}
+	if err := logTranslation(ctx, tx, p.VersionID, "selected", p.Number, p.Seq); err != nil {
+		return zero, err
+	}
 	if err = s.commitOnStorage(tx); err != nil {
 		return zero, err
 	}

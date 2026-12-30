@@ -155,9 +155,12 @@ func (s *Store) SetWatchDesired(ctx context.Context, expected WatchLink, desired
 	}
 	if desired == "detached" {
 		now := nowUTC()
-		_, err = tx.ExecContext(ctx, `INSERT INTO acquisition_policies(provider,source_id,mode,enabled,created_at,updated_at)
-  VALUES(?,?,'manual',0,?,?) ON CONFLICT(provider,source_id) DO UPDATE SET enabled=0,updated_at=excluded.updated_at`, w.Provider, w.SourceID, now, now)
+		res, err := tx.ExecContext(ctx, `INSERT INTO acquisition_policies(provider,source_id,mode,enabled,created_at,updated_at)
+  VALUES(?,?,'manual',0,?,?) ON CONFLICT(provider,source_id) DO UPDATE SET enabled=0,updated_at=excluded.updated_at WHERE enabled<>0`, w.Provider, w.SourceID, now, now)
 		if err != nil {
+			return WatchLink{}, err
+		}
+		if err := logPolicy(ctx, tx, res, w.Provider, w.SourceID); err != nil {
 			return WatchLink{}, err
 		}
 	} else if w.Desired == "detached" {

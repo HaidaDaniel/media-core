@@ -148,22 +148,29 @@ func (s *Store) createAcquisitionJob(ctx context.Context, in DownloadJobInput, r
 	} else if existing != nil {
 		return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy, retry)
 	}
-	id, err := insertDownload(ctx, s.db, in, trigger, requestHash, missing, refresh, remove)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return DownloadJob{}, err
+	}
+	defer tx.Rollback()
+	id, err := insertDownload(ctx, tx, in, trigger, requestHash, missing, refresh, remove)
+	if err != nil {
+		tx.Rollback()
 		// A concurrent identical create won the unique request hash.
 		if existing, lookupErr := s.downloadJobByRequest(ctx, requestHash); lookupErr == nil && existing != nil {
 			return s.reuseAcquisition(ctx, *existing, trigger, in.RequestedBy, retry)
 		}
 		return DownloadJob{}, fmt.Errorf("library: create download job: %w", err)
 	}
+	if err := tx.Commit(); err != nil {
+		return DownloadJob{}, err
+	}
 	return s.GetDownloadJob(ctx, id)
 }
 
-// insertDownload also accepts the current projection transaction. Its
+// insertDownload shares its caller's transaction. Its
 // caller validates identity and supplies sorted, unique chapter sets.
-func insertDownload(ctx context.Context, q interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, in DownloadJobInput, trigger, requestHash string, missing, refresh, remove []int) (string, error) {
+func insertDownload(ctx context.Context, q *sql.Tx, in DownloadJobInput, trigger, requestHash string, missing, refresh, remove []int) (string, error) {
 	id, err := domain.NewUUID()
 	if err != nil {
 		return "", err
@@ -190,7 +197,10 @@ func insertDownload(ctx context.Context, q interface {
 		 trigger, max_attempts, remove_chapters_json, refresh_chapters_json, refresh_token, created_at, updated_at)
 		VALUES (?, ?, ?, ?, 'queued', ?, NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`,
 		id, in.Provider, in.SourceID, string(missingRaw), requestHash, in.RequestedBy, trigger, maxAttempts, string(removeRaw), string(refreshRaw), in.RefreshToken, now, now)
-	return id, err
+	if err != nil {
+		return "", err
+	}
+	return id, logJob(ctx, q, id, "", "queued")
 }
 
 // A canonical request is independent of its initiator. Explicit consent
@@ -205,9 +215,24 @@ func (s *Store) reuseAcquisition(ctx context.Context, existing DownloadJob, trig
 		return s.resetDownloadJob(ctx, existing.ID, trigger, actor)
 	}
 	if explicit && (existing.Trigger == "event" || existing.Trigger == "inventory") {
-		_, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET trigger=?,requested_by=NULLIF(?,''),updated_at=?
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return DownloadJob{}, err
+		}
+		defer tx.Rollback()
+		res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET trigger=?,requested_by=NULLIF(?,''),updated_at=?
  WHERE id=? AND status='queued' AND trigger IN ('event','inventory')`, trigger, actor, nowUTC(), existing.ID)
 		if err != nil {
+			return DownloadJob{}, err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return DownloadJob{}, err
+		} else if n > 0 {
+			if err := logJob(ctx, tx, existing.ID, "", "promoted"); err != nil {
+				return DownloadJob{}, err
+			}
+		}
+		if err := tx.Commit(); err != nil {
 			return DownloadJob{}, err
 		}
 		return s.GetDownloadJob(ctx, existing.ID)
@@ -366,6 +391,9 @@ func (s *Store) SubmitDownloadJobResult(ctx context.Context, id string, in Downl
 			return s.GetDownloadJob(ctx, id)
 		}
 		return DownloadJob{}, fmt.Errorf("%w: job already finished with a different result", ErrDownloadJobConflict)
+	}
+	if err := logJob(ctx, tx, id, "", "reported"); err != nil {
+		return DownloadJob{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return DownloadJob{}, err
@@ -541,7 +569,12 @@ func (s *Store) resetDownloadJob(ctx context.Context, id, trigger, actor string)
 		return DownloadJob{}, fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, id)
 	}
 	now := nowUTC()
-	res, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', attempts = 0,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return DownloadJob{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'queued', attempts = 0,
 		lease_until = NULL, last_error = NULL, result_sha256 = NULL, result_json = NULL,
 		published_revision = NULL, completed_at = NULL, error = NULL, updated_at = ?,
 		trigger = COALESCE(NULLIF(?,''),trigger), requested_by = COALESCE(NULLIF(?,''),requested_by)
@@ -552,6 +585,7 @@ func (s *Store) resetDownloadJob(ctx context.Context, id, trigger, actor string)
 	if n, err := res.RowsAffected(); err != nil {
 		return DownloadJob{}, err
 	} else if n == 0 {
+		tx.Rollback()
 		job, err := s.GetDownloadJob(ctx, id)
 		if err != nil {
 			return DownloadJob{}, err
@@ -560,6 +594,12 @@ func (s *Store) resetDownloadJob(ctx context.Context, id, trigger, actor string)
 			return DownloadJob{}, fmt.Errorf("%w: job is %s", ErrDownloadJobConflict, job.Status)
 		}
 		return job, nil
+	}
+	if err := logJob(ctx, tx, id, "", "reset"); err != nil {
+		return DownloadJob{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return DownloadJob{}, err
 	}
 	_ = s.ClearJobStaging(id)
 	return s.GetDownloadJob(ctx, id)
@@ -572,7 +612,12 @@ func (s *Store) FailStagedAttempt(ctx context.Context, run AcquisitionRun, reaso
 		return fmt.Errorf("%w: invalid download job id %q", ErrUnsafePath, run.JobID)
 	}
 	now := nowUTC()
-	res, err := s.db.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', attempts = max_attempts,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = 'failed', attempts = max_attempts,
 		lease_until = NULL, last_error = ?, updated_at = ?
 		WHERE id = ? AND attempts = ? AND lease_until IS NULL AND status IN ('queued','failed')
 		AND (status='queued' OR COALESCE(refresh_token,'') NOT GLOB 'browser-v1/*')
@@ -584,5 +629,8 @@ func (s *Store) FailStagedAttempt(ctx context.Context, run AcquisitionRun, reaso
 	if n, err := res.RowsAffected(); err != nil || n != 1 {
 		return ErrRunStale
 	}
-	return nil
+	if err := logJob(ctx, tx, run.JobID, run.ID, "staging_failed"); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

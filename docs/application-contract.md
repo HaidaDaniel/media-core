@@ -209,3 +209,20 @@ subset has outcome `partial`. A lookup that adds nothing has no event.
 The find-missing list is read-only. Choices from it are independent commands.
 No image, token or provider response is copied into history. No cover
 reversal is offered without rechecking the prior file.
+
+### Content history
+
+A source change records its internal ID, edition and work. A revision event
+tracks the SQLite pointer, previous and current inventory digests and size.
+Named imports produce a single summary per committed revision or draft.
+Approval and selection are separate transitions. Only selection identifies
+a chapter publication. Reading still verifies the bytes and source hashes.
+
+Download details carry the requested item count, job and optional run ID,
+attempt and resulting job status. A failed or interrupted attempt may return
+to the queue. A reported result, verified reconciliation and a new local
+revision are distinct outcomes. The revision in a job detail is present only
+for a matching local inventory. No request tokens, external identifiers,
+inbox names, chapter text, paths or diagnostic messages are copied into the
+detail. Language is optional and restricted to short language tags.
+History begins at upgrade and retains committed events across retries.

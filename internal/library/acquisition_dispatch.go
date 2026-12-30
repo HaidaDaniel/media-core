@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
 // ErrAcquisitionHeld leaves the job available for a deliberate later retry.
@@ -145,7 +147,14 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	if strings.HasPrefix(job.RefreshToken, browserGrantPrefix) && !strings.HasPrefix(job.RefreshToken, browserGrant(binding.source, binding.edition, binding.watch, binding.grant)) {
 		// A revoked grant never becomes current again. Retire only this
 		// unleased request so it cannot starve the new binding.
-		if _, err := tx.ExecContext(ctx, "UPDATE download_jobs SET status='failed',last_error=?,updated_at=? WHERE id=? AND status='queued' AND lease_until IS NULL AND request_sha256=?", SupersededJob, nowUTC(), job.ID, job.RequestSHA256); err != nil {
+		res, err := tx.ExecContext(ctx, "UPDATE download_jobs SET status='failed',last_error=?,updated_at=? WHERE id=? AND status='queued' AND lease_until IS NULL AND request_sha256=?", SupersededJob, nowUTC(), job.ID, job.RequestSHA256)
+		if err != nil {
+			return AcquisitionRun{}, job, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return AcquisitionRun{}, job, ErrRunStale
+		}
+		if err := logJob(ctx, tx, job.ID, "", "superseded"); err != nil {
 			return AcquisitionRun{}, job, err
 		}
 		if err := tx.Commit(); err != nil {
@@ -164,6 +173,9 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 			return AcquisitionRun{}, job, err
 		}
 		if !work {
+			if err := logJob(ctx, tx, job.ID, "", "reconciled"); err != nil {
+				return AcquisitionRun{}, job, err
+			}
 			if err := tx.Commit(); err != nil {
 				return AcquisitionRun{}, job, err
 			}
@@ -201,6 +213,9 @@ func (s *Store) ClaimDispatch(ctx context.Context, jobID string, lease time.Dura
 	_, err = tx.ExecContext(ctx, `INSERT INTO acquisition_runs(id,job_id,provider,source_id,status,attempt,lease_until,started_at)
  VALUES(?,?,?,?,'running',?,?,?)`, id, jobID, job.Provider, job.SourceID, job.Attempts, until, stamp)
 	if err != nil {
+		return AcquisitionRun{}, job, err
+	}
+	if err := logJob(ctx, tx, jobID, id, "started"); err != nil {
 		return AcquisitionRun{}, job, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -288,6 +303,7 @@ func (s *Store) CommitAcquisition(ctx context.Context, receipt AcquisitionReceip
 			return PublishResult{}, ErrRevisionConflict
 		}
 	}
+	ctx = store.ChangeGroup(ctx)
 	complete := func(tx *sql.Tx) error {
 		job := DownloadJob{ID: run.JobID, Provider: run.Provider, SourceID: run.SourceID}
 		var revision, missing, refresh, removals, started string

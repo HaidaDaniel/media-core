@@ -17,18 +17,23 @@ import (
 type ChangeOperation string
 
 const (
-	ChangeEntryCreated ChangeOperation = "entry_created"
-	ChangeEditionAdded ChangeOperation = "edition_added"
-	ProgressRecorded   ChangeOperation = "progress_recorded"
-	ProgressRetracted  ChangeOperation = "progress_retracted"
-	ConsumptionSet     ChangeOperation = "consumption_set"
-	IntentionSet       ChangeOperation = "intention_set"
-	RatingSet          ChangeOperation = "rating_set"
-	TagAttached        ChangeOperation = "tag_attached"
-	TagDetached        ChangeOperation = "tag_detached"
-	NoteCreated        ChangeOperation = "note_created"
-	NoteEdited         ChangeOperation = "note_edited"
-	NoteRetracted      ChangeOperation = "note_retracted"
+	SourceChanged            ChangeOperation = "source_changed"
+	RevisionChanged          ChangeOperation = "revision_changed"
+	TranslationChanged       ChangeOperation = "translation_changed"
+	DownloadChanged          ChangeOperation = "download_changed"
+	AcquisitionPolicyChanged ChangeOperation = "acquisition_policy_changed"
+	ChangeEntryCreated       ChangeOperation = "entry_created"
+	ChangeEditionAdded       ChangeOperation = "edition_added"
+	ProgressRecorded         ChangeOperation = "progress_recorded"
+	ProgressRetracted        ChangeOperation = "progress_retracted"
+	ConsumptionSet           ChangeOperation = "consumption_set"
+	IntentionSet             ChangeOperation = "intention_set"
+	RatingSet                ChangeOperation = "rating_set"
+	TagAttached              ChangeOperation = "tag_attached"
+	TagDetached              ChangeOperation = "tag_detached"
+	NoteCreated              ChangeOperation = "note_created"
+	NoteEdited               ChangeOperation = "note_edited"
+	NoteRetracted            ChangeOperation = "note_retracted"
 )
 
 // Change contains only references and version counters. An absent BeforeID
@@ -71,6 +76,7 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	case ReleaseBound, ReleaseRebound, ReleaseRevoked, ReleaseImported, RelationReplaced, OriginReplaced:
 		revision = nil
 	case ReferenceAdded, ReferenceRetired, RelationCreated, RelationConfirmed, RelationRevoked, OriginCreated, OriginConfirmed, OriginRevoked, PublicationRecorded:
+	case SourceChanged, RevisionChanged, TranslationChanged, DownloadChanged, AcquisitionPolicyChanged:
 	case CoverSelected, CoverRetired, CatalogDiscovered, ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
 		ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
 	default:

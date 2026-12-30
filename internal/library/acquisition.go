@@ -91,14 +91,25 @@ func (s *Store) SetAcquisitionPolicy(ctx context.Context, provider, sourceID, mo
 	if enabled {
 		flag = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO acquisition_policies
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AcquisitionPolicy{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `INSERT INTO acquisition_policies
 		(provider, source_id, mode, enabled, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (provider, source_id) DO UPDATE SET
-			mode = excluded.mode, enabled = excluded.enabled, updated_at = excluded.updated_at`,
+			mode = excluded.mode, enabled = excluded.enabled, updated_at = excluded.updated_at WHERE mode<>excluded.mode OR enabled<>excluded.enabled`,
 		provider, sourceID, mode, flag, now, now)
 	if err != nil {
 		return AcquisitionPolicy{}, fmt.Errorf("library: set acquisition policy: %w", err)
+	}
+	if err := logPolicy(ctx, tx, res, provider, sourceID); err != nil {
+		return AcquisitionPolicy{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AcquisitionPolicy{}, err
 	}
 	return s.GetAcquisitionPolicy(ctx, provider, sourceID)
 }
@@ -292,7 +303,9 @@ func finishAcquisition(ctx context.Context, tx *sql.Tx, run AcquisitionRun, stat
 		if err != nil {
 			return err
 		}
-		return recordAcquisitionResult(ctx, tx, run.JobID, raw, resultHash, publishedRevision, now)
+		if err := recordAcquisitionResult(ctx, tx, run.JobID, raw, resultHash, publishedRevision, now); err != nil {
+			return err
+		}
 	case "failed", "interrupted":
 		var attempts, maxAttempts int
 		if err := tx.QueryRowContext(ctx, `SELECT attempts, max_attempts FROM download_jobs WHERE id = ?`, run.JobID).Scan(&attempts, &maxAttempts); err != nil {
@@ -315,7 +328,7 @@ func finishAcquisition(ctx context.Context, tx *sql.Tx, run AcquisitionRun, stat
 	default:
 		return fmt.Errorf("library: unknown acquisition run status %q", status)
 	}
-	return nil
+	return logJob(ctx, tx, run.JobID, run.ID, "finished")
 }
 
 func recordAcquisitionResult(ctx context.Context, tx *sql.Tx, jobID, raw, resultHash, publishedRevision, now string) error {
@@ -364,6 +377,9 @@ func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 		if ok, err := s.recoverCommitted(ctx, tx, r, now); err != nil {
 			return 0, err
 		} else if ok {
+			if err := logJob(ctx, tx, r.JobID, r.ID, "finished"); err != nil {
+				return 0, err
+			}
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE acquisition_runs SET status = 'interrupted', finished_at = ?, error = ?
@@ -380,6 +396,9 @@ func (s *Store) RecoverStaleRuns(ctx context.Context) (int, error) {
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE download_jobs SET status = ?, lease_until = NULL, last_error = ?, updated_at = ?
 			WHERE id = ? AND status = 'queued'`, status, "interrupted; lease expired", now, r.JobID); err != nil {
+			return 0, err
+		}
+		if err := logJob(ctx, tx, r.JobID, r.ID, "finished"); err != nil {
 			return 0, err
 		}
 	}
@@ -623,11 +642,23 @@ func (s *Store) SetSourceURL(ctx context.Context, provider, sourceID, url string
 	if _, err := s.Source(ctx, provider, sourceID); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE content_sources SET source_url = NULLIF(?, ''), updated_at = ? WHERE provider = ? AND external_id = ?`,
-		url, nowUTC(), provider, sourceID); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var source string
+	err = tx.QueryRowContext(ctx, "UPDATE content_sources SET source_url=NULLIF(?,''),updated_at=? WHERE provider=? AND external_id=? AND COALESCE(source_url,'')<>? RETURNING id", url, nowUTC(), provider, sourceID, url).Scan(&source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return fmt.Errorf("library: set source url: %w", err)
 	}
-	return nil
+	if err = logSource(ctx, tx, source, "url"); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // AcquisitionEventState is the idempotency outcome of one consumed producer

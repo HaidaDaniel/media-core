@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/HaidaDaniel/media-core/internal/importer"
+	"github.com/HaidaDaniel/media-core/internal/store"
 )
 
 var ErrWatchQuarantined = errors.New("library: divergent event, operator review required")
@@ -327,6 +328,7 @@ func (s *Store) AcknowledgeMetadata(ctx context.Context, t ReplayTurn, m ReplayM
 // both immutable metadata and an acquisition receipt. A cursor repair or
 // inbox drain may reconcile without authorizing any side effect yet.
 func (s *Store) FinishReplay(ctx context.Context, t ReplayTurn, grant string, caughtUp bool) (string, error) {
+	ctx = store.ChangeGroup(ctx)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err

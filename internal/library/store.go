@@ -51,8 +51,14 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 	if editionID == "" || language == "" || title == "" {
 		return Source{}, fmt.Errorf("%w: edition, language and title are required", ErrInvalidInput)
 	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Source{}, err
+	}
+	defer tx.Rollback()
+	stage := "bound"
 	var exists int
-	if err := s.db.QueryRowContext(ctx, `SELECT 1 FROM editions WHERE id = ?`, editionID).Scan(&exists); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM editions WHERE id = ?`, editionID).Scan(&exists); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Source{}, fmt.Errorf("%w: edition %q does not exist", ErrEditionNotFound, editionID)
 		}
@@ -60,14 +66,14 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 	}
 	now := nowUTC()
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM content_sources WHERE provider = ? AND external_id = ?`, provider, externalID).Scan(&id)
+	err = tx.QueryRowContext(ctx, `SELECT id FROM content_sources WHERE provider = ? AND external_id = ?`, provider, externalID).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		id, err = domain.NewUUID()
 		if err != nil {
 			return Source{}, err
 		}
-		_, err = s.db.ExecContext(ctx, `INSERT INTO content_sources
+		_, err = tx.ExecContext(ctx, `INSERT INTO content_sources
 			(id, provider, external_id, edition_id, language, title, current_revision, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`, id, provider, externalID, editionID, language, title, now, now)
 		if err != nil {
@@ -76,16 +82,27 @@ func (s *Store) BindSource(ctx context.Context, provider, externalID, editionID,
 	case err != nil:
 		return Source{}, err
 	default:
-		var currentEdition, currentLang string
-		if err := s.db.QueryRowContext(ctx, `SELECT edition_id, language FROM content_sources WHERE id = ?`, id).Scan(&currentEdition, &currentLang); err != nil {
+		var currentEdition, currentLang, currentTitle string
+		if err := tx.QueryRowContext(ctx, "SELECT edition_id,language,title FROM content_sources WHERE id=?", id).Scan(&currentEdition, &currentLang, &currentTitle); err != nil {
 			return Source{}, err
 		}
 		if currentEdition != editionID {
 			return Source{}, fmt.Errorf("%w: source %s/%s is already bound to edition %s", ErrSourceConflict, provider, externalID, currentEdition)
 		}
-		if _, err := s.db.ExecContext(ctx, `UPDATE content_sources SET language = ?, title = ?, updated_at = ? WHERE id = ?`, language, title, now, id); err != nil {
+		if currentLang == language && currentTitle == title {
+			tx.Rollback()
+			return s.sourceByID(ctx, id)
+		}
+		stage = "metadata"
+		if _, err := tx.ExecContext(ctx, `UPDATE content_sources SET language = ?, title = ?, updated_at = ? WHERE id = ?`, language, title, now, id); err != nil {
 			return Source{}, err
 		}
+	}
+	if err := logSource(ctx, tx, id, stage); err != nil {
+		return Source{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Source{}, err
 	}
 	return s.sourceByID(ctx, id)
 }
@@ -346,7 +363,14 @@ func (s *Store) RollbackRevision(ctx context.Context, provider, externalID, revi
 		return PublishResult{}, err
 	}
 	defer tx.Rollback()
+	var previous string
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(current_revision,'') FROM content_sources WHERE id=?", src.SourceID).Scan(&previous); err != nil {
+		return PublishResult{}, err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE content_sources SET current_revision = ?, updated_at = ? WHERE id = ?`, revision, nowUTC(), src.SourceID); err != nil {
+		return PublishResult{}, err
+	}
+	if err := logRevision(ctx, tx, src.SourceID, previous, revision, "rollback"); err != nil {
 		return PublishResult{}, err
 	}
 	if err := s.commitOnStorage(tx); err != nil {
@@ -439,6 +463,9 @@ func (s *Store) recordRevision(ctx context.Context, sourceID, revision, expected
 			return true, nil
 		}
 		return false, fmt.Errorf("%w: source is now at revision %q", ErrRevisionConflict, current.String)
+	}
+	if err := logRevision(ctx, tx, sourceID, expected, revision, "revision"); err != nil {
+		return false, err
 	}
 	// The caller's snapshot of remote inventory predates this transaction.
 	// Re-verify it inside the same transaction as the compare-and-swap so a

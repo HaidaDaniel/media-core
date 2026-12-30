@@ -429,3 +429,18 @@ the retained artwork rows and does not increment a catalog revision.
 Cache eviction is independent. Use the image digest as part of new cache
 keys so a changed provider image cannot silently rewrite retained bytes.
 Existing keys remain readable. No new dependencies.
+
+## ADR-0036 — Correlate acquisition attempts through durable job IDs
+
+The source, job, run, translation version and selection have different lifetimes.
+Append a typed content detail and its parent event inside each owning SQLite
+transaction (migration 0031). Group the effects of one command. Follow a job
+across commands by its indexed ID, retaining the real actor on each transition.
+Keep the edition revision unchanged when only library objects change. Avoid
+backfill from untrusted provenance or mutable job status.
+
+The database records committed source revisions and selection pointers.
+Filesystem staging may survive a rollback. A job receipt alone gives no
+assurance that the user can read a chapter. Keep these changes ineligible
+for automatic undo because storage, external work and retained evidence
+have separate recovery rules.
