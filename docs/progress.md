@@ -2,7 +2,12 @@
 
 ### 0204 · Track content and acquisition
 
-In progress. TestContentFailedJobReplay on 9b072c4 returned zero history events before and after replay despite one failed job, zero files and zero revisions.
+Done. Committed source pointers, draft changes, individual selections, acquisition policy and job/run observations share the transaction with their history.
+TestContentFailedJobReplay went from 0 transitions at 9b072c4 to queued, started, failed. The MCP retry preserved one job, one failed attempt, three transitions, zero files and zero revisions. TestContentHistoryAtomicFailure blocked a request, policy and pointer when detail insertion failed. TestContentHistoryImportAndSelection recorded two chapters per import, refused unaligned approval and kept approval distinct from selection. TestContentHistoryRequeue recorded an interrupted run followed by a successful retry. TestContentHistoryInboxLanguage matched fr against the committed inventory even with a ja source. TestContentHistoryAtomicAcquisition rolled back an ignored completion then recorded revision and completed in one group on retry. All six passed with -race. The canonical go test passed seven packages. Local SQL facts only. A job result cannot attest to readable bytes.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798622205495-i8olyc","status":"done","commitIds":["ebfa4d79dd4a5dcbb3b150ad07b4d99995011e8a","6287f063e163e669038f90be31d85d3a350d2d28"],"provenance":{"owner":"codex-next","reviewer":"codex-review-204b","review":"review-1798622283447-54kx6v"},"reviewFindings":["Corrected revision language and separated named inbox publications from CLI acquisition after review-1798622027808-yghp8p."],"reason":"Done. Committed source pointers, draft changes, individual selections, acquisition policy and job/run observations share the transaction with their history.","evidence":["evidence-1798622256173-an8akb","evidence-1798622265382-hs0l9i","evidence-1798622343482-u49pnt"],"diffId":"candidate:b7620b6140613b9c1fe30007b62cd7822dd1d75145af1481827730a5aa049df0"}
+```
 
 ### 0138 · Publish verified translation chapters
 
