@@ -1,6 +1,6 @@
 # Task 0162 - Resolve readable translations without exposing drafts
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

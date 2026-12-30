@@ -2,7 +2,13 @@
 
 ### 0162 · Read only published translation chapters
 
-In progress. The session originally rejected the translation selector with 400. TestReaderPublished now exercises explicit publication history, unselected drafts, integrity failure and retry.
+Done. The session reader can discover up to 50 selections with translations=1 and a more_publications flag. language=ru follows the current published choice. Adding selection=N pins a specific published sequence against that exact original chapter, including older choices. Missing or stale translations never substitute different text.
+
+On Go 1.27.5 linux/amd64, internal/app, internal/httpapi and internal/library passed. TestReaderPublished exercised current and historical reads, approved-only and draft isolation, failed access, stale or removed source, corrupt files and retry. Independent TestIndependentReader162 verified two real editions with equal inventory digests, two languages, original corruption and repair. No live access or deployment.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798626667911-jrgl1j","status":"done","commitIds":["ca8359a0401f01d822ebecb16bf0ed3439ae0276"],"provenance":{"owner":"codex-next","reviewer":"codex-review-162a","review":"review-1798626703564-hxedlo"},"reviewFindings":[],"reason":"Done. The session reader can discover up to 50 selections with translations=1 and a more_publications flag. language=ru follows the current published choice. Adding selection=N pins a specific published sequence against that exact original chapter, including older choices. Missing or stale translations never substitute different text.","evidence":["evidence-1798626691531-akl6o7"],"diffId":"candidate:103f4b016c3b13045499b838bce42c02410d32e1e28aecd4f123a95a2f42af82"}
+```
 
 ### 0209 · Reverse supported catalog changes
 
