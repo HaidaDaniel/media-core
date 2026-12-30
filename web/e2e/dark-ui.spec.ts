@@ -24,8 +24,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, "..");
 const repoRoot = path.resolve(webDir, "..");
 const apiPort = 18789;
-const webPort = 8789;
-const webBase = `http://127.0.0.1:${webPort}`;
+let webBase: string;
 const apiHost = `127.0.0.1:${apiPort}`;
 const screenshotDir = path.join(repoRoot, "tmp", "apk", "0079-screenshots");
 
@@ -36,7 +35,7 @@ let apiProc: ChildProcess | undefined;
 let proxy: Server | undefined;
 let ownerSecret = "";
 
-test.use({ baseURL: webBase, colorScheme: "light" });
+test.use({ colorScheme: "light" });
 
 function screenshotPath(name: string): string {
   mkdirSync(screenshotDir, { recursive: true });
@@ -142,7 +141,12 @@ function startOriginProxy(dist: string): Promise<Server> {
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(webPort, "127.0.0.1", () => resolve(server));
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") return reject(new Error("missing browser origin"));
+      webBase = `http://127.0.0.1:${address.port}`;
+      resolve(server);
+    });
   });
 }
 
@@ -222,7 +226,7 @@ test.afterAll(async () => {
 });
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto("/login");
+  await page.goto(webBase + "/login");
   await page.getByLabel("Owner secret").fill(ownerSecret);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("navigation", { name: "Main" }).waitFor();

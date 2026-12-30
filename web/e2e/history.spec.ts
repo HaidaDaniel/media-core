@@ -30,8 +30,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, "..");
 const repoRoot = path.resolve(webDir, "..");
 const apiPort = 18787;
-const webPort = 8787;
-const webBase = `http://127.0.0.1:${webPort}`;
+let webBase: string;
 const apiHost = `127.0.0.1:${apiPort}`;
 
 const webNovelTitle = "Тихий Портал";
@@ -169,7 +168,12 @@ function startOriginProxy(dist: string): Promise<Server> {
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(webPort, "127.0.0.1", () => resolve(server));
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") return reject(new Error("missing browser origin"));
+      webBase = `http://127.0.0.1:${address.port}`;
+      resolve(server);
+    });
   });
 }
 
@@ -334,7 +338,7 @@ test.afterAll(async () => {
 });
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto(webBase + "/");
   await page.getByLabel("Owner secret").fill(ownerSecret);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("navigation", { name: "Main" }).waitFor();
@@ -382,7 +386,7 @@ const workCount = (page: Page) => page.locator("p.library-count");
 test("scenario B: progress survives restart; reread and correction keep history", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
-  await page.goto(`/editions/${webNovelEditionId}`);
+  await page.goto(webBase + `/editions/${webNovelEditionId}`);
   await expect(page.getByRole("heading", { level: 2, name: webNovelTitle })).toBeVisible();
 
   // Record chapter 42, then 48; the live list shows only the latest record.
@@ -401,7 +405,7 @@ test("scenario B: progress survives restart; reread and correction keep history"
   // Reopen the process: the data survives, the session does not.
   await restartApi();
   await signIn(page);
-  await page.goto(`/editions/${webNovelEditionId}`);
+  await page.goto(webBase + `/editions/${webNovelEditionId}`);
 
   // The latest value is 48 with an unknown total, and both historical rows
   // are still there: 42 effective, 48 current.
@@ -465,7 +469,7 @@ test("scenario B: progress survives restart; reread and correction keep history"
 test("scenario D: a dropped anime keeps its negative opinions and stays findable", async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
-  await page.goto(`/editions/${animeEditionId}`);
+  await page.goto(webBase + `/editions/${animeEditionId}`);
   await expect(page.getByRole("heading", { level: 2, name: animeTitleRu })).toBeVisible();
 
   // In progress, then dropped with a reason.
@@ -546,7 +550,7 @@ test("scenario D: a dropped anime keeps its negative opinions and stays findable
   ).toContainText("effective");
 
   // The saved manga is fully independent of the dropped anime.
-  await page.goto(`/editions/${mangaEditionId}`);
+  await page.goto(webBase + `/editions/${mangaEditionId}`);
   await expect(page.getByText("Status: not started")).toBeVisible();
   await expect(page.getByText("Intention: saved — kept for later")).toBeVisible();
 });
