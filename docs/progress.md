@@ -22,7 +22,13 @@ The packaged Watcher test had observed only one scan at the second click. With t
 
 ### 0163 · Published translations in Content and Reader
 
-Resumed after the Watcher repair in 0249. APK reconciliation f0dbddf2e278468801b84f33bc42debfdb9df688 retains implementation 8f00826..e017cd1. The reader labels and published choices passed focused checks. Verify the complete browser suite with the integrated server.
+Done. Content discovers published choices for one downloaded chapter on demand. The reader holds the chapter key and selected publication in the link. Moving to a different chapter retains the language, resolving its own current publication. The 50-entry discovery cap remains. No drafts, implicit fallback or position writes.
+
+In a local 360×740 Chromium touch fixture with a real disposable server and 51 sparse chapters, the missing chapter 2 was unavailable, chapter 1 switched from current to earlier Russian text, reload retained it, original and current both reopened. Chapter 3 showed pending with no draft. An altered key showed an error and no article. Vitest checked stale, pending, removed, missing and malformed selections. Playwright checked accessible names for each version. The separate Watcher regression in the first full suite was resolved by 0249. Integrated typecheck, Vitest 5.1.0 and all 22 Playwright 1.65.1 scenarios passed in Chromium 159.0.8154.6. The implementation and fixes remain bound to 8f00826..e017cd1 by reconciliation f0dbddf2e278468801b84f33bc42debfdb9df688.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798628406956-9i4u4x","status":"done","commitIds":["7910f9040bab0ba3480c101aca7aa262184a2b3b","699cf31735fd648e8f62072e83653ab84f07e9ed","e017cd149c9d1aed4f6ed6ab3d0c9659024788e0","f26ee5661980c440957888664e97a2181fa6a39e"],"provenance":{"owner":"codex-next","reviewer":"codex-review-163b","review":"review-1798628524715-0o6g1y"},"reviewFindings":["Translated articles announced as original. Added the language and translation label, checked on both publications and original."],"reason":"Done. Content discovers published choices for one downloaded chapter on demand. The reader holds the chapter key and selected publication in the link. Moving to a different chapter retains the language, resolving its own current publication. The 50-entry discovery cap remains. No drafts, implicit fallback or position writes.","evidence":["evidence-1798628473822-2mi4po","evidence-1798628473826-xypu08","evidence-1798628473828-ktmnnb","evidence-1798628513628-k2o6jv"],"diffId":"candidate:84a73c29564d21fecfdf86f6fd053c2be8a5a39ba51b6b67e5d9c95b89c03283"}
+```
 
 ### 0162 · Read only published translation chapters
 
