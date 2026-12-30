@@ -102,6 +102,7 @@ function PositionNotice({ position }: { position: ReturnType<typeof useReadingPo
     ", символ " + (a.offset + 1) + (a.selection ? " · " + a.language + " #" + a.selection : " · оригинал");
   const message = {
     completed: "Глава отмечена как прочитанная",
+    historical: "Архивная редакция. Чтобы продолжить с сохранением, откройте новую редакцию со страницы книги.",
     loading: "Загружаем позицию…", ready: "", pending: "Позиция не сохранена", saving: "Сохраняем позицию…",
     saved: "Позиция сохранена", failed: "Сохранение не подтверждено", unavailable: "Позиция недоступна. Сохранение отключено.",
     conflict: "Позиция изменилась или вы вернулись назад. Сохранение приостановлено.",
@@ -117,7 +118,9 @@ function PositionNotice({ position }: { position: ReturnType<typeof useReadingPo
     {position.state === "conflict" && comparison && <div>
       {comparison.saved.anchor && !comparison.saved.relocation_required &&
         <a href={positionLink(position.edition, comparison.saved.anchor)}>Продолжить с сервера · {point(comparison.saved.anchor)}</a>}
-      {comparison.saved.relocation_required ? <p>Текст изменился. Откройте новую редакцию со страницы книги.</p> :
+      {comparison.scoped?.anchor && !comparison.scoped.relocation_required &&
+        <div><a href={positionLink(position.edition, comparison.scoped.anchor)}>Выбранная версия · {point(comparison.scoped.anchor)}</a></div>}
+      {comparison.saved.relocation_required && !comparison.target.relocate ? <p>Текст изменился. Откройте новую редакцию со страницы книги.</p> :
         <p>В этой вкладке · {point(comparison.target.anchor)}. Прогресс может вернуться назад.
           <Button size="sm" onClick={position.confirm}>{comparison.target.complete ?
             "Обновить прогресс и отметить главу прочитанной" : "Сохранить мою позицию"}</Button>

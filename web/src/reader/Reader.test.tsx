@@ -203,3 +203,14 @@ it("leaves reading available without allowing completion after a position read f
   expect(await screen.findByRole("article")).toBeTruthy();
   expect((screen.getByRole("button",{name:"Отметить главу прочитанной"}) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("keeps an outdated original readable without suggesting a restart into the obsolete revision", async () => {
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, chapter_key:"third" }).mockResolvedValueOnce({
+    revision:1, edition_revision:1, completed:0, relocation_required:true,
+    anchor:{provider:"local", source_id:"book", content_revision:revision, chapter_key:"third", chapter:3},
+  });
+  openReader();
+  await screen.findByText(/Архивная редакция/);
+  expect(await screen.findByRole("article")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Начать главу заново"})).toBeNull();
+});

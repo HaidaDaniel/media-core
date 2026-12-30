@@ -377,6 +377,20 @@ test("published choices stay pinned across reload and never expose a pending cha
     await desktop.reload();
     await expect(desktop.getByRole("article")).toBeVisible();
     expect(await status(desktop)).toEqual(completed);
+
+    // An earlier translation and a later original can both have a position.
+    await desktop.getByRole("link",{name:"Read original"}).click();
+    await desktop.getByRole("link",{name:"Next chapter"}).click();
+    await expect(desktop.getByRole("heading", {name:"Chapter 3"})).toBeVisible();
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    expect((await status(desktop)).anchor.chapter).toBe(3);
+    await desktop.goto(older);
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await desktop.getByRole("button",{name:"Сверить позицию"}).click();
+    await desktop.getByRole("button",{name:/Обновить прогресс и отметить/}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    expect((await status(desktop)).anchor).toEqual(saved.anchor);
     const source = { provider: "narou", source_id: "n1234a", language:"ja", title:"夜の旅", edition_id:edition };
     const session = await desktop.request.get(origin + "/api/v1/session");
     const headers = {Origin:origin,"X-CSRF-Token":(await session.json()).data.csrf_token};
@@ -400,8 +414,12 @@ test("published choices stay pinned across reload and never expose a pending cha
     expect((await status(desktop)).relocation_required).toBe(true);
     const restart = desktop.getByRole("button",{name:"Начать главу заново"});
     await restart.click();
+    await desktop.getByRole("button",{name:"Сверить позицию"}).click();
+    await expect(desktop.getByRole("link",{name:/Выбранная версия · глава 3/})).toBeVisible();
+    expect((await status(desktop)).relocation_required).toBe(true);
+    await desktop.getByRole("button",{name:"Сохранить мою позицию"}).click();
     await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
     expect((await status(desktop)).relocation_required).toBe(false);
-    expect((await status(desktop)).completed).toBe(1);
+    expect((await status(desktop)).completed).toBe(2);
   } finally { await desktop.close(); }
 });

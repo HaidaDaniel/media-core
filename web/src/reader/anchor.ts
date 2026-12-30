@@ -30,7 +30,7 @@ interface Update {
   relocate?: boolean;
 }
 export type PositionState = "loading" | "ready" | "pending" | "saving" | "saved" | "failed" |
-  "conflict" | "unavailable" | "relocate" | "completed";
+  "conflict" | "unavailable" | "relocate" | "completed" | "historical";
 
 export function positionLink(edition: string, a: Pin) {
   const path = [edition, a.provider, a.source_id, a.content_revision, a.chapter].map(encodeURIComponent).join("/");
@@ -44,6 +44,7 @@ export function positionLink(edition: string, a: Pin) {
 
 export interface Comparison {
   saved: ReadingStatus;
+  scoped?: ReadingStatus;
   target: Update;
 }
 
@@ -147,11 +148,17 @@ class PositionWriter {
   async compare(): Promise<Comparison> {
     if (!this.attempted || !this.blocked) throw new Error("No conflict");
     const saved = await readPosition(this.edition);
-    return { saved, target: this.attempted };
+    const a = saved.anchor;
+    if (!a || (a.provider === this.pin.provider && a.source_id === this.pin.source_id && a.selection === this.pin.selection)) {
+      return { saved, target: this.attempted };
+    }
+    const scoped = await readPosition(this.edition, this.pin);
+    if (scoped.revision !== saved.revision) throw new Error("Position changed while comparing");
+    return { saved, scoped, target: this.attempted };
   }
 
   confirm({ saved, target }: Comparison) {
-    if (!this.blocked || target !== this.attempted || saved.relocation_required) return;
+    if (!this.blocked || target !== this.attempted || (saved.relocation_required && !target.relocate)) return;
     this.status = saved;
     this.attempted = { ...this.body(target.anchor), reread: true, relocate: target.relocate,
       ...(target.complete ? {complete: true, edition_revision: saved.edition_revision} : {}) };
@@ -230,6 +237,11 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
     void chapterPosition(edition, pin).then(value => {
       if (!active) return;
       if (!Number.isSafeInteger(value.revision) || value.revision < 0) throw new Error("Position unavailable");
+      if (value.relocation_required && value.anchor?.chapter_key === pin.chapter_key &&
+        value.anchor.content_revision === pin.content_revision) {
+        setState("historical");
+        return;
+      }
       const saved = resumeLocation(pin, value, text);
       if (!start) setInitial(saved);
       writer.current = new PositionWriter(edition, pin, value, next => { if (active) setState(next); });
