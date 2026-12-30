@@ -1,5 +1,9 @@
 # Progress
 
+### 0208 · Compensate reading observations
+
+In progress. TestUndoProgress, TestUndoStale, TestUndoObservationKinds, TestUndoProcesses and TestUndoReplay exercise retained corrections, replay and races on disposable SQLite libraries.
+
 ### 0207 · Show global and scoped change history
 
 Done. Authenticated /history with local-time filters, shareable work and edition links, on-demand details and stale request cancellation. At 067868b the Chromium fixture timed out waiting for the page. On the candidate a local Chromium loopback fixture with mock data showed the 42 → 142 correction, archive, pending Watcher pause, and long Japanese title expanded with Enter at 360 CSS pixels. scrollWidth 360, only GET. IPAGothic via temporary fontconfig. HistoryPage.test.tsx passed 4 cases including delayed second page, URL back, expiry, safe text. Eleven work, activity and shell checks also passed. No live access.

@@ -1,7 +1,7 @@
 # Task 0208 - Undo reading, consumption and intention changes
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

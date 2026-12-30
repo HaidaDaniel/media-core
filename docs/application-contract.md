@@ -272,3 +272,23 @@ Coverage since migration 0032 is reported in coverage_since. Earlier
 entries can exist from 0026 onward. Legacy activity and its per-target
 history remain available with incomplete, non-reversible coverage.
 legacy_complete is false.
+
+### Single change correction
+
+PreviewUndo resolves an immutable event and its current revision. ApplyUndo
+requires confirmation, the same sequence, work, edition and revision, a
+request ID and an actor. The server derives every prior value. A new
+observation, its linked event and a replay receipt commit together. Reusing
+a key with the same authenticated owner and payload returns the original
+receipt, even after another edit. The receipt carries seq, reverses_seq
+and the resulting revision. Conflict reasons include stale, already_reversed,
+unsupported and request_conflict.
+
+For progress, a normal append is retracted in its own unit. A correction
+or retraction of the previous effective observation is compensated by
+copying its retained position, label, total and observation time.
+Consumption and intention use their explicit absence values when needed.
+A backdated insert without effective change, a correction of a noncurrent
+row, an inverse of an inverse or an external effect has no supported
+correction. The entire edition revision guards reading changes.
+These service methods do not yet expose a confirmation transport.
