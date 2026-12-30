@@ -1,6 +1,6 @@
 # Task 0221 - Manage Watcher subscriptions from MCP with web semantics
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
