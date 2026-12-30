@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { Link, useParams } from "react-router-dom";
+import { BatchEdit } from "../history/BatchEdit";
 import { ApiError } from "../api/client";
 import { CoverImage } from "../artwork/CoverImage";
 import { CoverPicker } from "../artwork/CoverPicker";
@@ -441,6 +442,7 @@ export function EditionPage(): JSX.Element {
       {isBook(edition.kind) && <OriginalLinks key={edition.id} work={edition.work_id} edition={edition.id} />}
       {isBook(edition.kind) && work && !work.archived_at &&
         <BookCatalog key={work.id} work={work} update={setParent} aliases />}
+      <BatchEdit key={edition.id} edition={edition.id} revision={edition.revision} busy={busy} refresh={() => void load()} />
       <h3>Progress</h3>
       {progressRecords.length > 0 ? (
         <ul className="library-list">

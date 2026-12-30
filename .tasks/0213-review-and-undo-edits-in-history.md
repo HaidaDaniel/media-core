@@ -1,7 +1,7 @@
 # Task 0213 - Review and undo changes from the timeline
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -28,6 +28,9 @@ Offer «Отменить» on eligible rows and command groups with a visible be
 
 ## Files allowed to edit
 
+- web/src/api/client.ts
+- web/e2e/history.spec.ts
+- web/src/history/HistoryPage.test.tsx
 - web/src/history/UndoDialog.tsx
 - web/src/history/UndoDialog.test.tsx
 - web/src/history/HistoryPage.tsx
@@ -98,5 +101,6 @@ Offer «Отменить» on eligible rows and command groups with a visible be
 
 ## Notes
 
+- Reconciled before claim with 0212. Preserve the typed failure reason for the dialog and exercise the completed feature in the existing isolated history harness. Cover the timeline refresh in the history screen tests.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

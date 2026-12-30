@@ -25,6 +25,7 @@ export type ErrorCode =
   | "unsafe_path";
 
 export interface ApiErrorBody {
+  details?: { reason?: string };
   code: ErrorCode;
   message: string;
   retryable: boolean;
@@ -46,7 +47,7 @@ export class ApiError extends Error {
   readonly status: number;
   readonly retryable: boolean;
 
-  constructor(code: ErrorCode, status: number, message: string, retryable: boolean) {
+  constructor(code: ErrorCode, status: number, message: string, retryable: boolean, readonly reason?: string) {
     super(message);
     this.name = "ApiError";
     this.code = code;
@@ -151,7 +152,7 @@ async function request<T>(path: string, options: RequestOptions): Promise<T> {
     if (!body.code) {
       throw new ApiError("internal_error", response.status, body.message, body.retryable);
     }
-    throw new ApiError(body.code, response.status, body.message, body.retryable);
+    throw new ApiError(body.code, response.status, body.message, body.retryable, parsed.error?.details?.reason);
   }
   if (parsed.data === undefined) {
     throw new ApiError("internal_error", response.status, "the API returned no data", false);

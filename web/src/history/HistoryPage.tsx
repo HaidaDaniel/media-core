@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { Button, Input, Select } from "../ui";
 import {
@@ -10,6 +10,8 @@ import {
   type HistoryList,
 } from "./historyApi";
 import "./history.css";
+import { UndoDialog } from "./UndoDialog";
+import type { Intent } from "./historyApi";
 
 const operations: Record<string, string> = {
   entry_created: "Создание произведения",
@@ -177,7 +179,7 @@ function Problem({ error, retry }: { error: unknown; retry: () => void }) {
   );
 }
 
-function Details({ seq }: { seq: number }) {
+function Details({ seq, eligible }: { seq: number; eligible: boolean }) {
   const [data, setData] = useState<Detail>();
   const [error, setError] = useState<unknown>();
   const [attempt, retry] = useState(0);
@@ -270,11 +272,17 @@ function Details({ seq }: { seq: number }) {
           <Link to={scope("job_id", c.job_id)}>Все этапы загрузки</Link>
         )}
       </div>
-      <p>
-        Отмена недоступна.{" "}
-        {reasons[c.undo_reason ?? ""] ??
-          "Для этой записи нет обратной операции."}
-      </p>
+      {!eligible && (
+        <p>
+          Отмена недоступна.{" "}
+          {c.reversed_by_seq
+            ? "Запись уже исправлена."
+            : c.reverses_seq
+              ? "Это уже исправление."
+              : (reasons[c.undo_reason ?? ""] ??
+                "Для этой записи нет обратной операции.")}
+        </p>
+      )}
     </div>
   );
 }
@@ -287,7 +295,76 @@ function summary(value: Change["before"]) {
   return [value.kind, value.language, value.label].filter(Boolean).join(" · ");
 }
 
-function EventRow({ item: c }: { item: Change }) {
+const reversible = new Set([
+  "entry_created",
+  "metadata_changed",
+  "titles_changed",
+  "archived",
+  "unarchived",
+  "progress_recorded",
+  "progress_retracted",
+  "rating_set",
+  "tag_attached",
+  "tag_detached",
+  "consumption_set",
+  "intention_set",
+  "note_created",
+  "note_edited",
+  "note_retracted",
+  "cover_selected",
+  "cover_retired",
+]);
+
+function Related({ seq, label }: { seq: number; label: string }) {
+  const navigate = useNavigate();
+  const [failed, fail] = useState(false);
+  const [lookup, go] = useState(false);
+  useEffect(() => {
+    if (!lookup) return;
+    const controller = new AbortController();
+    getChange(seq, controller.signal).then(
+      (out) => {
+        if (!controller.signal.aborted)
+          navigate(scope("group_id", out.change.group_id));
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          fail(true);
+          go(false);
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [lookup, navigate, seq]);
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={lookup}
+        onClick={() => go(true)}
+      >
+        {label} №{seq}
+      </Button>
+      {failed && <span role="alert">Не удалось открыть запись.</span>}
+    </>
+  );
+}
+function EventRow({
+  item: c,
+  group,
+  select,
+}: {
+  item: Change;
+  group: boolean;
+  select: (intent: Intent) => void;
+}) {
+  const eligible =
+    c.outcome === "applied" &&
+    c.before_known &&
+    !c.reversed_by_seq &&
+    !c.reverses_seq &&
+    reversible.has(c.operation);
   const [open, setOpen] = useState(false);
   const from = summary(c.before),
     to = summary(c.after);
@@ -336,6 +413,22 @@ function EventRow({ item: c }: { item: Change }) {
         <Link to={scope("group_id", c.group_id)}>
           Группа {c.group_id.slice(0, 6)}
         </Link>
+        {c.reverses_seq && (
+          <Related seq={c.reverses_seq} label="Исправляет запись" />
+        )}
+        {c.reversed_by_seq && (
+          <Related seq={c.reversed_by_seq} label="Исправлено записью" />
+        )}
+        {eligible && (
+          <Button size="sm" onClick={() => select({ seq: c.seq })}>
+            Отменить запись №{c.seq}
+          </Button>
+        )}
+        {group && (
+          <Button size="sm" onClick={() => select({ group_id: c.group_id })}>
+            Отменить группу
+          </Button>
+        )}
         <Button
           size="sm"
           aria-expanded={open}
@@ -346,7 +439,7 @@ function EventRow({ item: c }: { item: Change }) {
         </Button>
       </div>
       <div id={"change-" + c.seq} hidden={!open}>
-        {open && <Details seq={c.seq} />}
+        {open && <Details seq={c.seq} eligible={eligible} />}
       </div>
     </li>
   );
@@ -354,6 +447,14 @@ function EventRow({ item: c }: { item: Change }) {
 
 function Feed({ filters }: { filters: string }) {
   const [page, setPage] = useState<HistoryList>();
+  const [intent, select] = useState<Intent>();
+  const [path, saved] = useState("");
+  const groups = new Map<string, Change[]>();
+  for (const item of page?.items ?? []) {
+    const list = groups.get(item.group_id) ?? [];
+    list.push(item);
+    groups.set(item.group_id, list);
+  }
   const [cursor, more] = useState("");
   const [attempt, retry] = useState(0);
   const [error, setError] = useState<unknown>();
@@ -393,8 +494,37 @@ function Feed({ filters }: { filters: string }) {
       {page?.items.length === 0 && (
         <p role="status">Изменений по этим условиям нет.</p>
       )}
+      {path && (
+        <p role="status">
+          Исправление сохранено. <Link to={path}>Открыть исправление</Link>
+        </p>
+      )}
+      {intent && (
+        <UndoDialog
+          intent={intent}
+          onClose={() => select(undefined)}
+          onSaved={(result) => {
+            select(undefined);
+            saved(result.history_path);
+            more("");
+            retry((a) => a + 1);
+          }}
+        />
+      )}
       <ol className="changes-list">
-        {page?.items.map((c) => <EventRow key={c.seq} item={c} />)}
+        {page?.items.map((c) => {
+          const members = groups.get(c.group_id)!;
+          const group =
+            members[0] === c &&
+            members.length > 1 &&
+            members.some((m) =>
+              ["rating_set", "progress_recorded"].includes(m.operation),
+            ) &&
+            !members.some((m) => m.reverses_seq || m.reversed_by_seq);
+          return (
+            <EventRow key={c.seq} item={c} group={group} select={select} />
+          );
+        })}
       </ol>
       {loading ? (
         <p role="status">Загрузка истории…</p>
