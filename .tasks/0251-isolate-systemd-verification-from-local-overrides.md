@@ -1,6 +1,6 @@
 # Task 0251 - Ignore host overrides when checking deployment units
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: acceptance

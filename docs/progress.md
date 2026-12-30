@@ -2,7 +2,12 @@
 
 ### 0251 · Isolate the systemd packaging probe
 
-In progress. Test identical overrides inside and outside a temporary unit directory.
+Done. TestDeploymentUnitsDetectCorruption/empty_ExecStart failed in the integrated race run. TestDeploymentUnitSearchPath reproduced the false pass using only synthetic files. The analyzer now resolves the fixture directory only. The inherited override could no longer supply a missing command and an identical explicit override still worked. All four corruption checks and the valid deployment, timer and Safe examples passed.
+Planning and go test -race -count=1 -v ./tests/packaging passed without an environment override. The staged asset check runs separately during build-release.sh. TestNarouDownloaderPackageManifest skipped because the historical maintained checkout is not at its fixed path on this host. No downloader rebuild, installation, unit changes or daemon access. The 0244 application and binary hashes are unchanged.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798644517989-5im01i","status":"done","commitIds":["cb25f0ad7bcfa451607dcaf5590e198e62489485","efb366256aaef8a183541357624b9bb4e19e890b"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. TestDeploymentUnitsDetectCorruption/empty_ExecStart failed in the integrated race run. TestDeploymentUnitSearchPath reproduced the false pass using only synthetic files. The analyzer now resolves the fixture directory only. The inherited override could no longer supply a missing command and an identical explicit override still worked. All four corruption checks and the valid deployment, timer and Safe examples passed.","evidence":["evidence-1798644531832-w5lqon","evidence-1798644531836-eslwv1"],"diffId":"candidate:af823fe775e5a5e8353ad7ce6944d7297898a871f150de779a3e8002985daa42"}
+```
 
 ### 0244 · Integrated local release rehearsal
 
