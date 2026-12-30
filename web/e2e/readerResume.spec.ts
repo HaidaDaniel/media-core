@@ -38,7 +38,7 @@ test.beforeAll(async ({ request }) => {
   mkdirSync(book, { recursive: true });
   writeFileSync(path.join(book, "0001.txt"), "Вступление");
   writeFileSync(path.join(book, "0002.txt"), Array.from({length: 161}, (_, n) =>
-    "Абзац " + n + ". " + "Тихий вечер в горах. ".repeat(6)).join("\n"));
+    "Абзац " + n + ". " + "Тихий вечер в горах. ".repeat(n === 80 ? 150 : 6)).join("\n"));
   const socket = createServer();
   await new Promise<void>((resolve, reject) => {
     socket.once("error", reject);
@@ -109,7 +109,10 @@ async function openWork(page: Page) {
 
 async function move(page: Page, index: number) {
   const target = page.locator('[data-paragraph-index="' + index + '"]');
-  const top = await target.evaluate(el => el.getBoundingClientRect().top);
+  const top = await target.evaluate((el, middle) => {
+    const box = el.getBoundingClientRect();
+    return box.top + (middle ? box.height / 2 : 0);
+  }, index === 80);
   await page.mouse.move(180, 420);
   await page.mouse.wheel(0, Math.round(top - 25));
   await expect(target).toBeInViewport();
@@ -127,11 +130,24 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
   await move(page, 80);
   await expect.poll(async () => (await status(page)).anchor?.chapter).toBe(2);
   const saved = await status(page);
-  expect(saved.anchor.paragraph).toBeGreaterThanOrEqual(79);
-  expect(saved.anchor.paragraph).toBeLessThanOrEqual(80);
+  expect(saved.anchor.paragraph).toBe(80);
+  expect(saved.anchor.offset).toBeGreaterThan(500);
+  const assertSentence = async (p: Page) => {
+    const y = await paragraph(p, 80).evaluate((element, offset) => {
+      const node = element.firstChild as Text;
+      const start = Array.from(node.data).slice(0, offset).join("").length;
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + 1);
+      return range.getBoundingClientRect().top;
+    }, saved.anchor.offset);
+    expect(y).toBeGreaterThanOrEqual(32);
+    expect(y).toBeLessThan(160);
+  };
   await expect(page.getByText("Позиция сохранена", {exact:true})).toBeVisible();
   await page.reload();
   await expect(paragraph(page, 80)).toBeInViewport();
+  await assertSentence(page);
   expect((await status(page)).revision).toBe(saved.revision);
   await page.close();
   const context = await browser.newContext({ viewport: {width:1100,height:800} });
@@ -143,6 +159,7 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     await desktop.evaluate(() => localStorage.setItem("media-core.reader.appearance.v1", JSON.stringify({size:1.75})));
     await resume.click();
     await expect(paragraph(desktop,80)).toBeInViewport();
+    await assertSentence(desktop);
     await expect(desktop.getByRole("article")).toHaveCSS("font-size","28px");
     expect((await status(desktop)).revision).toBe(saved.revision);
     const stale = await desktop.context().newPage();
