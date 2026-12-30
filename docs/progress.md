@@ -2,7 +2,15 @@
 
 ### 0167 · Bookmark a versioned passage
 
-In progress. Verify immutable passage identity, stale navigation, removal, replay and upgrade with synthetic books.
+Done. Before 0167, TestReaderBookmarks returned 404. The session routes now read up to 64 active marks per edition and require a separate set revision and replay key to add or retire. Only references enter the event log. No progress or note changes.
+- TestReaderBookmarksUpgrade forced conflicting DDL at 33, checked rollback and upgraded twice across reopens preserving anime progress. TestReaderBookmarks exercised 401/403, out-of-range Unicode offset, event rollback, replay after content changes, export and v3 staging with retained retirement. TestReaderBookmarksConcurrent opened two stores and got one active row, one revision and one event.
+- Chromium 159.0.8154.6 in readerResume.spec.ts dropped the response after commit. Same-ID retry produced one mark. Reopening on desktop restored the character in old paragraph 80 after source replacement. Removal then reload showed a missing mark and preserved progress. reader.spec.ts verified earlier Russian publication at paragraph 67 after source replacement. TypeScript, Vitest, store, app, HTTP, migrations, contracts and 23/23 Playwright passed on synthetic data. MCP integration remains with 0237.
+- 167a reproduced wheel events scrolling the book while the modal was open, plus an off-screen mark saved during a progress conflict. The modal now locks root scrolling and the visible reader coordinate stays independent from the stopped writer. The permanent tests cover two wheel events and a mark at 60 with newer progress at 115. The focused Go race detector passed TestReaderBookmarksConcurrent.
+- Independent TestIndependentBookmarkSurvival167b checked removal with populated data. It preserved an existing note, manual progress, completed chapter, anchor and edition revision.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798630993161-35mkz5","status":"done","commitIds":["7240cb06f9b09497337c420b09caa8ae462c025f","6265e8e7cf51635998a2a3445fa5e88153e61651"],"provenance":{"owner":"codex-next","reviewer":"codex-review-167b","review":"review-1798631143039-kgyey8"},"reviewFindings":["167a found background scrolling and a frozen bookmark coordinate during a conflict. Both fixed in 6265e8e with Playwright coverage."],"reason":"Done. Before 0167, TestReaderBookmarks returned 404. The session routes now read up to 64 active marks per edition and require a separate set revision and replay key to add or retire. Only references enter the event log. No progress or note changes.","evidence":["evidence-1798631122555-37uj9d","evidence-1798631122558-7pqtmo","evidence-1798631122561-3znbf5","evidence-1798631133666-zman6e","evidence-1798631155804-gd89ig"],"diffId":"candidate:73a1c3e85d0b62d42db7402607cb85b2e4937e36218a1cd4a4f7ba87784275ce"}
+```
 
 ### 0165 · Continue a specific publication across devices
 
