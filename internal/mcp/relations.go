@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/domain"
@@ -17,9 +18,10 @@ const (
 
 // write_relation / write_origin actions.
 const (
-	RelationPropose = "propose"
-	RelationConfirm = "confirm"
-	RelationRevoke  = "revoke"
+	RelationPropose         = "propose"
+	RelationCreateConfirmed = "create_confirmed"
+	RelationConfirm         = "confirm"
+	RelationRevoke          = "revoke"
 )
 
 func relationScopeSchema() map[string]any {
@@ -69,7 +71,7 @@ var writeRelationSchema = map[string]any{
 	"properties": map[string]any{
 		"request_id":        map[string]any{"type": "string", "minLength": 1},
 		"actor":             actorSchema(),
-		"action":            map[string]any{"type": "string", "enum": []any{RelationPropose, RelationConfirm, RelationRevoke}},
+		"action":            map[string]any{"type": "string", "enum": []any{RelationPropose, RelationConfirm, RelationRevoke, RelationCreateConfirmed}},
 		"scope":             map[string]any{"type": []any{"null", "string"}, "enum": []any{nil, string(domain.ScopeWork), string(domain.ScopeEdition)}},
 		"type":              map[string]any{"type": []any{"null", "string"}, "enum": []any{nil, string(domain.RelationAdaptationOf), string(domain.RelationTranslationOf), string(domain.RelationAlternativeVersion), string(domain.RelationSameUnderlyingWork), string(domain.RelationSequelOf), string(domain.RelationSideStoryOf), string(domain.RelationRelated)}},
 		"from_id":           map[string]any{"type": []any{"null", "string"}},
@@ -91,7 +93,7 @@ var writeOriginSchema = map[string]any{
 	"properties": map[string]any{
 		"request_id":        map[string]any{"type": "string", "minLength": 1},
 		"actor":             actorSchema(),
-		"action":            map[string]any{"type": "string", "enum": []any{RelationPropose, RelationConfirm, RelationRevoke}},
+		"action":            map[string]any{"type": "string", "enum": []any{RelationPropose, RelationConfirm, RelationRevoke, RelationCreateConfirmed}},
 		"edition_id":        map[string]any{"type": []any{"null", "string"}},
 		"kind":              map[string]any{"type": []any{"null", "string"}, "enum": []any{nil, string(domain.OriginOriginal), string(domain.OriginAnimeOriginal), string(domain.OriginUnknown)}},
 		"provenance":        map[string]any{"type": []any{"null", "string"}},
@@ -159,13 +161,13 @@ func RegisterRelationTools(s *Server) {
 	}, s.handleListRelated)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolWriteRelation,
-		Description: "Use current expected_revision or refresh on conflict. propose needs scope, type, from_id, to_id and provenance. confirm needs relation_id, confirmation=true and user_instruction. Confidence alone never confirms. revoke needs relation_id.",
+		Description: "Use current expected_revision or refresh. propose or create_confirmed needs scope, type, from_id, to_id and provenance. confirm or revoke needs relation_id. Both confirm and create_confirmed require confirmation=true and user_instruction.",
 		InputSchema: writeRelationSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleWriteRelation)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolWriteOrigin,
-		Description: "Use edition_id and current expected_revision or refresh on conflict. propose needs kind and provenance. Never infer origin. confirm needs claim_id, confirmation=true and user_instruction. revoke needs claim_id.",
+		Description: "Use edition_id and current expected_revision or refresh. propose or create_confirmed needs kind and provenance. confirm or revoke needs claim_id. Both confirm and create_confirmed require confirmation=true and user_instruction.",
 		InputSchema: writeOriginSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleWriteOrigin)
@@ -183,14 +185,11 @@ func (s *Server) handleListRelated(ctx context.Context, _ *mcpsdk.CallToolReques
 // confirmationGuard checks the explicit intent guard for a confirm
 // action: the caller must set confirmation true and supply the
 // user-instruction context. A confidence number never satisfies it.
-func confirmationGuard(in struct {
-	Confirmation    bool
-	UserInstruction *string
-}) error {
-	if !in.Confirmation {
+func confirmationGuard(confirmed bool, instruction *string) error {
+	if !confirmed {
 		return app.NewAppError(app.ErrInvalidArgument, "confirm requires an explicit confirmation true")
 	}
-	if in.UserInstruction == nil || *in.UserInstruction == "" {
+	if instruction == nil || strings.TrimSpace(*instruction) == "" {
 		return app.NewAppError(app.ErrInvalidArgument, "confirm requires the user_instruction context")
 	}
 	return nil
@@ -209,11 +208,20 @@ func (s *Server) handleWriteRelation(ctx context.Context, _ *mcpsdk.CallToolRequ
 		return Failure(app.NewAppError(app.ErrInvalidArgument, message)), app.RelationView{}, nil
 	}
 	switch in.Action {
-	case RelationPropose:
+	case RelationPropose, RelationCreateConfirmed:
 		if in.Scope == nil || in.Type == nil || in.FromID == nil || in.ToID == nil || in.Provenance == nil {
-			return invalid("propose requires scope, type, from_id, to_id and provenance")
+			return invalid(in.Action + " requires scope, type, from_id, to_id and provenance")
 		}
 		state := domain.ClaimProposed
+		if in.Action == RelationCreateConfirmed {
+			if err := confirmationGuard(in.Confirmation, in.UserInstruction); err != nil {
+				return Failure(err), app.RelationView{}, nil
+			}
+			if in.RelationID != nil {
+				return invalid("use confirm to approve an existing proposal")
+			}
+			state = domain.ClaimConfirmed
+		}
 		req := app.AddRelationRequest{
 			MutationBase: base,
 			Scope:        domain.RelationScope(*in.Scope),
@@ -234,10 +242,7 @@ func (s *Server) handleWriteRelation(ctx context.Context, _ *mcpsdk.CallToolRequ
 		if in.RelationID == nil {
 			return invalid("confirm requires relation_id")
 		}
-		if err := confirmationGuard(struct {
-			Confirmation    bool
-			UserInstruction *string
-		}{in.Confirmation, in.UserInstruction}); err != nil {
+		if err := confirmationGuard(in.Confirmation, in.UserInstruction); err != nil {
 			return Failure(err), app.RelationView{}, nil
 		}
 		req := app.ConfirmRelationRequest{
@@ -280,11 +285,20 @@ func (s *Server) handleWriteOrigin(ctx context.Context, _ *mcpsdk.CallToolReques
 		return Failure(app.NewAppError(app.ErrInvalidArgument, message)), app.OriginView{}, nil
 	}
 	switch in.Action {
-	case RelationPropose:
+	case RelationPropose, RelationCreateConfirmed:
 		if in.EditionID == nil || in.Kind == nil || in.Provenance == nil {
-			return invalid("propose requires edition_id, kind and provenance")
+			return invalid(in.Action + " requires edition_id, kind and provenance")
 		}
 		state := domain.ClaimProposed
+		if in.Action == RelationCreateConfirmed {
+			if err := confirmationGuard(in.Confirmation, in.UserInstruction); err != nil {
+				return Failure(err), app.OriginView{}, nil
+			}
+			if in.ClaimID != nil {
+				return invalid("use confirm to approve an existing proposal")
+			}
+			state = domain.ClaimConfirmed
+		}
 		req := app.RecordOriginRequest{
 			MutationBase: base,
 			EditionID:    *in.EditionID,
@@ -302,10 +316,7 @@ func (s *Server) handleWriteOrigin(ctx context.Context, _ *mcpsdk.CallToolReques
 		if in.EditionID == nil || in.ClaimID == nil {
 			return invalid("confirm requires edition_id and claim_id")
 		}
-		if err := confirmationGuard(struct {
-			Confirmation    bool
-			UserInstruction *string
-		}{in.Confirmation, in.UserInstruction}); err != nil {
+		if err := confirmationGuard(in.Confirmation, in.UserInstruction); err != nil {
 			return Failure(err), app.OriginView{}, nil
 		}
 		req := app.ConfirmOriginRequest{

@@ -16,6 +16,11 @@ keeps structured success and text fallback. Errors retain the typed wire error
 and omit the SDK's empty success object. Caps round up to 64 bytes with one
 additional block of headroom. Review and extend the table with each new tool.
 
+0232 added the `create_confirmed` action to two tools within the existing caps.
+The new description, input, output, error and descriptor sizes are 238, 1145,
+2315, 181 and 3875 for `write_relation` and 227, 902, 702, 170 and 2006 for
+`write_origin`. The comparison below stays pinned to 0227.
+
 | Set | Description | Input | Output | Result | Descriptor |
 | --- | --- | --- | --- | --- | --- |
 | Original 26 | 8956/4177 | 19429/18724 | 63625/63625 | 6753/4160 | 96531/91034 |

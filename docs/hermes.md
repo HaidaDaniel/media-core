@@ -5,14 +5,29 @@ media-core exposes MCP over two transports, both built on the same in-process ap
 | Transport | Command | Auth | Use |
 | --- | --- | --- | --- |
 | stdio | `media-core mcp --state-dir <dir>` | none (the client owns the process) | same-host agents: Hermes, Claude Desktop, opencode, any subprocess-capable client |
-| Streamable HTTP (opt-in) | `media-core mcp --http --listen <addr> [--allow-remote] [--public-origin <url>] [--tls-cert <file>] [--tls-key <file>]` | `Authorization: Bearer <owner-secret>` | clients that cannot launch subprocesses; remote hosts |
+| Streamable HTTP (opt-in) | `media-core mcp --state-dir <dir> --http --listen <addr> [--allow-remote] [--public-origin <url>] [--tls-cert <file>] [--tls-key <file>]` | `Authorization: Bearer <owner-secret>` | clients that cannot launch subprocesses; remote hosts |
 
 Stdout on stdio is MCP only; logs go to stderr. `serve` never silently enables an MCP endpoint: the web listener carries no `/mcp` handler.
 
 ## Typed tool surface
 
+Use the [operation matrix](engineering/web-mcp-matrix.md) for action names and tests.
+At 0232, 103 browser product operations map to MCP. The eight additional MCP actions
+and scopes include archive, edition title edits, work history and existing origin
+claim transitions. All full connections use the same capabilities. Neither model
+metadata nor the displayed actor selects permissions.
+
+For `write_relation` and `write_origin`, choose `create_confirmed` only on explicit
+instruction. Include the proposal fields, current revision, `confirmation=true` and
+nonblank `user_instruction`. The server commits once. To approve an existing proposal
+use `confirm` with its ID. Reuse a request ID only for the identical operation.
+
 | Task | Tools | Behavior |
 | --- | --- | --- |
+| 0206, 0212 | `list_changes`, `get_change`, `preview_edits`, `confirm_edits` | Review eligible changes and confirm the exact batch or reversal |
+| 0224 | `list_inbox`, `preview_inbox`, `bind_library_source`, `import_inbox` | Review staged choices before publishing |
+| 0225 | `get_download_plan`, `request_downloads`, `create_download_job`, `set_acquisition_policy` | Manual scheduling and policy. An enabled external worker can act |
+| 0226 | `create_translation_draft`, `import_translation` | Drafts only. No translation execution |
 | 0038 | `search_library`, `get_work`, `get_edition` | Shared bounded filters and DTOs |
 | 0196 | `get_library_status`, `get_library_work`, `get_library_edition`, `get_library_source`, `list_library_translations`, `get_library_translation_progress`, `get_library_job` | Existing browser library summaries: local config flags only, paginated chapter metadata without chapter text, source/edition scoping, distinct published/downloaded/translation/personal counters, side-effect-free job polling |
 | 0218 | `list_watches`, `get_watch_status`, `get_watch_history` | Existing Watcher read services: explicit disabled/unavailable issues, linked work summaries, checked/next times, recent verification results, inventory completeness, last confirmed active chapter; no scans, updates or private upstream handles. `list_releases` remains imported release events only |
@@ -113,6 +128,14 @@ The Streamable HTTP transport authenticates with the state directory's owner sec
 3. Remote over SSH (alternative for stdio-capable clients): launch `/usr/bin/ssh` as the local stdio subprocess with args such as `["-T", "-o", "BatchMode=yes", "media-core-nas", "/usr/local/bin/media-core", "mcp"]`. The SSH host alias supplies a dedicated account/key and verified host key; the account's environment/default XDG directory supplies state. Do not concatenate user titles or paths into a remote shell command. Prefer a restricted key/forced command limited to the fixed binary and state directory, not arbitrary shell access. No PTY or login banners on stdout. Binary/DB remain on the NAS; SSH supplies authenticated encrypted transport.
 
 ### Client configuration examples
+
+Use the same state directory and library mount as the web process. Configure
+Watcher and artwork separately in each process. Check `get_library_status` before
+attempting book operations. This reports configuration only. An unavailable cover
+provider can fail after a successful add. Reuse the original ID and retry only
+the lookup. A remote scan, subscription or scheduled job may have external effects.
+TestMCPParity uses temporary roots and local substitutes. It makes no production
+connectivity claim.
 
 **Pending actual client validation**: no MCP client (including Hermes) is installed on the machine where these examples were written, so the shapes below are the generic MCP client config forms, not a tested connection. Validate the config against the installed client before relying on it; a real-client or NAS check is reported as unrun unless it was actually authorized and performed.
 

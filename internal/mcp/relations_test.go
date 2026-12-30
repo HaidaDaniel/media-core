@@ -496,3 +496,65 @@ func TestMCPActivity(t *testing.T) {
 		}
 	})
 }
+
+func TestMCPCreateConfirmed(t *testing.T) {
+	for _, name := range []string{ToolWriteRelation, ToolWriteOrigin} {
+		t.Run(name, func(t *testing.T) {
+			f := startLibraryFixture(t)
+			seed := func(title string) string {
+				w := seedWork(t, f.db, store.TitleInput{Text: title, Kind: domain.TitleOriginal, Provenance: "manual"})
+				return seedEdition(t, f.db, w, domain.KindAnime)
+			}
+			id := seed("First")
+			rev := editionRev(t, f, id)
+			a := map[string]any{"action": "create_confirmed", "request_id": "direct", "actor": map[string]any{"principal": "client", "origin": "agent"}, "provenance": "manual", "expected_revision": rev}
+			if name == ToolWriteRelation {
+				a["scope"], a["from_id"], a["to_id"], a["type"] = "edition", id, seed("Second"), "adaptation_of"
+			} else {
+				a["edition_id"], a["kind"] = id, "anime_original"
+			}
+			for _, guard := range []string{"omitted", "blank", "no consent", "stale"} {
+				switch guard {
+				case "blank":
+					a["confirmation"], a["user_instruction"] = true, "   "
+				case "no consent":
+					a["confirmation"], a["user_instruction"] = false, "confirm"
+				case "stale":
+					a["confirmation"], a["expected_revision"] = true, rev+1
+				}
+				want := "invalid_argument"
+				if guard == "stale" {
+					want = "conflict"
+				}
+				if code := failureCode(t, callTool(t, f, name, a)); code != want || editionRev(t, f, id) != rev {
+					t.Fatalf("%s got %s or changed edition", guard, code)
+				}
+			}
+			a["expected_revision"] = rev
+			var first string
+			for range 2 {
+				res := callTool(t, f, name, a)
+				raw := resultText(t, res)
+				if res.IsError || (first != "" && first != raw) {
+					t.Fatalf("creation or replay: %s", raw)
+				}
+				first = raw
+				if name == ToolWriteRelation {
+					var v app.RelationView
+					if json.Unmarshal([]byte(raw), &v) != nil || len(v.Confirmed) != 1 || len(v.Proposed) != 0 {
+						t.Fatalf("unexpected relation %s", raw)
+					}
+				} else {
+					var v app.OriginView
+					if json.Unmarshal([]byte(raw), &v) != nil || len(v.Claims) != 1 || v.Claims[0].State != domain.ClaimConfirmed {
+						t.Fatalf("unexpected origin %s", raw)
+					}
+				}
+			}
+			if now := editionRev(t, f, id); now != rev+1 {
+				t.Fatalf("expected exactly one revision %d -> %d", rev, now)
+			}
+			t.Logf("rejected omitted, blank, no consent and stale. Created and replayed once, revision %d -> %d", rev, rev+1)
+		})
+	}
+}

@@ -1,11 +1,11 @@
 # Task 0232 - Verify complete web and MCP product parity
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: testing
 Type: test
-Scope: tests,docs
+Scope: internal,tests,docs
 Risk: medium
 Parallel: false
 Depends on: 0206,0212,0213,0227
@@ -32,6 +32,10 @@ Close the 0195 baseline with executable evidence, without waiting for any option
 
 ## Files allowed to edit
 
+- internal/mcp/relations.go
+- internal/mcp/relations_test.go
+- internal/mcp/size_test.go
+- docs/engineering/mcp-tool-sizes.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - tests/contracts/web_mcp_inventory_test.go
 - tests/contracts/web_mcp_flows_test.go
@@ -94,7 +98,7 @@ Close the 0195 baseline with executable evidence, without waiting for any option
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"flows","type":"automated","required":true,"environment":"local","profile":"integration","command":"go test -count=1 -v -run '^TestMCPParity' ./tests/acceptance","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
@@ -106,5 +110,6 @@ Close the 0195 baseline with executable evidence, without waiting for any option
 
 ## Notes
 
+- Include both confirmed-at-creation commands through the existing shared service before asserting parity. Verify the MCP package and retain the explicit list of MCP-only capabilities.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

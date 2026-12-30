@@ -10,7 +10,7 @@ search, preview and saved-image cover reads. The machine-readable registry is
 This document is the human-readable map over that fixture; the fixture is the source of truth for exact
 validation, failure, fixture, and owner fields.
 
-The snapshot contains **103 operation rows** (101 mapped and 2 pending) covering every registered browser-visible product route in
+The snapshot contains **103 operation rows** (103 mapped and 0 pending) covering every registered browser-visible product route in
 `internal/httpapi/{routes,browser_library,watch}.go` (with shared paths split by method/action) and every
 `/api/v1/` registration across all production Go files under `internal/httpapi`, plus
 **26 exclusions** for session mechanics and bearer machine-only API routes, **8 MCP-only parity gaps**,
@@ -62,9 +62,9 @@ Read-only tools: `get_download_plan`, `list_inbox`, `preview_inbox`, `preview_ed
 | `set_tag` | single action (no `action` field) |
 | `update_catalog` | `add_edition`, `add_title`, `retire_title`, `set_preferred_title`, `update_metadata`, `archive`, `unarchive` |
 | `write_note` | `add`, `revise`, `retract` |
-| `write_origin` | `propose`, `confirm`, `revoke` |
+| `write_origin` | `propose`, `confirm`, `revoke`, `create_confirmed` |
 | `write_reference` | `add`, `retire` |
-| `write_relation` | `propose`, `confirm`, `revoke` |
+| `write_relation` | `propose`, `confirm`, `revoke`, `create_confirmed` |
 
 Single-action write tools (`create_entry`, `record_progress`, `set_consumption`, `retract_progress`,
 `set_intention`, `set_tag`, `record_rating`, `import_releases`, `bind_release`, `rebind_release`,
@@ -72,7 +72,7 @@ Single-action write tools (`create_entry`, `record_progress`, `set_consumption`,
 
 ### Tool/action gaps with no HTTP/browser equivalent at this snapshot
 
-| Gap ID | MCP tool/action | Kind | Shared use case | Pending task |
+| Gap ID | MCP tool/action | Kind | Shared use case | Verified by |
 | --- | --- | --- | --- | --- |
 | `gap.update_catalog.archive` | `update_catalog` / `archive` | `missing_http_route` | Service.ArchiveWork/Service.ArchiveEdition (archived=true) | `0232` |
 | `gap.update_catalog.unarchive` | `update_catalog` / `unarchive` | `missing_http_route` | Service.ArchiveWork/Service.ArchiveEdition (archived=false) | `0232` |
@@ -83,7 +83,7 @@ Single-action write tools (`create_entry`, `record_progress`, `set_consumption`,
 | `gap.write_origin.revoke` | `write_origin` / `revoke` | `missing_http_route` | Service.RevokeOrigin | `0232` |
 | `gap.get_history.work_scope` | `get_history` | `missing_http_scope` | Service.GetHistory (work_id scope) | `0232` |
 
-These rows are intentionally not converted into fake HTTP routes or UI controls. Task 0232 verifies the gaps. Edition-title correction, archive, unarchive, confirmation or revocation of an existing origin by ID and work-scoped history have MCP actions without corresponding HTTP routes here. Both creation forms can also submit state=confirmed directly. This is distinct from confirming an existing proposal.
+These eight capabilities are additional MCP operations at 0232. Archive and unarchive, edition title edits, work history and transitions for existing origin claims have no matching browser operation. Direct confirmed creation is supported in both clients. Every registered browser product operation maps to an MCP tool.
 
 ### Typed composite mapping
 
@@ -99,7 +99,7 @@ operation; a missing component is rejected by `TestWebMCPInventoryEvolution`.
 
 The matrix is grouped by fixture area. `HTTP` is the method and route template registered in the actual Go mux.
 `MCP` is the live tool plus exact action where the tool is multi-action. `Task` is the owner for an existing
-mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240`, `0221`, `0223`, `0212`, `0224`, `0225`, `0226` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
+mapping (`0195`, `0196`, `0218`, `0220`, `0222`, `0206`, `0238`, `0237`, `0240`, `0221`, `0223`, `0212`, `0224`, `0225`, `0226`, `0232` or a row in the typed composite table), or the single pending task for a missing tool (`02xx`). Exact validation, failure, fixture,
 confirmation, and note strings are in each row of the fixture.
 
 ### Catalog
@@ -154,11 +154,11 @@ confirmation, and note strings are in each row of the fixture.
 | `op.relation.work.list` | /works/:id related works panel | `GET /api/v1/works/{id}/relations` | `Service.Related` | `list_related` | read; none | OK: TestMCPRelation; TestHTTPRelationRead; work detail > follows an anime→manga adaptation in either direction and navigates to the source<br>ERR: TestHTTPRelationRead; work failure contract > keeps the work visible when an edition detail fails, without inventing state | `0195` |
 | `op.relation.edition.list` | /editions/:id related editions panel | `GET /api/v1/editions/{id}/relations` | `Service.Related` | `list_related` | read; none | OK: TestMCPRelation; TestHTTPRelationRead; edition detail > composes the personal annotation panels without relation controls<br>ERR: TestHTTPRelationRead; edition failure contract > keeps the edition usable when the history fails | `0195` |
 | `op.relation.propose` | /works/:id relation form with proposed state | `POST /api/v1/relations` | `Service.AddRelation` | `write_relation` / `propose` | write; Explicit proposal with provenance; creates proposed edge, never confirmed; request_id and expected_revision; browser CSRF+session. | OK: TestMCPRelation; TestHTTPRelationWrite; work detail > renders the provenance of a relation created from the form<br>ERR: TestHTTPRelationWrite; work detail > keeps the propose form input on a server failure and records the origin on success | `0195` |
-| `op.relation.create_confirmed` | /works/:id relation form with confirmed state | `POST /api/v1/relations` | `Service.AddRelation` | — (pending `0232`) | write; Explicit state=confirmed on creation. | OK: TestHTTPRelationWrite<br>ERR: TestHTTPRelationWrite | `0232` |
+| `op.relation.create_confirmed` | /works/:id relation form with confirmed state | `POST /api/v1/relations` | `Service.AddRelation` | `write_relation` / `create_confirmed` | write, Explicit state=confirmed on creation. | TestHTTPRelationWrite; TestMCPCreateConfirmed; TestMCPParity | `0232` |
 | `op.relation.confirm` | /works/:id relation deliberate confirm | `POST /api/v1/relations/{id}/confirm` | `Service.ConfirmRelation` | `write_relation` / `confirm` | write; Explicit confirmation=true plus nonempty user_instruction context; browser deliberate confirm button; request_id and expected_revision; CSRF+session. | OK: TestMCPRelation; TestHTTPRelationWrite; work detail > labels a proposed relation as not confirmed and offers a deliberate confirm<br>ERR: TestHTTPRelationWrite; work detail > surfaces a cycle conflict on confirm and leaves the prior state intact | `0195` |
 | `op.relation.revoke` | /works/:id relation revoke | `POST /api/v1/relations/{id}/revoke` | `Service.RevokeRelation` | `write_relation` / `revoke` | write; Explicit revoke with expected_revision; row keeps history; browser CSRF+session. | OK: TestMCPRelation; TestHTTPRelationWrite<br>ERR: TestHTTPRelationWrite; work detail > surfaces a cycle conflict on confirm and leaves the prior state intact | `0195` |
 | `op.origin.propose` | /works/:id origin form with proposed state | `POST /api/v1/origins` | `Service.RecordOrigin` | `write_origin` / `propose` | write; Explicit origin claim with provenance; request_id and expected_revision; browser CSRF+session. | OK: TestMCPOrigin; TestHTTPOrigin; work detail > keeps the propose form input on a server failure and records the origin on success<br>ERR: TestMCPOrigin; TestHTTPOrigin; work detail > shows the unknown-source default when no origin is recorded and never infers one | `0195` |
-| `op.origin.create_confirmed` | /works/:id origin form with confirmed state | `POST /api/v1/origins` | `Service.RecordOrigin` | — (pending `0232`) | write; Explicit state=confirmed on creation. | OK: TestHTTPOrigin<br>ERR: TestHTTPOrigin | `0232` |
+| `op.origin.create_confirmed` | /works/:id origin form with confirmed state | `POST /api/v1/origins` | `Service.RecordOrigin` | `write_origin` / `create_confirmed` | write, Explicit state=confirmed on creation. | TestHTTPOrigin; TestMCPCreateConfirmed; TestMCPParity | `0232` |
 
 ### Activity
 
@@ -304,11 +304,11 @@ can inspect validation and failure behavior without opening the JSON for ordinar
 | `op.changes.confirm.batch` | 1–16 ordered progress or rating members. Original edition revisions. | Invalid intent, stale or expired plan, unavailable, already reversed or locked. | `tests/contracts/fixtures/web_mcp_inventory.json#op.changes.confirm.batch` | `0212` |
 | `op.changes.confirm.reverse` | One server group ID. Reverse receipt order. Mixed groups blocked. | Invalid intent, stale or expired plan, unavailable, already reversed or locked. | `tests/contracts/fixtures/web_mcp_inventory.json#op.changes.confirm.reverse` | `0212` |
 | `op.relation.propose` | Scope work/edition, relation type enum, from_id, to_id, provenance and expected_revision; symmetric relation guard uses lower-sorting work revision; confidence is never confirmation. | Invalid type/scope/shape invalid_argument; stale revision conflict; server failure keeps form input. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.propose` | 0195 |
-| `op.relation.create_confirmed` | Validate the same endpoints, provenance and revision as a proposal. Apply the confirmed state checks immediately. | Reject invalid provenance or a stale revision without creating a proposal. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.create_confirmed` | `0232` |
+| `op.relation.create_confirmed` | Validate the same endpoints, provenance and revision as a proposal. Apply the confirmed state checks immediately. MCP requires confirmation=true and a nonblank user_instruction. | Reject invalid provenance or a stale revision without creating a proposal. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.create_confirmed` | `0232` |
 | `op.relation.confirm` | relation_id from path; confirmation flag and user_instruction required by shared/MCP guard; cycle check runs at confirmation; expected_revision guard. | Missing confirmation/user_instruction invalid_argument; cycle or stale revision conflict; prior state stays intact. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.confirm` | 0195 |
 | `op.relation.revoke` | relation_id from path and expected_revision; actor identity validated by transport. | Unknown relation not_found; stale revision conflict; already revoked state handled by service. | `tests/contracts/fixtures/web_mcp_inventory.json#op.relation.revoke` | 0195 |
 | `op.origin.propose` | Edition id, kind enum original/anime_original/unknown and provenance; expected_revision guard; unknown is default absence and never inferred. | Invalid kind or malformed claim invalid_argument; stale revision conflict; form input kept on failure. | `tests/contracts/fixtures/web_mcp_inventory.json#op.origin.propose` | 0195 |
-| `op.origin.create_confirmed` | Validate the same endpoints, provenance and revision as a proposal. Apply the confirmed state checks immediately. | Reject invalid provenance or a stale revision without creating a proposal. | `tests/contracts/fixtures/web_mcp_inventory.json#op.origin.create_confirmed` | `0232` |
+| `op.origin.create_confirmed` | Validate the same endpoints, provenance and revision as a proposal. Apply the confirmed state checks immediately. MCP requires confirmation=true and a nonblank user_instruction. | Reject invalid provenance or a stale revision without creating a proposal. | `tests/contracts/fixtures/web_mcp_inventory.json#op.origin.create_confirmed` | `0232` |
 | `op.release.import` | Release Watcher version 1.0 bounded JSON envelope decoded and validated before writes; canonical-equal event replays; conflicting identity is per-item conflict; no edition inferred. | Malformed/unsupported envelope invalid_argument; identity conflicts reported per item without replacing rows. | `tests/contracts/fixtures/web_mcp_inventory.json#op.release.import` | 0195 |
 | `op.release.pending.list` | Bounded cursor/limit; imported events with no active binding oldest first; opaque cursor; reads never mutate. | Invalid limit/cursor returns invalid_argument; failed read leaves activity feed intact. | `tests/contracts/fixtures/web_mcp_inventory.json#op.release.pending.list` | 0195 |
 | `op.release.binding.bind` | Namespace/publication_id/edition_id/request_id/actor; same publication to same edition idempotent; already bound to different edition is explicit conflict; never re-points silently. | Existing conflicting binding conflict; unknown publication/edition not_found; invalid body invalid_argument. | `tests/contracts/fixtures/web_mcp_inventory.json#op.release.binding.bind` | 0195 |
@@ -418,6 +418,15 @@ separate worker/CLI transport surface.
 | `exclude.machine.acquisition.policies.provider.sourceId.get` | `GET /api/v1/library/acquisition/policies/{provider}/{sourceId}` | Read acquisition policy through bearer machine API. This is the bearer machine/CLI library API, not a browser-visible product screen; it never accepts the browser session. Browser and MCP parity is mapped through /api/v1/library-browser operations and the shared use cases. | `0195` |
 | `exclude.machine.acquisition.recover.post` | `POST /api/v1/library/acquisition/recover` | Recover acquisitions through bearer machine API. This is the bearer machine/CLI library API, not a browser-visible product screen; it never accepts the browser session. Browser and MCP parity is mapped through /api/v1/library-browser operations and the shared use cases. | `0195` |
 
+## Maintaining coverage
+
+For each new browser route or user-visible action, add the exact operation ID, route, service,
+MCP tool, action, effect and proof to both inventories. Update the action-family counterexamples
+when two controls share a route. Add new tools to the live role and enum registry, size budgets
+and the transport fixture. Keep reverse-only gaps separate from the web baseline.
+The reader pairs through 0240 and history through 0213 are mapped. Register optional profile
+and proposal pairs when they land. Verify using the contracts and TestMCPParity.
+
 ## Pending scopes and ownership
 
 Every missing MCP tool or future parity scope is owned by one task ID. Tasks in this table include the
@@ -426,10 +435,7 @@ pending operation rows and the durable future features named by the plan; they a
 
 | Task | Title | Surface | Owner note |
 | --- | --- | --- | --- |
-| `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
-| `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
-| `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |
 | `0242` | Manage explicit access and locks from both clients | Optional explicit profiles and write-lock controls | Opt-in only; never auto-assign a restricted profile. |
 
 ## Composed flows

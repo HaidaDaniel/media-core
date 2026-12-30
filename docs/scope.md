@@ -13,13 +13,13 @@
 - Idempotent Release Watcher file/stdin imports, explicit edition binding, pending imports and release history. Imported publication information never advances personal progress.
 - Hermes same-host stdio and documented SSH stdio bridge for different hosts.
 
-## Approved book features, pending implementation
+## Book and reader scope
 
 [ADR-0028](decisions.md#adr-0028--reader-chapter-identity-and-local-request-ledger)
 permits reading verified originals and selected published translations in
 the browser, continuing from a saved position and adding stable chapter
 keys with per-revision order. Existing chapter numbers and v1 API contracts
-remain compatible. The owner also permits a local translation request
+remain compatible. Reader positions, bookmarks, version choice and reviewed TXT/EPUB exports are available in the web and MCP clients. The owner also permits a local translation request
 ledger and isolated test handlers. Dispatch remains disabled.
 
 ## Deferred

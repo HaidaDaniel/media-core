@@ -116,8 +116,10 @@ Every browser route requires a live session; unsafe methods additionally
 require the exact Origin and the per-session CSRF token, and bodies are strict
 decoded. The machine Library API remains bearer-key and TLS/loopback scoped:
 no bearer credential is accepted from, stored in or exposed to the browser.
-There is no built-in reader, remote translation execution or arbitrary
-command/path input.
+Open a verified original or a published translation in the built-in reader.
+Plain scrolling remains available alongside opt-in pagination. Saved positions,
+bookmarks and personal chapter progress are separate. Review omissions before
+exporting EPUB or TXT. Translation execution stays outside the browser.
 
 The screen preserves the dark-first design system and cover grid, and shows
 an explicit unavailable state when `MEDIA_CORE_LIBRARY_ROOT` is unset rather
@@ -152,8 +154,9 @@ exposed wire and semantics defects, now fixed:
 - A download job always names real chapters from the current inventory; the
   request button is disabled when no inventory is readable, because the
   server requires at least one chapter per job.
-- Reading progress is only displayed; no browser action mutates published
-  content implicitly, and no bearer credential appears in any browser flow.
+- Use history to preview a correction or group reversal and confirm it separately.
+  A concurrent edit can require a new preview. Reading a chapter leaves published
+  content unchanged. Browser actions use a session and never require a bearer key.
 
 ## Reader renderer boundary (task 0233)
 

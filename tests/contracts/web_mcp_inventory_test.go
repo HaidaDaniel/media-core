@@ -90,17 +90,17 @@ type inventoryExclusion struct {
 }
 
 type inventoryToolActionGap struct {
-	ID          string  `json:"id"`
-	Tool        string  `json:"tool"`
-	Action      *string `json:"action"`
-	Kind        string  `json:"kind"`
-	UseCase     string  `json:"use_case"`
-	PendingTask string  `json:"pending_task"`
-	OwnerTask   string  `json:"owner_task"`
-	Description string  `json:"description"`
-	Fixture     string  `json:"fixture"`
-	SuccessTest string  `json:"success_test"`
-	ErrorTest   string  `json:"error_test"`
+	ID           string  `json:"id"`
+	Tool         string  `json:"tool"`
+	Action       *string `json:"action"`
+	Kind         string  `json:"kind"`
+	UseCase      string  `json:"use_case"`
+	VerifiedTask string  `json:"verified_task"`
+	OwnerTask    string  `json:"owner_task"`
+	Description  string  `json:"description"`
+	Fixture      string  `json:"fixture"`
+	SuccessTest  string  `json:"success_test"`
+	ErrorTest    string  `json:"error_test"`
 }
 
 type inventoryComposedTool struct {
@@ -639,7 +639,7 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 			add("tool action gap %s has invalid kind %q", gap.ID, gap.Kind)
 		}
 		for field, value := range map[string]string{
-			"use_case": gap.UseCase, "pending_task": gap.PendingTask,
+			"use_case": gap.UseCase, "verified_task": gap.VerifiedTask,
 			"owner_task": gap.OwnerTask, "description": gap.Description,
 			"fixture": gap.Fixture, "success_test": gap.SuccessTest, "error_test": gap.ErrorTest,
 		} {
@@ -647,11 +647,9 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 				add("tool action gap %s is missing %s", gap.ID, field)
 			}
 		}
-		if !inventoryTaskPattern.MatchString(gap.PendingTask) || !pendingTasks[gap.PendingTask] {
-			add("tool action gap %s pending_task %s has no pending scope owner", gap.ID, gap.PendingTask)
-		}
-		if gap.OwnerTask != gap.PendingTask {
-			add("tool action gap %s owner_task %q must equal pending_task %q", gap.ID, gap.OwnerTask, gap.PendingTask)
+		cards, err := filepath.Glob(filepath.Join("..", "..", ".tasks", gap.VerifiedTask+"-*.md"))
+		if !inventoryTaskPattern.MatchString(gap.VerifiedTask) || err != nil || len(cards) != 1 || gap.OwnerTask != gap.VerifiedTask {
+			add("tool action gap %s needs a matching verified task owner", gap.ID)
 		}
 		fixtureRefs = append(fixtureRefs, struct {
 			owner string
