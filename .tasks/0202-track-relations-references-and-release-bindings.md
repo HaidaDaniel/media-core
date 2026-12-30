@@ -1,6 +1,6 @@
 # Task 0202 - Track references, relationships and release binding changes
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

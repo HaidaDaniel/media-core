@@ -2,7 +2,25 @@
 
 ### 0202 · Relationship and release history
 
-In verification. TestLinkChangeMixedEnvelope accepted two events and found no corresponding changes before implementation.
+Done. Schema 28 retains a single event for both endpoints of a relation
+or rebind. Unbound evidence has no invented work. Imported rows carry
+their own immutable IDs. TestLinkChangeMixedEnvelope originally saw no
+history for two accepted events. It now sees one pending and one bound
+in the same group. Imported/replayed/conflicting counts were 2/1/1 and
+then 0/3/1. TestLinkChangeRebind confirmed atomic rollback on ignored
+detail, one event found via either edition, and three transitions after
+reopen. TestLinkChangeLifecycles rejected a cycle without extra history
+and distinguished publication from personal activity. TestLinkChangeUpgrade
+retained prior catalog detail through a failed upgrade and two successful
+runs. Focused race checks plus store, app, MCP, migrations and backup passed.
+Only synthetic fixture data was used.
+TestReview202aReplacementsAndPending independently checked a rejected
+cyclic replacement, two grouped correction parts, rollback on suppressed
+insert and a pending event left intact after later binding and replay.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798619081366-j7f22a","status":"done","commitIds":["2fb0768d5df75a50a811cadb972afb78f10e5048"],"provenance":{"owner":"codex-next","reviewer":"codex-review-202a","review":"review-1798619155015-mah6j6"},"reviewFindings":[],"reason":"Done. Schema 28 retains a single event for both endpoints of a relation","evidence":["evidence-1798619126470-jwhb6v","evidence-1798619140573-n6dmu4","evidence-1798619209142-es0rkt"],"diffId":"candidate:310107039d7de6a0101740008c2d013b084f341ed12a5ace14ab9f7baec814a5"}
+```
 
 ### 0201 · Catalog history
 
