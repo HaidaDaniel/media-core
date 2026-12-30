@@ -126,6 +126,9 @@ func TestReadingPositionParity(t *testing.T) {
 	if st := read(get); st.Revision != 0 || st.Anchor != nil {
 		t.Fatal(st)
 	}
+	if code := failureCode(t, e.call("list_bookmarks", map[string]any{"edition_id": "missing"})); code != "not_found" {
+		t.Fatal(code)
+	}
 	var marks store.BookmarkList
 	inventoryDecode(t, e.call("list_bookmarks", get), &marks)
 	if !e.call("get_reading_position", map[string]any{"edition_id": id, "provider": "local"}).IsError {
@@ -186,7 +189,19 @@ func TestReadingPositionParity(t *testing.T) {
 		t.Fatal("accepted wrong edition")
 	}
 	remove := map[string]any{"action": "retire", "request_id": "retire", "edition_id": id, "expected_revision": marks.Revision, "remove_id": receipt.ID}
-	inventoryDecode(t, e.call("change_bookmark", remove), &receipt)
+	remove["expected_revision"] = 0
+	if code := failureCode(t, e.call("change_bookmark", remove)); code != "revision_conflict" {
+		t.Fatal(code)
+	}
+	var unchanged store.BookmarkList
+	inventoryDecode(t, e.call("list_bookmarks", get), &unchanged)
+	if !reflect.DeepEqual(unchanged, marks) || !reflect.DeepEqual(read(get), saved) {
+		t.Fatal("stale removal changed state")
+	}
+	remove["expected_revision"] = marks.Revision
+	for range 2 {
+		inventoryDecode(t, e.call("change_bookmark", remove), &receipt)
+	}
 	inventoryDecode(t, e.call("list_bookmarks", get), &marks)
 	if len(marks.Items) != 0 || marks.Revision != 2 || !reflect.DeepEqual(read(get), saved) {
 		t.Fatal(marks)
