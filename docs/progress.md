@@ -1,5 +1,14 @@
 # Progress
 
+### 0232 · Map browser actions and verify atomic creation
+
+Done. Initial TestMCPCreateConfirmed failed both calls at schema validation. Both create_confirmed commands now require explicit consent and nonblank instruction, use one service call and replay with one revision. TestWebMCPBaseline covers all 103 web operations. Eight additional MCP-only actions/scopes remain documented. Observer codex-observe-232 independently removed each confirmed variant and saw the exact missing ID with the POST route intact.
+Canonical MCP, contracts and TestMCPParity passed on 71ca866. Web, stdio and authenticated HTTP (two client/model strings each) agreed on four title queries, offline cover failure preserving the add, 42 → 142 → 42 at revisions 1–3, stale conflict, exact retry, direct relation/origin at 4/5, pinned chapter, changed Watcher binding refused then 210 with ten checks and no imports. Job count 0 → 1 on explicit request. Simulated worker failed that job only. Additional MCP work history, edition titles and archive/unarchive passed. No production or installed third-party client involved.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798641058375-9d5irp","status":"done","commitIds":["71ca8666fe064ed62392d24726466370aea90075"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. Initial TestMCPCreateConfirmed failed both calls at schema validation. Both create_confirmed commands now require explicit consent and nonblank instruction, use one service call and replay with one revision. TestWebMCPBaseline covers all 103 web operations. Eight additional MCP-only actions/scopes remain documented. Observer codex-observe-232 independently removed each confirmed variant and saw the exact missing ID with the POST route intact.","evidence":["evidence-1798641097728-ayylf4","evidence-1798641097733-s9laso","evidence-1798641177413-nrnecx"],"diffId":"candidate:ca1707296cbdade76e23f65bda24e4fcb82b52f362b0a9a44febba9cb84e0d8e"}
+```
+
 ### 0227 · Measure tool contracts and omit false success objects
 
 Done. TestMCPToolSizes measured 26 original descriptors 96531 → 91034 bytes, 69 combined 207083 → 198602. Default calls on empty storage went from 18877 to 11330 bytes (9 successes, 60 typed refusals). See docs/engineering/mcp-tool-sizes.md for inputs, outputs and caps. No token or full-library savings inferred.

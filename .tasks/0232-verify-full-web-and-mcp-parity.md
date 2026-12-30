@@ -1,6 +1,6 @@
 # Task 0232 - Verify complete web and MCP product parity
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: testing
