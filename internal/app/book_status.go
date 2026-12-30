@@ -97,7 +97,8 @@ type BookProgress struct {
 
 // BookTranslationAvailability reports one translation version's status and
 // verified coverage against its source. Published is true only for the
-// current choice of one or more chapters. Verified means no missing or stale chapters
+// current choice or legacy publication metadata where no selection history exists.
+// Verified means no missing or stale chapters
 // against the current source revision and readable translation files.
 // A local source is never a published translation.
 type BookTranslationAvailability struct {
@@ -117,6 +118,7 @@ type BookTranslationAvailability struct {
 	ContiguousThrough  int    `json:"contiguous_through"`
 	Gaps               bool   `json:"gaps"`
 	GapCount           int    `json:"gap_count"`
+	LegacyPublication  bool   `json:"legacy_publication,omitempty"`
 	SelectedChapters   int    `json:"selected_chapters"`
 	Published          bool   `json:"published"`
 	Verified           bool   `json:"verified"`
@@ -316,8 +318,10 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 			return BookStatus{}, mapLibraryError(err)
 		}
 		availability := bookTranslationAvailabilityFrom(detail, sourceKeys)
-		availability.SelectedChapters = counts[version.ID]
-		availability.Published = availability.SelectedChapters > 0
+		coverage := counts[version.ID]
+		availability.SelectedChapters = coverage.selected
+		availability.LegacyPublication = !coverage.hasHistory && detail.Status == "published"
+		availability.Published = availability.LegacyPublication || availability.SelectedChapters > 0
 		if availability.Verified {
 			availability.VerificationIssue = budget.check(ctx, st, detail.Chapters)
 			if ctx.Err() != nil {
@@ -332,7 +336,7 @@ func (s *Service) GetBookStatus(ctx context.Context, c *watcher.Client, req Book
 			}
 		}
 		out.Translations = append(out.Translations, availability)
-		if availability.Published && availability.Verified && availability.SelectedChapters == availability.TotalChapters {
+		if availability.Published && availability.Verified && (availability.LegacyPublication || availability.SelectedChapters == availability.TotalChapters) {
 			out.PublishedTranslations = append(out.PublishedTranslations, availability)
 		}
 	}
@@ -535,10 +539,15 @@ func bookChapterCoverage(numbers []int) (last *int, count, contiguous int, gaps 
 	return &highest, len(unique), contiguous, gapCount > 0, gapCount
 }
 
+type publicationCoverage struct {
+	selected   int
+	hasHistory bool
+}
+
 // Publication is per chapter. A legacy version status or completion of a
 // translation job cannot make a version readable. Count current choices for
 // this exact language, edition and source against the current original.
-func (s *Service) selectedChapters(ctx context.Context, edition string, versions []library.TranslationVersion) (map[string]int, error) {
+func (s *Service) selectedChapters(ctx context.Context, edition string, versions []library.TranslationVersion) (map[string]publicationCoverage, error) {
 	// One snapshot for the bounded candidate list. Two concurrent changes
 	// cannot make two different versions current for the same chapter.
 	args := []any{edition}
@@ -546,22 +555,23 @@ func (s *Service) selectedChapters(ctx context.Context, edition string, versions
 		args = append(args, v.ID)
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(versions)), ",")
-	rows, err := s.db.DB().QueryContext(ctx, `SELECT p.version_id,count(*) FROM chapter_publications p
+	rows, err := s.db.DB().QueryContext(ctx, `SELECT v.id,EXISTS(SELECT 1 FROM chapter_publications prior WHERE prior.source_id=v.source_id AND prior.edition_id=v.edition_id AND prior.language=v.language),
+ (SELECT count(*) FROM chapter_publications p
  JOIN content_sources s ON s.id=p.source_id AND s.edition_id=p.edition_id
  JOIN content_chapters c ON c.source_id=s.id AND c.revision_id=s.current_revision AND c.number=p.number AND c.source_sha256=p.source_sha256
- WHERE p.edition_id=? AND p.version_id IN (`+placeholders+`)
+ WHERE p.edition_id=v.edition_id AND p.version_id=v.id
  AND NOT EXISTS(SELECT 1 FROM chapter_publications newer WHERE newer.edition_id=p.edition_id
  AND newer.source_id=p.source_id AND newer.chapter_key=p.chapter_key AND newer.language=p.language AND newer.seq>p.seq)
- GROUP BY p.version_id`, args...)
+ ) FROM translation_versions v WHERE v.edition_id=? AND v.id IN (`+placeholders+`)`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := make(map[string]int, len(versions))
+	out := make(map[string]publicationCoverage, len(versions))
 	for rows.Next() {
 		var id string
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
+		var n publicationCoverage
+		if err := rows.Scan(&id, &n.hasHistory, &n.selected); err != nil {
 			return nil, err
 		}
 		out[id] = n

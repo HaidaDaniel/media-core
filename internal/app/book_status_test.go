@@ -486,8 +486,8 @@ func TestBookStatusPublishedTranslationsAndNoProgress(t *testing.T) {
 	}
 	// The legacy status alone must never publish a chapter.
 	legacy, err := svc.GetBookStatus(ctx, nil, BookStatusRequest{EditionID: editionID})
-	if err != nil || legacy.PublishedTranslation != nil || len(legacy.PublishedTranslations) > 0 {
-		t.Fatal("unselected version visible", err)
+	if err != nil || legacy.PublishedTranslation == nil || !legacy.PublishedTranslation.LegacyPublication || legacy.PublishedTranslation.SelectedChapters != 0 {
+		t.Fatal("legacy metadata indistinguishable from a selected chapter", err)
 	}
 	selectAll(published.ID)
 	selectAll(incomplete.ID)
@@ -500,7 +500,7 @@ func TestBookStatusPublishedTranslationsAndNoProgress(t *testing.T) {
 		t.Fatalf("status = %+v", status)
 	}
 	if len(status.PublishedTranslations) != 1 || status.PublishedTranslation == nil ||
-		status.PublishedTranslation.VersionID != published.ID || !status.PublishedTranslation.Verified ||
+		status.PublishedTranslation.LegacyPublication || status.PublishedTranslation.VersionID != published.ID || !status.PublishedTranslation.Verified ||
 		status.PublishedTranslation.Language != "en" || status.PublishedTranslation.Status != "published" {
 		t.Fatalf("verified published translations = %+v single=%v",
 			status.PublishedTranslations, status.PublishedTranslation)
