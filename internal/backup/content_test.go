@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/library"
 	"github.com/HaidaDaniel/media-core/internal/store"
 	"golang.org/x/sys/unix"
@@ -141,5 +143,37 @@ func TestPairedPathsAndCapacity(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(opts.DestDir, opts.Name)); !os.IsNotExist(err) {
 		t.Fatal("unsafe archive published")
+	}
+}
+
+func TestChangeLogPairedRecovery(t *testing.T) {
+	opts := pairedOptions(t)
+	db, err := store.Open(opts.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := db.AttemptEntry(t.Context(), time.Now(), store.EntryAttempt{Titles: []store.TitleInput{{Text: "fixture", Kind: domain.TitleOriginal, Provenance: "manual"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := Create(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := StagePair(t.Context(), archive.Path, filepath.Join(t.TempDir(), "restored"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest, err := store.Open(pair.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dest.Close()
+	var work, channel string
+	if err := dest.DB().QueryRow("SELECT work_id,channel FROM change_log WHERE seq=1").Scan(&work, &channel); err != nil || work != entry.Work.ID || channel != "unknown" {
+		t.Fatal("lost or invented provenance", err)
 	}
 }

@@ -533,3 +533,44 @@ func TestWatchReplayExport(t *testing.T) {
 		t.Fatal(rows, holds)
 	}
 }
+
+func TestChangeLogExportReplay(t *testing.T) {
+	s := newTestService(t)
+	req := baseReq(t, "private-fixture-id", "History fixture")
+	req.Kind = appKind(domain.KindWebNovel)
+	before, err := s.CreateLibraryEntry(domain.Command(t.Context(), domain.Web), req)
+	if err != nil || !before.Created || before.EditionID == nil {
+		t.Fatal(before, err)
+	}
+	replay, err := s.CreateLibraryEntry(domain.Command(t.Context(), domain.MCPHTTP), req)
+	if err != nil || replay.WorkID != before.WorkID {
+		t.Fatal("replay", replay, err)
+	}
+	req.Titles[0].Text = "changed"
+	if _, err := s.CreateLibraryEntry(domain.Command(t.Context(), domain.MCPStdio), req); err == nil {
+		t.Fatal("changed retry accepted")
+	}
+	if _, err := s.GetHistory(t.Context(), HistoryQuery{EditionID: before.EditionID, Limit: 10}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.db.DB().Exec(`
+ INSERT INTO api_keys VALUES('k','key','private-fixture-verifier','read','now',NULL);
+ INSERT INTO download_jobs(id,provider,source_id,missing_chapters_json,status,request_sha256,error,requested_by,created_at,updated_at,refresh_token)
+ VALUES('j','local','s','[]','failed','request','private-fixture-error','owner','now','now','private-fixture-token');
+ INSERT INTO acquisition_runs(id,job_id,provider,source_id,status,attempt,lease_until,started_at,diagnostics_json)
+ VALUES('run','j','local','s','failed',1,'now','now','private-fixture-diagnostics');
+ INSERT INTO import_events(id,event_id,schema_version,event_type,raw_payload,canonical_payload,namespace,created_at)
+ VALUES('imp','e','1','release','private-fixture-raw','private-fixture-canonical','n','now');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, raw := exportDocument(t, s)
+	if strings.Contains(raw, "private-fixture") {
+		t.Fatal("private metadata in readable export")
+	}
+	events := tableRowsFrom(t, raw, "change_log")
+	if len(events) != 1 || events[0]["channel"] != "web" || events[0]["actor"] != "shared_owner" || events[0]["work_id"] != before.WorkID || events[0]["edition_id"] != *before.EditionID {
+		t.Fatalf("export lost attribution or repeated event: %v", events)
+	}
+	t.Log("web commit, identical HTTP MCP retry, changed stdio retry rejected, one event")
+}

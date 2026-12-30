@@ -1,7 +1,7 @@
 # Task 0198 - Append durable history in the same SQLite transaction
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: migration
 Type: migration

@@ -1,5 +1,9 @@
 # Progress
 
+### 0198 · Transactional change log
+
+In progress. TestChangeLogAtomic failed on schema 25 because change_log did not exist.
+
 ### 0234 · Foliate.js qualification
 
 Done. The qualification is complete. Foliate remains a no-go for rollout.

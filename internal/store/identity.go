@@ -664,6 +664,18 @@ func (d *Database) AttemptEntry(ctx context.Context, now time.Time, a EntryAttem
 			return EntryResult{}, err
 		}
 	}
+	event := Change{Operation: ChangeEntryCreated, WorkID: workID, AfterRevision: workRevision, BeforeKnown: true}
+	if edition != nil {
+		event.EditionID = edition.ID
+	}
+	if a.WorkID != nil {
+		previous := workRevision - 1
+		event.Operation = ChangeEditionAdded
+		event.BeforeRevision = &previous
+	}
+	if _, err := AppendChange(ctx, tx, now, event); err != nil {
+		return EntryResult{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return EntryResult{}, fmt.Errorf("store: commit entry: %w", err)
 	}

@@ -363,3 +363,27 @@ CSP. Require a successful trial before any default change. Keep the plain
 renderer as the sole production entry. Roll back the trial by removing
 its adapter, types and fixtures, and reverting its package and lock entries.
 No stored data or configuration changes are required.
+
+## ADR-0032 — Transactional library history
+
+Accepted for 0198. Use the existing SQLite database. Store and library
+already open write transactions with database/sql. The store exposes
+AppendChange on *sql.Tx so the library can call it without introducing a
+second writer. Record the change after the domain write and any replay
+reservation, before commit. Return any append error so the deferred
+rollback covers all three. There is no delivery process to operate or
+second store to restore.
+
+Migration 0026 assigns sequence numbers inside serialized writes. A rolled
+back number has no meaning. Time is descriptive, with observed time on
+the referenced observation. Server request IDs and parts identify members
+of a group. The original client key and hash remain in mutation_journal.
+A retry resolves there before a new event is written. An unknown caller
+gets an isolated group and explicit unknown attribution.
+
+Keep only typed operation identifiers, revisions and row references.
+Disallow replacement or mutation of recorded events. A later correction
+adds a new event, with a unique link to the reversed event for the same
+target. Old state remains readable in its existing tables without invented
+actors or prior values. Readable export projects private operational
+tables. Exact recovery uses a verified backup of the full database.

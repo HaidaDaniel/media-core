@@ -25,9 +25,8 @@ type ExportApp struct {
 	GoVersion string `json:"go_version"`
 }
 
-// ExportTable is one exported table in its stable row order. Rows carry
-// every column, so IDs, provenance and the full observation history travel
-// with the document.
+// ExportTable is one exported table in its stable row order. Domain rows retain IDs, provenance and the full observation history.
+// Internal tables expose only a stable public projection.
 type ExportTable struct {
 	Name string           `json:"name"`
 	Rows []map[string]any `json:"rows"`
@@ -64,6 +63,7 @@ var exportTableRegistry = []struct {
 	{"publication_observations", "observed_at, recorded_at, id"},
 	{"external_identities", "id"},
 	{"mutation_journal", "request_id"},
+	{"change_log", "seq"},
 	{"consumption_observations", "observed_at, recorded_at, id"},
 	{"progress_observations", "observed_at, recorded_at, id"},
 	{"intention_observations", "observed_at, recorded_at, id"},
@@ -116,9 +116,8 @@ func (d ExportDocument) Rows() int64 {
 // snapshot: the document reflects one consistent moment and never mixes a
 // partially committed write. A read-only BEGIN is deferred, so in WAL mode
 // the export never takes the write lock and coexists with a live writer;
-// the snapshot is fixed at the first read. Values are passed through
-// verbatim — the export re-validates no domain value, so rows written by
-// another build stay readable.
+// the snapshot is fixed at the first read. User values are exported verbatim, including values
+// written by earlier builds. Private operational columns stay in backups.
 func (s *Service) Export(ctx context.Context, w io.Writer) (ExportDocument, error) {
 	tx, err := s.db.DB().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -160,10 +159,29 @@ func (s *Service) Export(ctx context.Context, w io.Writer) (ExportDocument, erro
 }
 
 // exportTableRows reads one table inside the caller's snapshot transaction
-// in the registry's stable order. Column names come from the live schema,
-// so a table that gains columns keeps exporting without code changes.
+// in the registry's stable order. Explicit projections exclude credential
+// hashes, transport payloads, private replay details and diagnostics.
 func exportTableRows(tx *sql.Tx, name, orderBy string) ([]map[string]any, error) {
-	rows, err := tx.Query("SELECT * FROM " + name + " ORDER BY " + orderBy)
+	columns := "*"
+	switch name {
+	case "change_log":
+		columns = "seq,format,recorded_at,channel,actor,origin,request_id,group_id,part,operation,work_id,edition_id,before_revision,after_revision,record_id,before_known,before_id,after_id,outcome,undo,reverses_seq"
+	case "api_keys":
+		columns = "id,name,scopes,created_at,revoked_at"
+	case "api_audit":
+		columns = "id,api_key_id,scope,method,status,recorded_at"
+	case "mutation_journal":
+		columns = "operation,created_at"
+	case "import_events":
+		columns = "id,event_id,schema_version,event_type,namespace,publication_id,external_work_ref,release_id,release_number,release_title,release_url,current_count,count_delta,source_time,detection_time,work_hint,edition_hint,created_at"
+	case "watch_inbox":
+		columns = "seq,producer,watch_id,event_id,metadata_done,acquisition_done"
+	case "download_jobs":
+		columns = "id,provider,source_id,status,created_at,updated_at,completed_at,attempts,max_attempts,trigger,published_revision"
+	case "acquisition_runs":
+		columns = "id,job_id,provider,source_id,status,attempt,started_at,finished_at,published_revision"
+	}
+	rows, err := tx.Query("SELECT " + columns + " FROM " + name + " ORDER BY " + orderBy)
 	if err != nil {
 		return nil, fmt.Errorf("store: query export table: %w", err)
 	}

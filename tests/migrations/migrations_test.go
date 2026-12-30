@@ -582,3 +582,44 @@ func TestWatchReplayUpgrade(t *testing.T) {
 		}
 	}
 }
+
+func TestChangeLogUpgrade(t *testing.T) {
+	dir := t.TempDir()
+	db := buildFixture(t, dir, 25)
+	seedFixture(t, db, 25)
+	if _, err := db.Exec(`INSERT INTO mutation_journal VALUES('old','old_operation','hash','{}','legacy','2026-01-01T00:00:00.000Z');
+ CREATE TABLE change_log_group(blocker INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RunMigrations(db); err == nil {
+		t.Fatal("expected index conflict")
+	}
+	var n int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name LIKE 'change_log%' AND name!='change_log_group'").Scan(&n); err != nil || n != 0 {
+		t.Fatal("partial upgrade", n, err)
+	}
+	if _, err := db.Exec("DROP TABLE change_log_group"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ledgerRowCount(t, dir) != 25 {
+		t.Fatal("failed migration recorded")
+	}
+	for range 2 {
+		current := migrateToCurrent(t, dir)
+		assertLedgerComplete(t, dir, current)
+		assertSeedSurvives(t, dir, 25)
+		reopened, err := store.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := reopened.DB().QueryRow("SELECT count(*) FROM mutation_journal WHERE request_id='old' AND NOT EXISTS(SELECT 1 FROM change_log)").Scan(&n); err != nil || n != 1 {
+			t.Fatal("old journal lost or synthetic attribution", n, err)
+		}
+		if err := reopened.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

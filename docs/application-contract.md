@@ -144,3 +144,25 @@ arbitrary filesystem path.
 CLI subcommands are registered by capability files: add/list/show/title/edition, progress/status, intention/tag, note/rate/reference, link/origin/related/activity, import/releases, backup/restore/export/doctor/version/init/migrate. CLI is an OS-trusted local interface; machine JSON uses the common envelope. Human messages may use RU/EN but keys never localize; initial English UI labels do not limit Unicode data.
 
 MCP tool groups are specified in [hermes.md](hermes.md). Web and MCP must expose the same resolved identity, revisions, effective progress and historical observations. Transport tests compare those DTOs and error codes, not just successful status codes. Operational restore/backup remains CLI-only. No SQL, shell execution or arbitrary file tool is exposed.
+
+## Durable change history (schema 26)
+
+The change_log table is ordered by seq. Each v1 row has the server channel,
+actor, origin, UTC instant, request and group IDs, a one-based part,
+operation, work and optional edition, revisions, outcome and undo status.
+A row with before_known=0 cannot supply a prior value. With before_known=1
+a null before_id means absence of an earlier observation. A creation has
+no previous revision. Observation references name immutable rows. The
+correction link reverses_seq is unique. No undo action is enabled by this
+schema alone. The first covered path is AttemptEntry, including a combined
+work and edition creation or adding an edition to an existing work. Its
+revisions are work revisions. Matching an identity, previewing candidates,
+an exact retry or an aborted write adds no event.
+
+Reading the portable export includes change_log in ascending sequence.
+It retains user values but omits credential hashes, private replay keys
+and results, raw import and inbox envelopes, API request details,
+download tokens, failure details and diagnostic manifests. Existing
+observations remain available on upgrade. Only actions with an actual
+event have trusted new attribution. The readable export is personal data
+and is unsuitable for restoring the database.
