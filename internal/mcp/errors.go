@@ -2,12 +2,11 @@
 // protocol framing, capability initialization and the typed result/error
 // translation of shared-service calls. Every domain rule stays in the
 // shared service (internal/app); nothing in this package re-implements
-// one. There are no generic SQL, shell or file tools here and no native
-// remote listener: the only transport is stdio, and every diagnostic goes
-// to a log stream that is never the protocol output.
+// one. Both stdio and Streamable HTTP use the same typed results.
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -15,6 +14,19 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/app"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+// The SDK infers and validates the success schema even when a typed
+// handler returns Failure plus the zero value of Out. A failed operation
+// has no success DTO. Keep its wire error intact on both transports.
+func omitFailedOutput(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		result, err := next(ctx, method, req)
+		if call, ok := result.(*mcpsdk.CallToolResult); ok && call != nil && call.IsError {
+			call.StructuredContent = nil
+		}
+		return result, err
+	}
+}
 
 // Result renders a successful tool payload as the single JSON text
 // content of the tool result. The payload is a shared-service view and is

@@ -155,25 +155,25 @@ func init() {
 func RegisterReadingTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolRecordProgress,
-		Description: "Record one progress observation for an edition and a unit (chapter, volume, episode, page or percent). Position is an exact decimal string (up to 3 fractional digits); total is optional and never invented, and must not be supplied for percent (implicit 100). Lower positions are allowed for rereads. A supersedes_id correction retracts the named row of the same unit, which stays in history. Progress never changes consumption, intention or publication — a reading statement never means completed. expected_revision comes from the current edition view; a stale revision is a conflict. The same request ID with the same payload replays the stored result.",
+		Description: "Record edition progress only. Use decimal strings (up to 3 decimal places). Omit unknown totals and percent total. Lower values allow rereads. supersedes_id corrects the same unit. Use current expected_revision or refresh on conflict. Retry identical request_id and payload only.",
 		InputSchema: recordProgressSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleRecordProgress)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolSetConsumption,
-		Description: "Set the personal consumption state of an edition: not_started, in_progress, paused, completed or dropped, or the explicit retraction value unknown (which clears the state). A supersedes_id correction retracts the named row, which stays in history. Consumption never changes progress, intention or publication. expected_revision comes from the current edition view; a stale revision is a conflict. The same request ID with the same payload replays the stored result.",
+		Description: "Set edition consumption only. unknown clears it. supersedes_id corrects history. Use current expected_revision or refresh on conflict. Repeat identical requests only.",
 		InputSchema: setConsumptionSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleSetConsumption)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolRetractProgress,
-		Description: "Retract one progress observation by its record id, with a required reason. The retracted row stays in history superseded, the unit's current position falls back to the next live observation or to absence, and the edition revision guards against lost updates. expected_revision comes from the current edition view; a stale revision is a conflict.",
+		Description: "Retract by record ID and reason. Falls back to prior live position. Use current edition expected_revision or refresh on conflict.",
 		InputSchema: retractProgressSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleRetractProgress)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetHistory,
-		Description: "Read the bounded complete observation history of exactly one work or one edition, with cursor pagination. Superseded and retracted rows stay visible with their correction label, so a correction is shown, never hidden or deleted. limit 0 uses the default page; the cursor is opaque and bound to this request.",
+		Description: "Read history including corrections for exactly one work or edition. Reuse cursor with identical filters. Zero limit selects default.",
 		InputSchema: getHistorySchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetHistory)

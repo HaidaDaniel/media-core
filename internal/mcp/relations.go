@@ -153,19 +153,19 @@ func init() {
 func RegisterRelationTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolListRelated,
-		Description: "Traverse the confirmed relation graph from one work or edition up to three hops deep (depth 0 or 1 uses the default single hop). Edges carry their relation type and direction; proposed edges are separately labelled and are not traversed as confirmed.",
+		Description: "Traverse confirmed relations from a work or edition. Depth 0 defaults to 1, maximum 3. Proposed edges appear separately.",
 		InputSchema: listRelatedSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleListRelated)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolWriteRelation,
-		Description: "Write one typed relation between two works or editions. Actions: propose (scope, type, from_id, to_id and source provenance; the edge is created proposed — an agent guess is never a confirmed fact, and a confidence number is never confirmation), confirm (relation_id plus confirmation true and the user_instruction context; the cycle check runs at confirmation) and revoke (relation_id; the row keeps its history). expected_revision comes from the current view; a stale revision is a conflict.",
+		Description: "Use current expected_revision or refresh on conflict. propose needs scope, type, from_id, to_id and provenance. confirm needs relation_id, confirmation=true and user_instruction. Confidence alone never confirms. revoke needs relation_id.",
 		InputSchema: writeRelationSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleWriteRelation)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolWriteOrigin,
-		Description: "Assert one explicit origin claim on an edition. Actions: propose (edition_id, kind and source provenance; the claim is created proposed), confirm (edition_id, claim_id plus confirmation true and the user_instruction context) and revoke (edition_id and claim_id; the row keeps its history). An unknown origin is the default absence; no originality is ever inferred from a media kind or a provider. expected_revision comes from the current edition view; a stale revision is a conflict.",
+		Description: "Use edition_id and current expected_revision or refresh on conflict. propose needs kind and provenance. Never infer origin. confirm needs claim_id, confirmation=true and user_instruction. revoke needs claim_id.",
 		InputSchema: writeOriginSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleWriteOrigin)

@@ -1,7 +1,7 @@
 # Task 0227 - Reduce MCP description and response overhead for every client
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -32,6 +32,13 @@ Help clients find and call the right action with concise contracts while all mod
 
 ## Files allowed to edit
 
+- docs/engineering/mcp-tool-sizes.md
+- internal/mcp/changes.go
+- internal/mcp/inventory.go
+- internal/mcp/book_export.go
+- internal/mcp/published_reader.go
+- internal/mcp/reading_position.go
+- internal/mcp/batch_reads_test.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - tests/contracts/web_mcp_inventory_test.go
@@ -117,5 +124,6 @@ Help clients find and call the right action with concise contracts while all mod
 
 ## Notes
 
+- Reconciled with the new tools before claim. Cover their annotations and publish per-tool wire measurements as a tracked report. Preserve existing role and enum checks.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

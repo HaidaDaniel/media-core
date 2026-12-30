@@ -35,14 +35,14 @@ type draftResult struct {
 func init() { trackTools("create_translation_draft", "import_translation") }
 
 func registerTranslations(s *Server) {
-	downloadWrite(s, &sdk.Tool{Name: "create_translation_draft", Description: "Confirm a draft with edition, language, internal source_id, exact source_revision and stable translator_run_id. Same run retries safely. Does not run translation or publish.", Annotations: writeAnnotations()}, func(ctx context.Context, in draftInput) (draftResult, error) {
+	addBoundedWrite(s, &sdk.Tool{Name: "create_translation_draft", Description: "Confirm a draft with edition, language, internal source_id, exact source_revision and stable translator_run_id. Same run retries safely. Does not run translation or publish.", Annotations: appendAnnotations()}, func(ctx context.Context, in draftInput) (draftResult, error) {
 		if !in.Confirm || in.SourceID == "" || strings.TrimSpace(in.Language) == "" || strings.TrimSpace(in.TranslatorRunID) == "" {
 			return draftResult{}, app.NewAppError(app.ErrInvalidArgument, "explicit source, language, run and confirmation required")
 		}
 		v, err := s.Service().CreateLibraryTranslation(ctx, in.CreateTranslationRequest)
 		return s.draftResult(ctx, v, err)
 	})
-	downloadWrite(s, &sdk.Tool{Name: "import_translation", Description: "Confirm an imported draft against an explicit provider, external source_id, edition, revision and language. Supply numbered chapters OR a preview_inbox translation choice. Imported chapter alignment stays unverified. No publication.", Annotations: writeAnnotations()}, s.importTranslation)
+	addBoundedWrite(s, &sdk.Tool{Name: "import_translation", Description: "Confirm an imported draft against an explicit provider, external source_id, edition, revision and language. Supply numbered chapters OR a preview_inbox translation choice. Imported chapter alignment stays unverified. No publication.", Annotations: appendAnnotations()}, s.importTranslation)
 }
 
 func (s *Server) importTranslation(ctx context.Context, in translationImport) (draftResult, error) {

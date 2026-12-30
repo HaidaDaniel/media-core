@@ -136,43 +136,43 @@ func init() {
 func RegisterImportTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolImportReleases,
-		Description: "Import one Release Watcher version 1.0 envelope (the bounded JSON batch). The envelope is decoded and validated before any write; each event stages idempotently and is reported per item. A canonical-equal event replays; a conflicting identity is a per-item conflict that never replaces the existing row. No edition is inferred from a title; an event stays pending until explicitly bound.",
+		Description: "Stage a Watcher 1.0 envelope. Identical events replay, conflicting identities fail per item. Events stay pending until explicitly bound.",
 		InputSchema: importReleasesSchema,
-		Annotations: writeAnnotations(),
+		Annotations: appendAnnotations(),
 	}, s.handleImportReleases)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolBindRelease,
-		Description: "Explicitly map one confirmed publication to an edition. Idempotent: the same publication bound to the same edition returns the existing active binding. A publication already bound to a different edition is an explicit conflict — never a silent re-point; use rebind_release to correct it. Binds never infer an edition from a title or URL.",
+		Description: "Bind publication to edition explicitly. Same target replays. On conflict review before rebind_release.",
 		InputSchema: releaseBindingSchema,
-		Annotations: writeAnnotations(),
+		Annotations: appendAnnotations(),
 	}, s.handleBindRelease)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolRebindRelease,
-		Description: "Explicitly correct a publication's binding in one step: revoke the current active binding and create its replacement, so the old binding and the raw event history stay intact and only the replacement projects. With no active binding it simply creates one.",
+		Description: "Atomically replace or create a publication binding. Retains raw events and previous bindings.",
 		InputSchema: releaseBindingSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleRebindRelease)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolRevokeRelease,
-		Description: "Revoke one publication's active binding, un-projecting its imported events while keeping the binding row and the raw event history. Revoking a publication with no active binding is a distinguishable not-found.",
+		Description: "Revoke active binding and hide its projection. Raw history remains. Absent binding returns not_found.",
 		InputSchema: revokeReleaseSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleRevokeRelease)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolListReleases,
-		Description: "Read the bounded release history of one edition: the imported events made visible by every active binding of the edition, oldest first, keyset-paginated. limit 0 uses the default page; the cursor is opaque. Reads never mutate; personal progress and intention are never touched.",
+		Description: "Read imported events projected through active edition bindings, oldest first. For upstream checks use get_watch_history. Continue with the returned cursor.",
 		InputSchema: listReleasesSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleListReleases)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolListPendingImport,
-		Description: "Read the bounded pending import queue: imported Release Watcher events with no active binding, oldest first, keyset-paginated. limit 0 uses the default page; the cursor is opaque. Reads never mutate.",
+		Description: "Read unbound Watcher events oldest first. Continue with the returned cursor.",
 		InputSchema: listPendingImportSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleListPendingImport)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetReleaseBinding,
-		Description: "Read the active binding of one publication, or an explicit null when there is none.",
+		Description: "Get active publication binding or null.",
 		InputSchema: getReleaseBindingSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetReleaseBinding)

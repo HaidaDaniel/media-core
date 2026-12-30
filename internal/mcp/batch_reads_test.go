@@ -204,3 +204,25 @@ func TestReviewedOpenWorldTools(t *testing.T) {
 		t.Errorf("missing tools %v", want)
 	}
 }
+
+func TestMCPWriteHints(t *testing.T) {
+	env := openInventoryEnv(t, "", "", false, RuntimeConfig{}, true)
+	result, err := env.session.ListTools(env.ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	external := map[string]bool{"change_watch": true, "confirm_watch": true, "discover_book": true, "create_entry": true, "create_download_job": true, "request_downloads": true, "set_acquisition_policy": true}
+	additive := map[string]bool{"bind_release": true, "import_releases": true, "create_translation_draft": true, "import_translation": true}
+	for _, tool := range result.Tools {
+		a := tool.Annotations
+		if a == nil {
+			t.Fatalf("missing hints for %s", tool.Name)
+		}
+		if a.ReadOnlyHint {
+			continue
+		}
+		if a.OpenWorldHint == nil || *a.OpenWorldHint != external[tool.Name] || a.DestructiveHint == nil || *a.DestructiveHint == additive[tool.Name] {
+			t.Errorf("incorrect write hints for %s", tool.Name)
+		}
+	}
+}

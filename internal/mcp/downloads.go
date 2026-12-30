@@ -40,7 +40,7 @@ func init() {
 }
 
 // Direct job and policy use the same maximum request size as the two browser writes.
-func downloadWrite[I, O any](s *Server, tool *sdk.Tool, run func(context.Context, I) (O, error)) {
+func addBoundedWrite[I, O any](s *Server, tool *sdk.Tool, run func(context.Context, I) (O, error)) {
 	AddTool(s, tool, func(ctx context.Context, r *sdk.CallToolRequest, in I) (*sdk.CallToolResult, O, error) {
 		var zero O
 		if len(r.Params.Arguments) > 1<<20 {
@@ -55,7 +55,7 @@ func downloadWrite[I, O any](s *Server, tool *sdk.Tool, run func(context.Context
 }
 
 func registerDownloads(s *Server) {
-	addEditTool(s, &sdk.Tool{Name: "get_download_plan", Description: "Read a Narou edition inventory, local coverage, policy, jobs and runs. Page starts at 1. Pass next_jobs as jobs_before or next_runs as runs_before independently. No enqueue.", Annotations: readOnlyAnnotations()}, func(ctx context.Context, in planInput) (library.DownloadPlan, error) {
+	addServiceTool(s, &sdk.Tool{Name: "get_download_plan", Description: "Read a Narou edition inventory, local coverage, policy, jobs and runs. Page starts at 1. Pass next_jobs as jobs_before or next_runs as runs_before independently. No enqueue.", Annotations: readOnlyAnnotations()}, func(ctx context.Context, in planInput) (library.DownloadPlan, error) {
 		p := library.DownloadPaging{Page: 1}
 		if in.Page != nil {
 			p.Page = *in.Page
@@ -74,7 +74,7 @@ func registerDownloads(s *Server) {
 		}
 		return s.Service().BrowserDownloads(ctx, in.EditionID, in.SourceID, p)
 	})
-	AddTool(s, &sdk.Tool{Name: "request_downloads", Description: "Confirm a current plan_id with a new intent_id and confirm=true. Actions all, missing, selected or refresh (up to 500 chapter numbers), retry (job_id and failure_id). Repeat identical intent after a timeout. Jobs are queued only.", Annotations: writeAnnotations()}, func(ctx context.Context, r *sdk.CallToolRequest, in downloadSelection) (*sdk.CallToolResult, library.DownloadReceipt, error) {
+	AddTool(s, &sdk.Tool{Name: "request_downloads", Description: "Confirm a current plan_id with a new intent_id and confirm=true. Actions all, missing, selected or refresh (up to 500 chapter numbers), retry (job_id and failure_id). Repeat identical intent after a timeout. Jobs are queued only.", Annotations: externalWriteAnnotations()}, func(ctx context.Context, r *sdk.CallToolRequest, in downloadSelection) (*sdk.CallToolResult, library.DownloadReceipt, error) {
 		var raw struct {
 			Intent json.RawMessage `json:"intent"`
 		}
@@ -87,7 +87,7 @@ func registerDownloads(s *Server) {
 		}
 		return nil, receipt, nil
 	})
-	downloadWrite(s, &sdk.Tool{Name: "create_download_job", Description: "Confirm manual job creation for a bound source. Explicit missing, refresh or removal chapter IDs. No execution. Use request_downloads for a plan. Read status with get_library_job.", Annotations: externalWriteAnnotations()}, func(ctx context.Context, in queueJob) (jobStatusView, error) {
+	addBoundedWrite(s, &sdk.Tool{Name: "create_download_job", Description: "Confirm manual job creation for a bound source. Explicit missing, refresh or removal chapter IDs. No execution. Use request_downloads for a plan. Read status with get_library_job.", Annotations: externalWriteAnnotations()}, func(ctx context.Context, in queueJob) (jobStatusView, error) {
 		if !in.Confirm {
 			return jobStatusView{}, app.NewAppError(app.ErrInvalidArgument, "confirm manual job")
 		}
@@ -98,7 +98,7 @@ func registerDownloads(s *Server) {
 		}
 		return projectJob(j), nil
 	})
-	downloadWrite(s, &sdk.Tool{Name: "set_acquisition_policy", Description: "Confirm manual or automatic acquisition mode and explicit enabled flag for one source. An enabled external worker can act on this policy.", Annotations: externalWriteAnnotations()}, func(ctx context.Context, in policyInput) (library.AcquisitionPolicy, error) {
+	addBoundedWrite(s, &sdk.Tool{Name: "set_acquisition_policy", Description: "Confirm manual or automatic acquisition mode and explicit enabled flag for one source. An enabled external worker can act on this policy.", Annotations: externalWriteAnnotations()}, func(ctx context.Context, in policyInput) (library.AcquisitionPolicy, error) {
 		if !in.Confirm || in.Enabled == nil {
 			return library.AcquisitionPolicy{}, app.NewAppError(app.ErrInvalidArgument, "confirm mode and enabled")
 		}

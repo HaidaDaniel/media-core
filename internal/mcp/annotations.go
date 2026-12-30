@@ -217,31 +217,31 @@ func init() {
 func RegisterAnnotationTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolSetIntention,
-		Description: "Set the personal reading intention of an edition: none, interested, saved, planned or not_interested (none clears the state). A supersedes_id correction retracts the named row, which stays in history. expected_revision comes from the current edition view; a stale revision is a conflict. The same request ID with the same payload replays the stored result.",
+		Description: "Set edition intention. none clears it. supersedes_id corrects history. Use current expected_revision or refresh on conflict. Retry with the same request_id.",
 		InputSchema: setIntentionSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleSetIntention)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolSetTag,
-		Description: "Attach or detach a normalized tag on a work or an edition (target_scope work or edition with the matching target_id). detach true removes the tag instead of adding it. expected_revision comes from the current view; a stale revision is a conflict. The same request ID with the same payload replays the stored result.",
+		Description: "Attach a normalized tag to target_scope and target_id or remove with detach=true. Use current expected_revision or refresh on conflict. Retry with the same request_id.",
 		InputSchema: setTagSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleSetTag)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolWriteNote,
-		Description: "Write one plain-text note on a work or an edition. Actions: add (target_scope work or edition with the matching target_id and text), revise (note_id plus the new text, spoiler, quote, location) and retract (note_id plus a reason). Notes keep immutable revisions; a retraction or revision never deletes the prior rows. expected_revision comes from the current view; a stale revision is a conflict.",
+		Description: "Use current expected_revision or refresh on conflict. add needs target_scope, target_id and text. revise needs note_id and new text, spoiler, quote, location. retract needs note_id and reason. Retains history.",
 		InputSchema: writeNoteSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleWriteNote)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolRecordRating,
-		Description: "Record a 1-10 rating for an edition, or pass a null value to clear it explicitly. A supersedes_id correction retracts the named row, which stays in history with its retained changes. expected_revision comes from the current edition view; a stale revision is a conflict. The same request ID with the same payload replays the stored result.",
+		Description: "Rate an edition 1–10 or clear with null. supersedes_id corrects history. Use current expected_revision or refresh on conflict. Retry with the same request_id.",
 		InputSchema: recordRatingSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleRecordRating)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolWriteReference,
-		Description: "Attach or retire a sourced external reference on an edition. Actions: add (edition_id plus a role, provenance and exactly one of provider+external_id or url) and retire (edition_id plus reference_id and a reason; identity-safe, the row stays in history). expected_revision comes from the current edition view; a stale revision is a conflict.",
+		Description: "Use edition_id and current expected_revision or refresh on conflict. add needs role, provenance and either provider + external_id or url. retire needs reference_id and reason.",
 		InputSchema: writeReferenceSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleWriteReference)

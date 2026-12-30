@@ -161,25 +161,25 @@ func (s *Server) WithArtwork(service *artwork.Service, enabled bool) *Server {
 func RegisterArtworkReadTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolListArtworkProviders,
-		Description: "List the configured cover artwork providers and supported media kinds. Returns provider metadata only; no provider HTTP request is made and library reads never call providers. When artwork discovery is disabled or not configured this returns a clear config_error without affecting catalog tools.",
+		Description: "List local cover provider settings and media kinds. Disabled discovery returns config_error.",
 		InputSchema: listArtworkProvidersSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleListArtworkProviders)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolSearchArtwork,
-		Description: "Explicitly search configured cover providers using the supplied title and up to five alternative titles/EN aliases plus local reference matches. No page or library list invokes providers, no candidate is selected automatically and no arbitrary fetch URL is accepted. Returns compact provenance, match score/reason and a short-lived opaque preview_token selection handle for each candidate with a valid bounded preview image.",
+		Description: "Send title and up to five aliases plus local reference matches to cover providers. Review provenance and scores. Use preview_token before expiry. No automatic selection.",
 		InputSchema: searchArtworkSchema,
 		Annotations: externalReadAnnotations(),
 	}, s.handleSearchArtwork)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetArtworkPreview,
-		Description: "Retrieve the bounded local preview image bytes for a short-lived preview_token returned by search_artwork. This is a local preview-store read with expiry and no provider fetch; expired or unknown handles return not_found. The result is an MCP image content block with its image MIME type, independent of any browser session.",
+		Description: "Get a local MCP image by search_artwork preview_token. Unknown or expired returns not_found.",
 		InputSchema: getArtworkPreviewSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetArtworkPreview)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetArtworkImage,
-		Description: "Retrieve the bounded saved cover image bytes for a saved artwork_id from the local cache, without requiring a browser cookie or contacting a provider. A missing cache file or unknown selection fails explicitly and never refetches a provider URL; the result is an MCP image content block with its image MIME type.",
+		Description: "Get a saved MCP image by artwork_id from local cache. Missing bytes fail without a network fetch.",
 		InputSchema: getArtworkImageSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetArtworkImage)

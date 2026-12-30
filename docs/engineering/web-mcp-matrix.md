@@ -24,6 +24,8 @@ actions (`toc` and `chapter`) are owned by `0220`; the four artwork read rows ma
 
 ## MCP surface at this snapshot
 
+[Wire measurements](mcp-tool-sizes.md) cover every tool at 0227. Keep the per-tool limits and action registry current together.
+
 With tasks 0196, 0218, 0219, 0220, 0222, 0206, 0238, 0237, 0240, 0221 and 0223, 0212, 0224, 0225, 0226 mapped, the MCP surface is **69 tools** including **38 read-only** and **31 write** tools. The live in-memory
 `tools/list` check in `TestWebMCPInventoryLiveMCPSurface` proves the exact tool set, `readOnlyHint`
 annotations, required `action` parameters, and action enums against the fixture.
@@ -426,7 +428,6 @@ pending operation rows and the durable future features named by the plan; they a
 | --- | --- | --- | --- |
 | `0207` | Show global and per-work change history | Future library and work change-history UI | Depends on 0206; no browser action at this SHA. |
 | `0213` | Review and undo changes from the timeline | Future timeline review/undo browser actions | Depends on 0207 and 0212. |
-| `0227` | Reduce MCP description and response overhead for every client | Cross-client schema/description reduction and paging polish | Must preserve equal product access and validations for every client. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
 | `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |
 | `0242` | Manage explicit access and locks from both clients | Optional explicit profiles and write-lock controls | Opt-in only; never auto-assign a restricted profile. |

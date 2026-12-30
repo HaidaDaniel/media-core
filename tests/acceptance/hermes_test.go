@@ -484,7 +484,7 @@ func hermesHTTPLifecycle(t *testing.T, client *http.Client, url, token string) (
 		"params": map[string]any{
 			"protocolVersion": "2025-06-18",
 			"capabilities":    map[string]any{},
-			"clientInfo":      map[string]any{"name": "hermes-acceptance", "version": "0"},
+			"clientInfo":      map[string]any{"name": "plain-client", "version": "2"},
 		},
 	})
 	if !strings.Contains(string(res), "media-core") {

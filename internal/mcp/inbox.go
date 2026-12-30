@@ -94,21 +94,21 @@ func (c *inboxChoices) get(actor, key string) (stagedChoice, bool) {
 func init() { trackTools("list_inbox", "preview_inbox", "bind_library_source", "import_inbox") }
 
 func registerInbox(s *Server) {
-	addEditTool(s, &sdk.Tool{Name: "list_inbox", Description: "List eligible staged books by exact label or handle. Never pass paths.", Annotations: readOnlyAnnotations()}, func(ctx context.Context, _ struct{}) (library.InboxListing, error) {
+	addServiceTool(s, &sdk.Tool{Name: "list_inbox", Description: "List eligible staged books by exact label or handle. Never pass paths.", Annotations: readOnlyAnnotations()}, func(ctx context.Context, _ struct{}) (library.InboxListing, error) {
 		list, err := s.Service().BrowserInbox(ctx)
 		if list.Entries == nil {
 			list.Entries = []library.InboxChoice{}
 		}
 		return list, err
 	})
-	addEditTool(s, &sdk.Tool{Name: "bind_library_source", Description: "After approval bind provider and external source_id to an active book work_id and edition_id. Language and title update an existing binding. Use create_entry first for a new book. Does not import text.", Annotations: writeAnnotations()}, func(ctx context.Context, in bindBook) (library.Source, error) {
+	addServiceTool(s, &sdk.Tool{Name: "bind_library_source", Description: "After approval bind provider and external source_id to an active book work_id and edition_id. Language and title update an existing binding. Use create_entry first for a new book. Does not import text.", Annotations: writeAnnotations()}, func(ctx context.Context, in bindBook) (library.Source, error) {
 		if !in.Confirm || strings.TrimSpace(in.Title) == "" || strings.TrimSpace(in.Language) == "" || len(in.Title) > 4096 || len(in.Language) > 128 {
 			return library.Source{}, app.NewAppError(app.ErrInvalidArgument, "confirm the source, title and language")
 		}
 		return s.Service().BindBookSource(ctx, in.WorkID, in.BindSourceRequest)
 	})
-	addEditTool(s, &sdk.Tool{Name: "preview_inbox", Description: "Inspect exact name or entry_handle from list_inbox. Add work_id, edition_id, provider and external source_id together for a five-minute import choice. Review language, title, chapters and duplicates. For a translation-only choice also supply translation_language and the current source_revision.", Annotations: readOnlyAnnotations()}, s.inspectInbox)
-	addEditTool(s, &sdk.Tool{Name: "import_inbox", Description: "After review send choice and confirm=true. Use override_duplicates only for approved duplicates. dry_run validates without publishing. Retry the same choice after a lost response.", Annotations: writeAnnotations()}, s.publishInbox)
+	addServiceTool(s, &sdk.Tool{Name: "preview_inbox", Description: "Inspect exact name or entry_handle from list_inbox. Add work_id, edition_id, provider and external source_id together for a five-minute import choice. Review language, title, chapters and duplicates. For a translation-only choice also supply translation_language and the current source_revision.", Annotations: readOnlyAnnotations()}, s.inspectInbox)
+	addServiceTool(s, &sdk.Tool{Name: "import_inbox", Description: "After review send choice and confirm=true. Use override_duplicates only for approved duplicates. dry_run validates without publishing. Retry the same choice after a lost response.", Annotations: writeAnnotations()}, s.publishInbox)
 }
 
 // A supplied label must resolve through the same selectable set as the picker.

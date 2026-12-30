@@ -52,7 +52,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	impl := &mcpsdk.Implementation{
 		Name:        "media-core",
 		Title:       "media-core",
-		Description: "Personal media library over MCP stdio. Domain reads and personal corrections through the shared service; no generic SQL, shell or file tools.",
+		Description: "Personal media library over MCP stdio and HTTP.",
 		Version:     buildinfo.Get().Version,
 	}
 	opts := &mcpsdk.ServerOptions{Logger: logger}
@@ -60,6 +60,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 		opts.Logger = slog.Default()
 	}
 	s := &Server{service: service, srv: mcpsdk.NewServer(impl, opts), runtime: runtime}
+	s.srv.AddReceivingMiddleware(omitFailedOutput)
 	RegisterLibraryTools(s)
 	RegisterInventoryTools(s)
 	RegisterWatchReadTools(s)

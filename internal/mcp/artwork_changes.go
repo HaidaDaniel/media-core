@@ -104,7 +104,6 @@ func registerArtworkCommands(s *Server) {
 		return out, nil
 	})
 	local := writeAnnotations()
-	local.DestructiveHint = new(true)
 	local.IdempotentHint = false
 	coverTool(s, &sdk.Tool{Name: "clear_artwork_cache", Description: "Irreversibly delete cached bytes including selected covers. Selection records remain. Requires confirm=true and request_id. A replay never deletes new bytes.", Annotations: local}, func(ctx context.Context, in clearInput) (artwork.CacheReceipt, error) {
 		if !in.Confirm {

@@ -225,43 +225,43 @@ func init() {
 func RegisterInventoryTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetLibraryStatus,
-		Description: "Read local content-library configuration flags. Reports whether a library root, Watcher endpoint/token configuration, Watcher event sync and the Narou downloader are configured. These are local settings only, not a remote Watcher health check; a configured library that is temporarily unreadable still reports configured=true here while inventory reads fail with storage_error.",
+		Description: "Read local library, Watcher, sync and downloader settings. Configuration does not verify reachability. Inventory may still return storage_error.",
 		InputSchema: getLibraryStatusSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetLibraryStatus)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetLibraryWork,
-		Description: "Read the browser content summary for one work: the catalog work view plus each edition's personal state, bound sources, revisions, current downloaded inventory (paged with next_cursor), translation versions (draft/approved/published metadata, never chapter text) and aggregate translation progress. Personal reading progress stays inside each edition's edition.progress field. Continue a paged source with get_library_source and the returned next_cursor.",
+		Description: "Read work and editions with personal state, bound sources, revisions, downloaded inventory and translation metadata. For more chapters use get_library_source with next_cursor.",
 		InputSchema: getLibraryWorkSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetLibraryWork)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetLibraryEdition,
-		Description: "Read the browser content summary for one edition: personal state, bound sources with local source language and revisions, current downloaded inventory (paged with next_cursor), translation versions (draft/approved/published metadata, never chapter text) and aggregate translation progress. Published revision counts, downloaded inventory counts, translation progress counts and personal reading progress are separate fields. Continue a paged source with get_library_source and the returned next_cursor.",
+		Description: "Read edition, languages, revisions and translation metadata. Separate published, downloaded, translated and personal progress. Continue inventory via get_library_source with next_cursor.",
 		InputSchema: getLibraryEditionSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetLibraryEdition)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetLibrarySource,
-		Description: "Read one bound content source by external provider and source ID: identity, bound edition, local source language, revision summaries and current downloaded inventory metadata (no chapter text). The inventory is returned in bounded pages of 50 chapters; pass next_cursor with the same provider/source_id to continue the same revision. An optional edition_id pins the edition and rejects a source bound to another edition. The cursor is opaque, bound to the source and current revision, and rejected after a revision change or for another source.",
+		Description: "Read revision metadata and downloaded inventory by provider and external source_id. Pin edition_id to reject mismatches. Continue 50-chapter pages with next_cursor on the same source and revision. Restart after revision changes.",
 		InputSchema: getLibrarySourceSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetLibrarySource)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolListLibraryTranslations,
-		Description: "List translation version metadata for one edition: language, bound source and revision, origin, status (draft, approved or published), timestamps and exact identifiers. No draft text or chapter bodies are returned. An optional version_id filters to that version and rejects a version belonging to another edition as not_found.",
+		Description: "List edition translation metadata including draft, approved and published versions. Optional version_id from another edition returns not_found. No text.",
 		InputSchema: listLibraryTranslationsSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleListLibraryTranslations)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetLibraryTranslationProgress,
-		Description: "Read aggregate translation progress for one edition: total, translated, missing, stale and approved chapter counters computed from the latest version per language. These translation-side counters are distinct from published revision counts and from personal reading progress.",
+		Description: "Count total, translated, missing, stale and approved chapters by latest version per language. Personal progress is separate.",
 		InputSchema: getLibraryTranslationProgressSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetLibraryTranslationProgress)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetLibraryJob,
-		Description: "Read one download job by job ID, including status, requested chapter numbers, attempts, result metadata and timestamps. This is a side-effect-free status read used for polling; it never creates, schedules, claims or runs a job. Unknown job IDs return not_found; chapter text and machine paths are never returned.",
+		Description: "Poll download job by ID for attempts, status, chapters and result metadata. Unknown IDs return not_found. No execution.",
 		InputSchema: getLibraryJobSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetLibraryJob)

@@ -46,7 +46,7 @@ func referenceSchema() map[string]any {
 	return map[string]any{
 		"type":                 "object",
 		"additionalProperties": false,
-		"description":          "A sourced external identity: exactly one of external_id (with a provider) or url.",
+		"description":          "Use provider + external_id or url exclusively.",
 		"properties": map[string]any{
 			"provider":    map[string]any{"type": []any{"null", "string"}},
 			"external_id": map[string]any{"type": []any{"null", "string"}},
@@ -57,7 +57,7 @@ func referenceSchema() map[string]any {
 
 func actorSchema() map[string]any {
 	return map[string]any{
-		"description":          "Claimed display metadata only. The server derives attribution from the connection.",
+		"description":          "Display only. Connection determines actor.",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []any{"principal", "origin"},
@@ -257,35 +257,40 @@ func init() {
 func RegisterCatalogWriteTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolResolveAddition,
-		Description: "Resolve a library addition against the existing catalog before creating anything. Returns the outcome: ready (no match), existing (a known identity matched; the work ID is returned), or candidates (exact title matches exist; each candidate carries evidence and a short-lived token). Present the candidates to the user; the choice is theirs, not an inference.",
+		Description: "Check before creation. Existing returns the known ID. For exact title matches present candidates for an explicit choice and keep the short-lived token.",
 		InputSchema: resolveAdditionSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleResolveAddition)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolCreateEntry,
-		Description: "Create a library entry, idempotently. A title, a known identity or an explicit work is required. When exact title candidates exist, resolve_addition must be called first and the explicit choice (use_existing, add_edition or create_distinct) plus its candidate token passed here; without a choice an exact match is a duplicate_candidate error and nothing is created. A matching URL or external ID never clones: it resolves to the existing entry. The same request ID with the same payload replays the stored result; with a different payload it is a conflict.",
+		Description: "Create from title, identity or work. For duplicate_candidate use resolve_addition, then send token and user choice (use_existing, add_edition or create_distinct). Known identities resolve to existing entries. Retry identical request_id and data only.",
 		InputSchema: createEntrySchema,
 		Annotations: externalWriteAnnotations(),
 	}, s.createWithDiscovery)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolUpdateCatalog,
-		Description: "Apply one catalog correction. Actions: add_edition (a new edition line on an existing work via the canonical addition path, work_id plus a title or a known identity required), add_title, retire_title and set_preferred_title (target_scope work or edition with the matching id, plus add_titles, retire_title_ids or preferred_title_id), update_metadata (edition_id plus at least one of kind, language, other_label) and archive/unarchive (target_scope work or edition with the matching id). Existing-entity actions require the expected_revision read from the current view; a stale revision is a conflict and the prior state stays intact.",
+		Description: "Use current expected_revision or refresh on conflict. add_edition needs work_id and title or identity. update_metadata needs edition_id and kind, language or other_label. archive/unarchive and title actions need target_scope and matching ID. For add_title, retire_title, set_preferred_title supply add_titles, retire_title_ids, preferred_title_id respectively.",
 		InputSchema: updateCatalogSchema,
 		Annotations: writeAnnotations(),
 	}, s.handleUpdateCatalog)
 }
 
-// writeAnnotations marks the write tools: they modify the library, a
-// repeated call with the same idempotency key replays, and the domain is
-// the closed personal library.
+// A local edit can replace existing state, even if one of its actions
+// only appends data. Use the conservative hint for the entire tool.
 func writeAnnotations() *mcpsdk.ToolAnnotations {
 	f := false
 	return &mcpsdk.ToolAnnotations{
 		ReadOnlyHint:    false,
 		IdempotentHint:  true,
-		DestructiveHint: &f,
+		DestructiveHint: new(true),
 		OpenWorldHint:   &f,
 	}
+}
+
+func appendAnnotations() *mcpsdk.ToolAnnotations {
+	a := writeAnnotations()
+	a.DestructiveHint = new(false)
+	return a
 }
 
 // handleResolveAddition is the resolve_addition tool. It is a decision,

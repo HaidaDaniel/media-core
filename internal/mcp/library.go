@@ -166,19 +166,19 @@ func init() {
 func RegisterLibraryTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolSearchLibrary,
-		Description: "Search the personal media library as work cards. The query matches normalized titles (Japanese, Russian, romaji) and metadata; every filter dimension is optional and combinable. Returns the shared catalog list DTO with the matching edition IDs per card and an opaque cursor for the next page of the same request.",
+		Description: "Search work cards by multilingual title or metadata. Combine optional filters. Continue with the same filters and returned cursor. Includes matching edition IDs.",
 		InputSchema: searchLibrarySchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleSearchLibrary)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetWork,
-		Description: "Get the detail view of one work: identity, active sourced titles and edition summaries, in the shared work DTO.",
+		Description: "Read a work, active sourced titles and editions.",
 		InputSchema: getWorkSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetWork)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetEdition,
-		Description: "Get the detail view of one edition: identity, titles and the current personal state (consumption, intention, publication, progress by unit, rating, tags, references, notes), in the shared edition DTO.",
+		Description: "Read edition titles, progress, states, rating, tags, references and notes.",
 		InputSchema: getEditionSchema,
 		Annotations: readOnlyAnnotations(),
 	}, s.handleGetEdition)
