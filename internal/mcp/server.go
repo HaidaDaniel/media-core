@@ -75,6 +75,7 @@ func NewWithRuntime(service *app.Service, logger *slog.Logger, runtime RuntimeCo
 	RegisterRelationTools(s)
 	RegisterActivityTools(s)
 	RegisterTimelineTools(s)
+	registerEditTools(s)
 	RegisterImportTools(s)
 	return s
 }

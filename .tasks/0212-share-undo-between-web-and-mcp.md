@@ -1,7 +1,7 @@
 # Task 0212 - Share batch edits and confirmed undo across web and MCP
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -31,6 +31,8 @@ Give both transports equivalent typed preview, apply and undo for eligible indiv
 
 ## Files allowed to edit
 
+- internal/app/undo_group.go
+- internal/app/undo_group_test.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - tests/contracts/web_mcp_inventory_test.go
@@ -107,5 +109,6 @@ Give both transports equivalent typed preview, apply and undo for eligible indiv
 
 ## Notes
 
+- Reconciled before claim with 0211 to return one shared receipt, bounded committed values and history links in both clients. Cover the service through the transport tests.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

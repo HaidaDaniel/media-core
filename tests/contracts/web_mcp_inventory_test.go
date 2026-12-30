@@ -507,6 +507,8 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		prefix, path string
 		actions      []string
 	}{
+		{"op.changes.preview.", "/api/v1/changes/preview", []string{"single", "batch", "reverse"}},
+		{"op.changes.confirm.", "/api/v1/changes/confirm", []string{"single", "batch", "reverse"}},
 		{"op.library.anchor.", "/api/v1/library-browser/editions/{id}/reading-anchor", []string{"save", "complete"}},
 		{"op.library.bookmark.", "/api/v1/library-browser/editions/{id}/bookmarks", []string{"add", "retire"}},
 		{"op.watch.", "/api/v1/library-browser/editions/{id}/watch/{sourceId}", []string{"scan", "pause", "resume", "disconnect", "reconnect", "interval"}},

@@ -44,9 +44,22 @@ func (s *Service) PreviewEdits(ctx context.Context, in store.EditIntent) (EditPr
 	}
 	p, err := s.db.PreviewEdits(s.undoContext(ctx), s.now(), in)
 	if err != nil {
+		if err == store.ErrUndoUnsupported && in.Seq > 0 {
+			// Distinguish a remote effect from an unsupported local operation
+			// without returning any remote payload or issuing another action.
+			if detail, readErr := s.GetChange(ctx, in.Seq); readErr == nil {
+				switch c := detail.Change; {
+				case c.Outcome == "partial" || c.Outcome == "uncertain":
+					err = store.UndoUnavailable(c.Outcome)
+				case c.Reason == "external":
+					err = store.UndoUnavailable("external")
+				}
+			}
+		}
 		return EditPreview{}, editError(err, MutationBase{})
 	}
 	if len(p.Blocked) > 0 {
+		p.Members = []store.UndoPreview{}
 		return EditPreview{EditPlan: p}, nil
 	}
 	expires := s.now().Add(5 * time.Minute).Unix()
@@ -84,4 +97,42 @@ func (s *Service) ConfirmEdits(ctx context.Context, r ConfirmEditRequest) (store
 		return nil
 	})
 	return receipt, editError(err, base)
+}
+
+// CommittedChange omits flags such as reversed_by_seq that could
+// change on a later retry.
+type CommittedChange struct {
+	Seq       int64             `json:"seq"`
+	WorkID    string            `json:"work_id"`
+	EditionID string            `json:"edition_id,omitempty"`
+	Operation string            `json:"operation"`
+	After     store.ChangeValue `json:"after"`
+}
+
+// EditResult reports the state committed by this command. Get all
+// member values in a single bounded query, newest first. A read error
+// after commit must never turn a successful write into a new intent.
+type EditResult struct {
+	store.EditReceipt
+	HistoryPath     string            `json:"history_path"`
+	Changes         []CommittedChange `json:"changes"`
+	RefreshRequired bool              `json:"refresh_required,omitempty"`
+}
+
+func (s *Service) CommitEdits(ctx context.Context, r ConfirmEditRequest) (EditResult, error) {
+	receipt, err := s.ConfirmEdits(ctx, r)
+	if err != nil {
+		return EditResult{}, err
+	}
+	out := EditResult{EditReceipt: receipt, HistoryPath: "/history?group_id=" + receipt.GroupID}
+	page, err := s.ListChanges(ctx, TimelineQuery{GroupID: receipt.GroupID, Limit: store.MaxEdits})
+	if err != nil || len(page.Items) != len(receipt.Members) {
+		out.Changes = []CommittedChange{}
+		out.RefreshRequired = true
+	} else {
+		for _, v := range page.Items {
+			out.Changes = append(out.Changes, CommittedChange{Seq: v.Seq, WorkID: v.WorkID, EditionID: v.EditionID, Operation: v.Operation, After: v.After})
+		}
+	}
+	return out, nil
 }

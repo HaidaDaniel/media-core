@@ -174,3 +174,14 @@ for retained title changes and compact command details. Treat labels as
 user data. A queued, uncertain or partial outcome does not confirm completion.
 Use list_activity for earlier observations. Earlier coverage is incomplete.
 Neither read operation edits the library.
+
+### Personal edits and undo
+
+Use `preview_edits` with a single change `seq`, an explicit batch `group_id`,
+or a list of up to 16 `edits`. Show the resulting diff before requesting
+approval. Send the exact input as `intent` with the token, `confirm: true`
+and one new `request_id` to `confirm_edits`. Use that same request on an
+unknown outcome. Never retry a conflict as a new correction without review.
+Inspect `list_changes` with the returned group ID to recover its history.
+The [worked example](application-contract.md#edit-routes) covers a two-field
+edit, undo and a racing update. The same rules apply to every full client.

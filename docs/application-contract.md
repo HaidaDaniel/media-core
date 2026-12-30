@@ -352,3 +352,38 @@ is accepted. A single immediate transaction rechecks the plan and persists
 the member links and receipt. A preview rolls back its transaction. A
 restart invalidates outstanding previews. An exact retry of a committed
 request recovers the original receipt even after expiry or restart.
+
+### Edit routes
+
+POST `/api/v1/changes/preview` and `/api/v1/changes/confirm` both require a
+session and CSRF. Send one JSON object within 32 KiB. The equivalent MCP
+tools are `preview_edits` and `confirm_edits`. Use one server for a preview
+and its confirmation. The authenticated shared owner is the same across
+full clients. A caller cannot supply an actor or a previous value.
+
+The preview accepts an intent. To reverse a single event send `{"seq":21}`.
+To reverse a batch use its `group_id` alone. To set chapter 142 and score 8
+from revision 1, use the following intent with the actual edition ID.
+
+```json
+{"edits":[
+  {"edition_id":"018fe000-0000-7000-8000-000000000001","base_revision":1,"operation":"progress_recorded","unit":"chapter","position":"142"},
+  {"edition_id":"018fe000-0000-7000-8000-000000000001","base_revision":1,"operation":"rating_set","rating":8}
+]}
+```
+
+Show current and proposed values. Confirm with that same object in `intent`,
+the returned `token`, `confirm: true` and `request_id: "batch-1"`. Repeat the
+identical request with `batch-1` if the response was lost. A success includes
+members in execution order, the resulting committed values in `changes`
+(newest first) and `history_path`. These are the original committed values on
+a retry. Read the edition for subsequent changes. If the follow-up read
+failed, `refresh_required` marks an already committed receipt.
+
+For an undo, preview the group, show chapter 42 and the previous score,
+then confirm with a fresh ID such as `undo-1`. Reuse `undo-1` for ambiguous
+delivery. If another client wrote chapter 143 before confirmation, conflict
+with reason `stale` leaves 143 and 8. Re-read and preview a new intent.
+Expiry, prior reversal, missing retained image and unavailable operations
+have distinct reasons. A busy lock is retryable. Blocked mixed groups have
+no token. Review eligible individual sequences separately.

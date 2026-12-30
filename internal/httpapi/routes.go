@@ -52,6 +52,8 @@ func (s *Server) registerCatalogRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/works/{id}/relations", read(s.handleWorkRelations))
 	mux.Handle("GET /api/v1/editions/{id}/relations", read(s.handleEditionRelations))
 	mux.Handle("GET /api/v1/changes", read(s.handleChanges))
+	mux.Handle("POST /api/v1/changes/preview", write(editHandler(s.catalog.PreviewEdits)))
+	mux.Handle("POST /api/v1/changes/confirm", write(editHandler(s.catalog.CommitEdits)))
 	mux.Handle("GET /api/v1/changes/{seq}", read(s.handleChanges))
 	mux.Handle("GET /api/v1/activity", read(s.handleListActivity))
 	mux.Handle("POST /api/v1/relations", write(s.handleAddRelation))

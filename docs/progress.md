@@ -1,5 +1,9 @@
 # Progress
 
+### 0212 · Expose confirmed changes over web and MCP
+
+In progress. Compare the same progress, rating and stale reversal through both live adapters on temporary databases.
+
 ### 0211 · Confirm and reverse a personal batch
 
 Done. Preview and confirm explicit batches of 1–16 progress or rating changes, with one atomic receipt. Trusted context supplies the actor. Individual corrections share the confirmation boundary.
