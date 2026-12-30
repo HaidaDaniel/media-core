@@ -1,5 +1,11 @@
 # Progress
 
+### 0234 · Foliate.js qualification
+
+In progress. A disposable Chromium fixture reproduced refusal of an inline
+shadow style and a blob frame under the existing policy. The trial uses a
+pinned upstream module in a separate test entry only.
+
 ### 0215 · Private paired archives
 
 Done. Verified private v3 staging and opt-in retention independently of v2.

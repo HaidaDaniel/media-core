@@ -345,3 +345,21 @@ pinned inventory reader for the latest active numbered chapter. An incomplete,
 inconsistent or unavailable inventory leaves that field absent. Keep the
 observation time distinct from the last scan time. Preserve the separation
 of producer checks, release events and personal reading state.
+
+## ADR-0031 — Isolated Foliate.js paginator qualification
+
+On 2026-12-30 select the [upstream commit 78914aef4466eb960965702401634c2cb348e9b1](https://github.com/johnfactotum/foliate-js/tree/78914aef4466eb960965702401634c2cb348e9b1)
+for a browser experiment only. Pin the codeload tarball as a web development
+dependency with an integrity hash in the lockfile. The upstream package
+version is 0.0.0. The commit and archive integrity identify the code.
+The [MIT license](https://github.com/johnfactotum/foliate-js/blob/78914aef4466eb960965702401634c2cb348e9b1/LICENSE)
+credits John Factotum, 2022. Keep the upstream copyright and license with
+distributed copies. No runtime dependency or build hook is required.
+Use only `paginator.js`, which imports no other modules. Leave the format
+parsers, ZIP, PDF, demo UI and high-level view outside the trial bundle.
+
+Run only against synthetic, previously verified text with the production
+CSP. Require a successful trial before any default change. Keep the plain
+renderer as the sole production entry. Roll back the trial by removing
+its adapter, types and fixtures, and reverting its package and lock entries.
+No stored data or configuration changes are required.
