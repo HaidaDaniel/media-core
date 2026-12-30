@@ -1,5 +1,12 @@
 # Progress
 
+### 0215 · Private paired archives
+
+In progress. The legacy v2 enumerator accepted a marker without inspecting its
+contents on a disposable fixture. The new v3 path binds capture and verification
+to the selected pair and previews expiry. Synthetic Go CLI capture and restore
+passed with an injected disk topology. No timers or live services involved.
+
 ### 0197 · Request attribution
 
 Blocked on scope approval for the actual CLI, machine API and import paths.

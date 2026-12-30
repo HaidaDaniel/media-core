@@ -1,7 +1,7 @@
 # Task 0215 - Verify and retain scheduled paired archives separately
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

@@ -375,3 +375,46 @@ translation and an empty library directory.
   backups, and v3 archives must never be fed into the existing v2 retention
   job. Paired capture needs its own stopped-writer window, offline staging
   verification and separate verified-pair retention contract.
+
+## Private v3 helper (0215)
+
+Run `python3 scripts/paired_backup.py` with explicit absolute `--binary`,
+`--state`, `--library` and `--dest` paths. Supply the expected `--state-id`
+and `--dest-id` as decimal device:inode values and `--library-id` as
+device:inode:marker, using the operator's trusted mount configuration.
+Obtain these values once on known mounted storage. Never derive them again
+from the visible paths during startup or a backup attempt. The destination
+must exist, be owned by the caller and have mode 0700. Keep it exclusive
+to cooperating local writers. No other writer may edit or remount these
+trees during a run. Linux block devices must resolve through sysfs to
+distinct backing disks for library and archive, including partition parents
+and device mapper slaves. Unknown topology fails closed. Confirm physical
+independence separately for virtual disks and storage arrays.
+
+Append one of the following actions after the common options.
+
+1. `preflight` checks roots, independent disks, fixed directories and free
+   space for capture and verification with a reserve. It writes nothing.
+2. `capture` repeats preflight. The coordinator must already have paused the
+   required writers. The command uses the Go exclusive lock and creates
+   a private `mc-pair-<UTC>-<nonce>/snapshot` without overwrite. Keep the
+   returned set name. A failed or interrupted set is left for inspection.
+   Writers can restart once capture finishes.
+3. `verify NAME` checks the exact file inventory and SHA-256 digests,
+   stages the pair using the Go CLI in a fresh private directory, checks
+   both staged roots and their receipt and rechecks the archive. The Go
+   CLI checks database integrity, table counts and library references.
+   Missing covers prevent a verified result. The CLI recreates an empty
+   `library/staging` outside the persistent manifest. Its contents must
+   remain empty. A second verification repeats the trial. Each child has
+   a one-hour deadline. The helper only reports status, reason codes,
+   opaque set names and counts. A hard stop may leave private trial data.
+4. Verification previews retention with three verified pairs kept by default.
+   `verify NAME --keep N --apply-retention` repeats the full check and can
+   expire only older matching pairs under the same advisory directory lock.
+   N must be at least one. The just-verified pair is always kept.
+   The separate capture and verification records bind the producer,
+   volume, set name, directory identities and manifest digest. Conflicts,
+   partial sets, extra entries, links, damaged archives and v2 remain
+   untouched. The records assume private storage and are not signatures.
+   No helper action changes a service or timer.
