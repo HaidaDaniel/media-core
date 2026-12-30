@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -140,7 +139,7 @@ func runIntention(args []string, out io.Writer) error {
 		ObservedAt:   a.observedAt,
 		SupersedesID: a.supersedesID,
 	}
-	view, err := svc.SetIntention(context.Background(), req)
+	view, err := svc.SetIntention(commandContext(), req)
 	if err != nil {
 		return writeEnvelope(out, nil, libTyped(err))
 	}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"net/http"
 
 	"github.com/HaidaDaniel/media-core/internal/app"
@@ -170,7 +171,7 @@ func (s *Server) handleBrowserImport(w http.ResponseWriter, r *http.Request) {
 		s.writeLibraryError(w, err)
 		return
 	}
-	res, err := s.catalog.BrowserImportInbox(r.Context(), library.InboxImportRequest{
+	res, err := s.catalog.BrowserImportInbox(domain.AsImport(r.Context()), library.InboxImportRequest{
 		Name: name, Provider: req.Provider, SourceID: req.SourceID,
 		Language: req.Language, Title: req.Title, DryRun: req.DryRun,
 		OverrideDuplicates: req.OverrideDuplicates,
@@ -230,7 +231,7 @@ func (s *Server) handleBrowserImportTranslation(w http.ResponseWriter, r *http.R
 	if !s.decodeBrowserBody(w, r, &req) {
 		return
 	}
-	version, err := s.catalog.BrowserImportExternalTranslation(r.Context(), req)
+	version, err := s.catalog.BrowserImportExternalTranslation(domain.AsImport(r.Context()), req)
 	if err != nil {
 		s.writeLibraryError(w, err)
 		return

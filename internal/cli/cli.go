@@ -2,14 +2,20 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"io"
 	"os"
 
 	"github.com/HaidaDaniel/media-core/internal/buildinfo"
 	"github.com/HaidaDaniel/media-core/internal/runtime"
 )
+
+// Legacy command handlers have no parent context. Call once per command
+// and pass the result through the service, including all batch items.
+func commandContext() context.Context { return domain.Command(context.Background(), domain.CLI) }
 
 // Exit codes for process termination, per docs/application-contract.md:
 // 2 covers both invalid input and conflict-class failures.

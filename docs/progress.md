@@ -1,5 +1,11 @@
 # Progress
 
+### 0197 · Request attribution
+
+In progress. Two clients with the same label and idempotency key produced
+indistinguishable V1 actors. The isolated cancellation and replay fixture
+produced one work and rejected a changed payload.
+
 ### 0246 · Batch review and read corrections
 
 Done. Reviewed all 14 commits in `cc2f248..2b11ffc` for 0196, 0218, 0219,

@@ -183,8 +183,8 @@ type ListPayload struct {
 	Total      int64   `json:"total"`
 }
 
-// Actor identifies who performed an operation: the transport-set principal
-// plus the asserted origin and identity.
+// Actor is the legacy display and replay value. Client-supplied fields are
+// claims. Use domain.ChangeFrom(ctx) for trusted transaction attribution.
 type Actor struct {
 	Principal string             `json:"principal"`
 	Origin    domain.ActorOrigin `json:"origin"`

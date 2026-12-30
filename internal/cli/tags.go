@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -118,7 +117,7 @@ func runTag(args []string, out io.Writer) error {
 		Tag:      a.tag,
 		Detach:   a.verb == "detach",
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	if a.target == "work" {
 		view, err := svc.SetWorkTag(ctx, req)
 		if err != nil {

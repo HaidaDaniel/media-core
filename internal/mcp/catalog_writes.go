@@ -57,6 +57,7 @@ func referenceSchema() map[string]any {
 
 func actorSchema() map[string]any {
 	return map[string]any{
+		"description":          "Claimed display metadata only. The server derives attribution from the connection.",
 		"type":                 "object",
 		"additionalProperties": false,
 		"required":             []any{"principal", "origin"},
@@ -101,14 +102,14 @@ var createEntrySchema = map[string]any{
 	"additionalProperties": false,
 	"required":             []any{"request_id", "actor"},
 	"properties": map[string]any{
-		"request_id":      map[string]any{"type": "string", "minLength": 1},
-		"actor":           actorSchema(),
-		"titles":          map[string]any{"type": "array", "items": titleSchema()},
-		"references":      map[string]any{"type": "array", "items": referenceSchema()},
-		"work_id":         map[string]any{"type": []any{"null", "string"}},
-		"kind":            kindSchema(),
-		"language":        map[string]any{"type": []any{"null", "string"}},
-		"other_label":     map[string]any{"type": []any{"null", "string"}},
+		"request_id":  map[string]any{"type": "string", "minLength": 1},
+		"actor":       actorSchema(),
+		"titles":      map[string]any{"type": "array", "items": titleSchema()},
+		"references":  map[string]any{"type": "array", "items": referenceSchema()},
+		"work_id":     map[string]any{"type": []any{"null", "string"}},
+		"kind":        kindSchema(),
+		"language":    map[string]any{"type": []any{"null", "string"}},
+		"other_label": map[string]any{"type": []any{"null", "string"}},
 		"choice": map[string]any{
 			"type": []any{"null", "string"},
 			"enum": []any{nil, string(app.ChoiceUseExisting), string(app.ChoiceAddEdition), string(app.ChoiceCreateDistinct)},

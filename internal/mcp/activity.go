@@ -57,12 +57,12 @@ func RegisterActivityTools(s *Server) {
 }
 
 // handleListActivity is the list_activity tool.
-func (s *Server) handleListActivity(_ context.Context, _ *mcpsdk.CallToolRequest, in listActivityInput) (*mcpsdk.CallToolResult, app.ListPayload, error) {
+func (s *Server) handleListActivity(ctx context.Context, _ *mcpsdk.CallToolRequest, in listActivityInput) (*mcpsdk.CallToolResult, app.ListPayload, error) {
 	types := make([]app.ActivityType, 0, len(in.Types))
 	for _, t := range in.Types {
 		types = append(types, app.ActivityType(t))
 	}
-	res, err := s.Service().ListActivity(context.Background(), app.ActivityQuery{
+	res, err := s.Service().ListActivity(ctx, app.ActivityQuery{
 		Types:  types,
 		Limit:  in.Limit,
 		Cursor: in.Cursor,

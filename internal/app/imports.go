@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 
 	"github.com/HaidaDaniel/media-core/internal/importer"
 	"github.com/HaidaDaniel/media-core/internal/store"
@@ -73,6 +74,7 @@ type PendingImport struct {
 // per-item result. No edition is ever inferred from a title; an event stays
 // pending until an explicit binding links it to an edition.
 func (s *Service) ImportEvents(ctx context.Context, req ImportRequest) (ImportResult, error) {
+	ctx = domain.AsImport(ctx)
 	base := MutationBase{RequestID: req.RequestID, Actor: req.Actor}
 	namespace := req.Namespace
 	if namespace == "" {

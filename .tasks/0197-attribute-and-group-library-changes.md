@@ -1,7 +1,7 @@
 # Task 0197 - Attribute library requests at trusted entry points
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -54,6 +54,20 @@ Carry a server-derived channel, authenticated actor, request correlation and opt
 - internal/cli/add.go
 - internal/cli/progress.go
 - internal/cli/imports.go
+- internal/app/imports.go
+- internal/httpapi/library_api.go
+- internal/cli/acquisition.go
+- internal/cli/apikey.go
+- internal/cli/consumption.go
+- internal/cli/intention.go
+- internal/cli/library.go
+- internal/cli/library_content.go
+- internal/cli/notes.go
+- internal/cli/ratings.go
+- internal/cli/references.go
+- internal/cli/relations.go
+- internal/cli/releases.go
+- internal/cli/tags.go
 - .tasks/0197-attribute-and-group-library-changes.md
 - docs/progress.md
 
@@ -116,6 +130,8 @@ Carry a server-derived channel, authenticated actor, request correlation and opt
 - Update only the allowed documentation for the behavior actually verified.
 
 ## Notes
+
+- Scope reconciled at b174b22. The scoped API key boundary, release import service and legacy CLI commands create their own contexts outside the initially listed files. Include those entry points to keep CLI defaults local and associate imports with the actual transport.
 
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

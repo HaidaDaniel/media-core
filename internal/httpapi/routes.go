@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"log/slog"
 	"net/http"
 
@@ -83,7 +84,7 @@ func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, appErr)
 			return
 		}
-		next(w, r)
+		next(w, r.WithContext(domain.Command(r.Context(), domain.Web)))
 	}
 }
 
@@ -101,7 +102,7 @@ func (s *Server) requireMutation(next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, appErr)
 			return
 		}
-		next(w, r)
+		next(w, r.WithContext(domain.Command(r.Context(), domain.Web)))
 	}
 }
 

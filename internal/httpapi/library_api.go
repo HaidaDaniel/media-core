@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"io"
 	"log/slog"
 	"net"
@@ -73,7 +74,7 @@ func (s *Server) requireAPIKey(scope string, next http.HandlerFunc) http.Handler
 			outcome = string(appErr.Code)
 			writeError(rec, appErr.Code.HTTPStatus(), appErr)
 		} else {
-			r = r.WithContext(context.WithValue(r.Context(), apiKeyContextKey{}, key))
+			r = r.WithContext(context.WithValue(domain.MachineCommand(r.Context(), key.ID), apiKeyContextKey{}, key))
 			next(rec, r)
 			if rec.status >= http.StatusBadRequest {
 				outcome = "error"

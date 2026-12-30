@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -113,7 +112,7 @@ func runImport(args []string, out io.Writer) error {
 		MaxBytes:  a.maxBytes,
 		MaxEvents: a.maxEvents,
 	}
-	payload, err := svc.ImportEvents(context.Background(), req)
+	payload, err := svc.ImportEvents(commandContext(), req)
 	if err != nil {
 		return writeEnvelope(out, nil, libTyped(err))
 	}
@@ -208,7 +207,7 @@ func runPendingImports(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer db.Close()
-	payload, err := svc.PendingImports(context.Background(), app.PendingImportQuery{Limit: a.limit, Cursor: a.cursor})
+	payload, err := svc.PendingImports(commandContext(), app.PendingImportQuery{Limit: a.limit, Cursor: a.cursor})
 	if err != nil {
 		return writeEnvelope(out, nil, libTyped(err))
 	}

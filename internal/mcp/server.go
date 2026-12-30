@@ -8,6 +8,7 @@ import (
 
 	"github.com/HaidaDaniel/media-core/internal/app"
 	"github.com/HaidaDaniel/media-core/internal/buildinfo"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/watcher"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -83,12 +84,17 @@ func (s *Server) WithWatcher(c *watcher.Client) *Server {
 	return s
 }
 
+type transportKey struct{}
+
 // AddTool registers a typed tool handler on the server. It is the only
 // seam through which domain capabilities reach the protocol: the handler
 // calls the shared service and renders the outcome with Result or
 // Failure.
 func AddTool[In, Out any](s *Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, Out]) {
-	mcpsdk.AddTool(s.srv, t, h)
+	mcpsdk.AddTool(s.srv, t, func(ctx context.Context, req *mcpsdk.CallToolRequest, in In) (*mcpsdk.CallToolResult, Out, error) {
+		channel, _ := ctx.Value(transportKey{}).(domain.Channel)
+		return h(domain.Command(ctx, channel), req, in)
+	})
 }
 
 // Run serves the MCP protocol over in and out until the client closes in,
@@ -102,7 +108,7 @@ func (s *Server) Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser) 
 // Serve runs the protocol over an arbitrary SDK transport (the stdio
 // streams in production, an in-memory pipe in tests).
 func (s *Server) Serve(ctx context.Context, t mcpsdk.Transport) error {
-	err := s.srv.Run(ctx, t)
+	err := s.srv.Run(context.WithValue(ctx, transportKey{}, domain.MCPStdio), t)
 	if errors.Is(err, io.EOF) {
 		return nil
 	}

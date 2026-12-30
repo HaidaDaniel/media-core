@@ -272,8 +272,8 @@ func (s *Server) handleRetractProgress(ctx context.Context, _ *mcpsdk.CallToolRe
 // handleGetHistory is the get_history tool. The exactly-one-target rule
 // and the cursor binding are the service's; the transport passes them
 // through.
-func (s *Server) handleGetHistory(_ context.Context, _ *mcpsdk.CallToolRequest, in getHistoryInput) (*mcpsdk.CallToolResult, app.ListPayload, error) {
-	res, err := s.Service().GetHistory(context.Background(), app.HistoryQuery{
+func (s *Server) handleGetHistory(ctx context.Context, _ *mcpsdk.CallToolRequest, in getHistoryInput) (*mcpsdk.CallToolResult, app.ListPayload, error) {
+	res, err := s.Service().GetHistory(ctx, app.HistoryQuery{
 		WorkID:    in.WorkID,
 		EditionID: in.EditionID,
 		Limit:     in.Limit,

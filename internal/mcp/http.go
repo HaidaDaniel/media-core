@@ -1,9 +1,11 @@
 package mcp
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"net/http"
 	"strings"
 
@@ -43,7 +45,7 @@ func (s *Server) StreamableHTTP(opts HTTPOptions) http.Handler {
 		switch {
 		case err == nil:
 			if bearer := bearerToken(r); bearer != "" && subtle.ConstantTimeCompare([]byte(bearer), secret) == 1 {
-				handler.ServeHTTP(w, r)
+				handler.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), transportKey{}, domain.MCPHTTP)))
 				return
 			}
 			writeAuthError(w, "owner secret does not match")

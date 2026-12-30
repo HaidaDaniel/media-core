@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -199,7 +198,7 @@ func runAdd(args []string, out io.Writer) error {
 	if err != nil {
 		return &runtime.ExitCodeError{Exit: ExitUsage, Err: err}
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	var (
 		env  app.Envelope
 		data any

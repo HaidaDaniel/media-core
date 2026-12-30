@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -189,7 +188,7 @@ func runLink(args []string, out io.Writer) error {
 		Actor:            app.Actor{Principal: "local", Origin: domain.OriginUser},
 		ExpectedRevision: &a.revision,
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	var view app.RelationView
 	switch a.verb {
 	case "add":
@@ -365,7 +364,7 @@ func runOrigin(args []string, out io.Writer) error {
 		Actor:            app.Actor{Principal: "local", Origin: domain.OriginUser},
 		ExpectedRevision: &a.revision,
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	var view app.OriginView
 	switch a.verb {
 	case "set":
@@ -465,7 +464,7 @@ func runRelated(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer db.Close()
-	view, err := svc.Related(context.Background(), a.scope, a.entity, a.depth)
+	view, err := svc.Related(commandContext(), a.scope, a.entity, a.depth)
 	if err != nil {
 		return writeEnvelope(out, nil, libTyped(err))
 	}

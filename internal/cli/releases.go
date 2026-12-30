@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 
@@ -127,7 +126,7 @@ func runReleases(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer db.Close()
-	ctx := context.Background()
+	ctx := commandContext()
 	switch a.subcommand {
 	case "bind", "rebind":
 		req := app.BindReleaseRequest{

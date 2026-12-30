@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"io"
 	"os"
 	"os/exec"
@@ -110,7 +111,7 @@ func runAcquire(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer cleanup()
-	ctx := context.Background()
+	ctx := commandContext()
 	switch a.rest[0] {
 	case "policy":
 		return acquirePolicy(ctx, lib, a.rest[1:], out)
@@ -121,9 +122,9 @@ func runAcquire(args []string, out io.Writer) error {
 	case "run":
 		return acquireRun(ctx, engine, a.rest[1:], out)
 	case "sync":
-		return acquireSync(ctx, engine, a.rest[1:], out)
+		return acquireSync(domain.AsImport(ctx), engine, a.rest[1:], out)
 	case "tick":
-		return acquireTick(ctx, cfg, engine, svc, a.rest[1:], out)
+		return acquireTick(domain.AsAutomation(ctx), cfg, engine, svc, a.rest[1:], out)
 	case "recover":
 		n, err := engine.Recover(ctx)
 		if err != nil {

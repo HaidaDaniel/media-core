@@ -172,8 +172,8 @@ func RegisterRelationTools(s *Server) {
 }
 
 // handleListRelated is the list_related tool.
-func (s *Server) handleListRelated(_ context.Context, _ *mcpsdk.CallToolRequest, in listRelatedInput) (*mcpsdk.CallToolResult, app.RelatedView, error) {
-	res, err := s.Service().Related(context.Background(), domain.RelationScope(in.Scope), in.EntityID, in.Depth)
+func (s *Server) handleListRelated(ctx context.Context, _ *mcpsdk.CallToolRequest, in listRelatedInput) (*mcpsdk.CallToolResult, app.RelatedView, error) {
+	res, err := s.Service().Related(ctx, domain.RelationScope(in.Scope), in.EntityID, in.Depth)
 	if err != nil {
 		return Failure(err), app.RelatedView{}, nil
 	}

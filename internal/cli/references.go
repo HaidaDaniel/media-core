@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -187,7 +186,7 @@ func runReference(args []string, out io.Writer) error {
 		Actor:            app.Actor{Principal: "local", Origin: domain.OriginUser},
 		ExpectedRevision: &a.revision,
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	switch a.verb {
 	case "add":
 		view, err := svc.AddReference(ctx, app.AddReferenceRequest{

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -194,7 +193,7 @@ func runProgress(args []string, out io.Writer) error {
 		if a.observedAt != nil {
 			observedAt = *a.observedAt
 		}
-		view, err = svc.RecordProgress(context.Background(), app.RecordProgressRequest{
+		view, err = svc.RecordProgress(commandContext(), app.RecordProgressRequest{
 			MutationBase: base,
 			EditionID:    a.editionID,
 			Unit:         a.unit,
@@ -206,7 +205,7 @@ func runProgress(args []string, out io.Writer) error {
 			SupersedesID: a.supersedesID,
 		})
 	default:
-		view, err = svc.RetractProgress(context.Background(), app.RetractProgressRequest{
+		view, err = svc.RetractProgress(commandContext(), app.RetractProgressRequest{
 			MutationBase: base,
 			EditionID:    a.editionID,
 			RecordID:     a.recordID,

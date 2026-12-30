@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -141,7 +140,7 @@ func runStatus(args []string, out io.Writer) error {
 		ObservedAt:   a.observedAt,
 		SupersedesID: a.supersedesID,
 	}
-	view, err := svc.SetConsumption(context.Background(), req)
+	view, err := svc.SetConsumption(commandContext(), req)
 	if err != nil {
 		return writeEnvelope(out, nil, libTyped(err))
 	}

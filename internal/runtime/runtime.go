@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/HaidaDaniel/media-core/internal/domain"
 	"io"
 	"log/slog"
 	"net"
@@ -174,7 +175,7 @@ func runServe(args []string, out io.Writer) error {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}
 		engine := AcquisitionEngine(cfg, libStore)
-		if _, err := engine.Recover(context.Background()); err != nil {
+		if _, err := engine.Recover(domain.Command(context.Background(), domain.Runtime)); err != nil {
 			return &ExitCodeError{Exit: 1, Err: err}
 		}
 		appOptions = append(appOptions, app.WithAcquisitionEngine(engine))

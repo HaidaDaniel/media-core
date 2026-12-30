@@ -1,7 +1,8 @@
 package cli
 
 import (
-	"context"
+	"github.com/HaidaDaniel/media-core/internal/domain"
+
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -102,7 +103,7 @@ func runLibrary(args []string, out io.Writer) error {
 		if name == "" {
 			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("media-core library import-preview requires --name")}
 		}
-		preview, err := store.PreviewInboxImport(context.Background(), name)
+		preview, err := store.PreviewInboxImport(commandContext(), name)
 		if err != nil {
 			return writeEnvelope(out, preview, libraryImportError(err))
 		}
@@ -115,7 +116,7 @@ func runLibrary(args []string, out io.Writer) error {
 		if err != nil {
 			return &runtime.ExitCodeError{Exit: ExitUsage, Err: err}
 		}
-		version, err := store.ImportExternalTranslation(context.Background(), library.ImportExternalTranslationRequest{
+		version, err := store.ImportExternalTranslation(domain.AsImport(commandContext()), library.ImportExternalTranslationRequest{
 			EditionID: editionID, Provider: provider, SourceID: sourceID,
 			SourceRevision: sourceRevision, Language: language, Chapters: chapters,
 		})
@@ -130,7 +131,7 @@ func runLibrary(args []string, out io.Writer) error {
 		if language == "" || title == "" {
 			return &runtime.ExitCodeError{Exit: ExitUsage, Err: fmt.Errorf("media-core library import requires --language and --title")}
 		}
-		result, err := store.ImportInbox(context.Background(), library.InboxImportRequest{
+		result, err := store.ImportInbox(domain.AsImport(commandContext()), library.InboxImportRequest{
 			Name: name, Provider: provider, SourceID: sourceID,
 			Language: language, Title: title, DryRun: dryRun,
 			OverrideDuplicates: overrideDuplicates,
@@ -140,7 +141,7 @@ func runLibrary(args []string, out io.Writer) error {
 		}
 		return writeEnvelope(out, result, nil)
 	}
-	report, err := store.Reconcile(context.Background())
+	report, err := store.Reconcile(commandContext())
 	if err != nil {
 		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
 	}

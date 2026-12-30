@@ -20,7 +20,28 @@ Lists use opaque seek cursors tied to query/sort, default 30/max 100, stable ID 
 
 ## Mutations and transactions
 
-Every app mutation accepts `{request_id, actor, expected_revision?, ...payload}`. Required random request_id is an idempotency key scoped to operation; store canonical request hash and result in the **same** transaction as changes. Actor includes principal and asserted origin user/agent/import; transport populates principal rather than trusting an HTTP body. Exact replay returns the stored result, including after a timeout/restart. Same key with different payload returns conflict. Failed validation does not reserve a key. Results and keys are retained in backups for MVP (no premature expiration).
+Every app mutation accepts `{request_id, actor, expected_revision?, ...payload}`. Required random request_id is an idempotency key scoped to operation; store canonical request hash and result in the **same** transaction as changes. The V1 actor keeps the original principal and asserted origin for display and replay. The web handler supplies its local actor. MCP actor fields are client claims. Exact replay returns the stored result, including after a timeout/restart. Same key with different payload returns conflict. Failed validation does not reserve a key. Results and keys are retained in backups for MVP (no premature expiration).
+
+### Transaction attribution
+
+Authenticated browser sessions and MCP HTTP share the owner identity. Local
+MCP stdio has the owner's local access. Each reports `shared_owner` and its
+own channel (`web`, `mcp_http`, `mcp_stdio`). The scoped machine API uses
+the verified key's non-secret ID. CLI handlers without a parent context call
+`commandContext()` once on the selected command path and pass that context
+to the service. They represent a local process. Startup recovery runs as
+the system. An unmarked entry reports unknown. Model name, clientInfo,
+claimed principal, request headers and group labels never grant rights.
+
+`domain.ChangeFrom(ctx)` returns a copy. One command or explicit batch
+shares a random 26-character attempt ID and a separate 26-character group
+ID. Imports retain the transport and mark import origin. Scheduled automation
+keeps its automation origin when importing. The values travel with the
+request through service and store calls. They stay outside V1 JSON and
+payload hashes. A new call receives fresh IDs even for a retry. A journal
+hit returns the original result and must add no group or event. Unrelated
+commands never share a group by proximity or client label. Task 0198 owns
+durable event recording.
 
 Existing-entity mutations require expected_revision; a same-value no-op succeeds without increment. All child changes bump owning edition/work revisions as applicable. One use case commits once: create work+initial title+optional edition+references; progress/status observation+audit+revision; confirm/revoke relation+cycle check; import event+binding/projection; mutation response/idempotency. Batch import uses one event per transaction and per-item results. Errors roll back the event, never leave a half-created work. Retry prompts must reload revision; a frontend must not silently replay changed intent.
 

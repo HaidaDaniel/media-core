@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -221,7 +220,7 @@ func runList(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer db.Close()
-	payload, err := svc.SearchLibrary(context.Background(), app.LibraryFilter{
+	payload, err := svc.SearchLibrary(commandContext(), app.LibraryFilter{
 		Query:              a.query,
 		Kinds:              a.kinds,
 		Publications:       a.publications,
@@ -266,7 +265,7 @@ func runShow(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer db.Close()
-	ctx := context.Background()
+	ctx := commandContext()
 	switch rest[0] {
 	case "work":
 		view, err := svc.GetWork(ctx, rest[1])
@@ -456,7 +455,7 @@ func runTitle(args []string, out io.Writer) error {
 	if err != nil {
 		return &runtime.ExitCodeError{Exit: ExitError, Err: err}
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	if a.entity == "work" {
 		view, err := svc.CorrectWorkTitles(ctx, req)
 		if err != nil {
@@ -580,7 +579,7 @@ func runEdition(args []string, out io.Writer) error {
 		Actor:            app.Actor{Principal: "local", Origin: domain.OriginUser},
 		ExpectedRevision: &a.revision,
 	}
-	ctx := context.Background()
+	ctx := commandContext()
 	if a.verb == "update" {
 		view, err := svc.UpdateEdition(ctx, app.UpdateEditionRequest{
 			MutationBase: base,

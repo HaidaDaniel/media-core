@@ -32,7 +32,7 @@ func runAPIKey(args []string, out io.Writer) error {
 		return libExitError(err)
 	}
 	defer db.Close()
-	ctx := context.Background()
+	ctx := commandContext()
 	switch rest[0] {
 	case "create":
 		return apiKeyCreate(ctx, svc, rest[1:], out)

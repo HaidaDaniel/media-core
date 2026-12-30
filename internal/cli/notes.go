@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"strconv"
@@ -161,9 +160,9 @@ func runNote(args []string, out io.Writer) error {
 		}
 		var view any
 		if a.entity == "work" {
-			view, err = svc.AddWorkNote(context.Background(), req)
+			view, err = svc.AddWorkNote(commandContext(), req)
 		} else {
-			view, err = svc.AddEditionNote(context.Background(), req)
+			view, err = svc.AddEditionNote(commandContext(), req)
 		}
 		if err != nil {
 			return writeEnvelope(out, nil, libTyped(err))
@@ -182,7 +181,7 @@ func runNote(args []string, out io.Writer) error {
 			Quote:    a.quote,
 			Location: a.location,
 		}
-		view, err := svc.ReviseNote(context.Background(), req)
+		view, err := svc.ReviseNote(commandContext(), req)
 		if err != nil {
 			return writeEnvelope(out, nil, libTyped(err))
 		}
@@ -197,7 +196,7 @@ func runNote(args []string, out io.Writer) error {
 			NoteID: a.target,
 			Reason: a.reason,
 		}
-		view, err := svc.RetractNote(context.Background(), req)
+		view, err := svc.RetractNote(commandContext(), req)
 		if err != nil {
 			return writeEnvelope(out, nil, libTyped(err))
 		}
