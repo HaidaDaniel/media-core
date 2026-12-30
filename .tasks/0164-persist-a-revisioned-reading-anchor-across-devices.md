@@ -1,6 +1,6 @@
 # Task 0164 - Persist a revisioned reading anchor across devices
 
-State: review
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: migration
