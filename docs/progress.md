@@ -2,10 +2,27 @@
 
 ### 0215 · Private paired archives
 
-In progress. The legacy v2 enumerator accepted a marker without inspecting its
-contents on a disposable fixture. The new v3 path binds capture and verification
-to the selected pair and previews expiry. Synthetic Go CLI capture and restore
-passed with an injected disk topology. No timers or live services involved.
+Done. Verified private v3 staging and opt-in retention independently of v2.
+On the original fixture the v2 enumerator saw one marker with unrelated
+contents. The new test_interruption_marker_link_and_v2 retained an interrupted
+capture, a copied verification record, a symlink, extra content and v2 files.
+Only one older fully verified pair expired. test_preview_repeat_and_last_good
+preserved the last valid pair. test_stage_and_capture_failures and
+test_preflight_no_writes preserved recovery options after simulated errors.
+The additional TestRealV3Helper overlay ran the actual Go CLI on the 0214
+synthetic seed with two sources, three revisions, three chapter records,
+one translation chapter and one cover. Both staging passes verified the
+same copy. Disk topology was injected. No production volumes or services
+were used, and scheduling remains outside this task.
+The first review found cross-source expiry and duplicate marker keys.
+Fixed in `d2c8f76` after `1682e89`. Python unittest discovery passed all
+eight tests. Independent review repeated test_interruption_marker_link_and_v2
+and test_source_binding_and_conflicting_json on that commit and passed.
+The manual observation was recorded separately after automated verification.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798615747773-0501mi","status":"done","commitIds":["1682e8955d9f747381a8bf62569e39d595ffa235","d2c8f76b6742f84c7426825f06c38a984ee12ec1"],"provenance":{"owner":"codex-next","reviewer":"codex-pair-215b","review":"review-1798615788162-cwwp64"},"reviewFindings":["Bound capture and verification to both sources","Required exact canonical receipt bytes"],"reason":"Done. Verified private v3 staging and opt-in retention independently of v2.","evidence":["evidence-1798615749809-8s44k0","evidence-1798615791518-7fs77n","evidence-1798615858856-wkh1wi"],"diffId":"candidate:f1f7ff86bb10002426dc46499470d0fa16c36b0eb4708005b5fc9967782ba565"}
+```
 
 ### 0197 · Request attribution
 
