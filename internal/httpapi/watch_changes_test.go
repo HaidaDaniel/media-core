@@ -99,6 +99,13 @@ func TestWatchChangeLostScan(t *testing.T) {
 		if data["issue"] != "watcher_scan_unknown" || data["reconciled"] != nil {
 			t.Fatal("speculative success")
 		}
+		for range 2 {
+			resp, raw = doJSON(t, srv, "GET", path, h, nil)
+			status := expectSuccess(t, resp, raw)
+			if (status["lost_scan"] == true) != (i == 0) || status["link"].(map[string]any)["revision"] != data["link"].(map[string]any)["revision"] {
+				t.Fatal("status should distinguish an unresolved loss from explicit readback without advancing revision")
+			}
+		}
 		resp, _ = doJSON(t, srv, "POST", path, h, cmd)
 		if resp.StatusCode != 409 {
 			t.Fatal("replayed revision")

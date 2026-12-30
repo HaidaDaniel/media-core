@@ -41,10 +41,11 @@ function WatchCheck({ view, disabled, run }: { view: WatchView; disabled: boolea
       <small className="watch-warning">Partial catalog · missing entries are unconfirmed.</small>}
     {until > now && <small>Next manual check · {when(new Date(until).toISOString())}</small>}
     {unknown && view.issue !== "watcher_scan_unknown" && <p role="status">{watchIssue("watcher_scan_unknown")}</p>}
+    {view.lost_scan && <small className="watch-warning">The last check lost its reply. Review the subscription status before starting a new check. The previous result will remain unknown.</small>}
     {active && !remote.can_scan && <small>Manual checks are unavailable on this watcher.</small>}
     <Button disabled={disabled || !active || !remote?.can_scan || until > now || unknown ||
       (!!view.issue && view.issue !== "watcher_rate_limited" && view.issue !== "watcher_scan_failed")}
-      onClick={run}>Check now</Button>
+      onClick={run}>{view.lost_scan && !view.issue ? "Review previous check" : "Check now"}</Button>
   </>;
 }
 

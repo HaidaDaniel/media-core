@@ -136,6 +136,16 @@ async function checkOneWatch(page: Page) {
   await expect(page.getByText(/Scan outcome unknown/)).toHaveCount(0);
   expect(fixture.scans).toBe(1);
 
+  await expect(page.getByText(/last check lost its reply/)).toBeVisible();
+  await page.getByRole("button", { name: "Review previous check" }).tap();
+  await expect(page.getByText(/Scan outcome unknown/)).toBeVisible();
+  await expect(check).toBeDisabled();
+  expect(fixture.scans).toBe(1);
+  await refresh.tap();
+  await expect(check).toBeEnabled();
+  await expect(page.getByText(/last check lost its reply/)).toHaveCount(0);
+  expect(fixture.scans).toBe(1);
+
   let release!: () => void;
   fixture.scanGate = new Promise<void>(r => { release = r; });
   try {

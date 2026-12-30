@@ -32,6 +32,7 @@ type WatchConfirmation struct {
 }
 
 type WatchView struct {
+	LostScan     bool                `json:"lost_scan,omitempty"`
 	Scan         *watcher.ScanResult `json:"scan,omitempty"`
 	CanonicalURL string              `json:"canonical_url"`
 	SourceID     string              `json:"source_id"`

@@ -1,5 +1,9 @@
 # Progress
 
+### 0249 · Unresolved manual checks
+
+In progress. Distinguish readback from a newly requested scan.
+
 ### 0163 · Published translations in Content and Reader
 
 Released while addressing the Watcher lost-response browser regression in a separate task. Focused tests of publication selection and accessible reading passed at 699cf31. Full verification pending.
