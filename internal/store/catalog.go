@@ -115,14 +115,21 @@ func (d *Database) CatalogLinks(ctx context.Context, work string) ([]CatalogLink
 }
 
 type CatalogChanges struct {
-	Titles int64 `json:"titles_added"`
-	Links  int64 `json:"links_added"`
-	Cover  bool  `json:"cover_saved"`
+	Titles  int64 `json:"titles_added"`
+	Links   int64 `json:"links_added"`
+	Cover   bool  `json:"cover_saved"`
+	Partial bool  `json:"partial,omitempty"`
 }
 
 // SaveBookCatalog checks the snapshot again after provider IO. Discovery is
 // additive, including on retries. Never resurrect a deliberately retired name.
 func (d *Database) SaveBookCatalog(ctx context.Context, work string, revision int64, names []TitleInput, links []CatalogLink, cover *ArtworkInput, now time.Time) (CatalogChanges, error) {
+	return d.SaveDiscovery(ctx, work, revision, names, links, cover, false, now)
+}
+
+// SaveDiscovery commits the successful fields together. A failed poster
+// fetch is distinct from an explicit skip or a previous selection.
+func (d *Database) SaveDiscovery(ctx context.Context, work string, revision int64, names []TitleInput, links []CatalogLink, cover *ArtworkInput, wantCover bool, now time.Time) (CatalogChanges, error) {
 	var result CatalogChanges
 	tx, err := d.beginImmediate(ctx)
 	if err != nil {
@@ -153,10 +160,24 @@ func (d *Database) SaveBookCatalog(ctx context.Context, work string, revision in
 	if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM work_catalog_links WHERE work_id=?", work).Scan(&count); err != nil {
 		return result, err
 	}
+	before, err := readCatalogState(ctx, tx, work, "", ChangeTitles)
+	if err != nil {
+		return result, err
+	}
+	var added []CatalogLink
+	var coverID string
 	stamp := instantUTC(now)
 	for _, link := range links {
 		if count+int(result.Links) >= MaxCatalogLinks {
-			break
+			var exists bool
+			if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM work_catalog_links WHERE work_id=? AND kind=? AND external_id=?)", work, link.Kind, link.ExternalID).Scan(&exists); err != nil {
+				return CatalogChanges{}, err
+			}
+			if !exists {
+				result.Partial = true
+				break
+			}
+			continue
 		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO work_catalog_links(work_id,kind,external_id,title,source_url,is_anchor,created_at)
     VALUES(?,?,?,?,?,?,?) ON CONFLICT(work_id,kind,external_id) DO NOTHING`, work, link.Kind, link.ExternalID, link.Title, link.URL, link.Anchor, stamp)
@@ -166,6 +187,9 @@ func (d *Database) SaveBookCatalog(ctx context.Context, work string, revision in
 		n, err := res.RowsAffected()
 		if err != nil {
 			return CatalogChanges{}, err
+		}
+		if n > 0 {
+			added = append(added, link)
 		}
 		result.Links += n
 	}
@@ -202,15 +226,35 @@ func (d *Database) SaveBookCatalog(ctx context.Context, work string, revision in
 			if err = validateArtworkInput(in); err != nil {
 				return CatalogChanges{}, err
 			}
-			if _, err = insertArtwork(ctx, tx, in, now, false); err != nil {
+			record, err := insertArtwork(ctx, tx, in, now, false)
+			if err != nil {
 				return CatalogChanges{}, err
 			}
+			coverID = record.ID
 			result.Cover = true
 		}
 	}
+	result.Partial = result.Partial || (wantCover && !result.Cover)
 	if result.Titles+result.Links > 0 || result.Cover {
 		if err = bumpWorkRevision(tx, ctx, work, revision, now); err != nil {
 			return CatalogChanges{}, err
+		}
+		after, err := readCatalogState(ctx, tx, work, "", ChangeTitles)
+		if err != nil {
+			return CatalogChanges{}, err
+		}
+		seq, err := AppendChange(ctx, tx, now, Change{Operation: CatalogDiscovered, WorkID: work, BeforeRevision: &revision, AfterRevision: revision + 1, BeforeKnown: true, RecordID: coverID, AfterID: coverID, Partial: result.Partial})
+		if err != nil {
+			return CatalogChanges{}, err
+		}
+		if err = appendCatalogDetails(ctx, tx, seq, before, after); err != nil {
+			return CatalogChanges{}, err
+		}
+		for _, l := range added {
+			var saved int64
+			if err = tx.QueryRowContext(ctx, `INSERT INTO discovery_links(seq,work_id,kind,external_id) VALUES(?,?,?,?) RETURNING seq`, seq, work, l.Kind, l.ExternalID).Scan(&saved); err != nil {
+				return CatalogChanges{}, err
+			}
 		}
 	}
 	if err = tx.Commit(); err != nil {

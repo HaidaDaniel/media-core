@@ -11,6 +11,12 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/domain"
 )
 
+const (
+	CoverSelected     ChangeOperation = "cover_selected"
+	CoverRetired      ChangeOperation = "cover_retired"
+	CatalogDiscovered ChangeOperation = "catalog_discovered"
+)
+
 // Artwork lookup failures. Application adapters map these to stable wire
 // errors; the store stays transport-agnostic.
 var (
@@ -96,16 +102,18 @@ func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Ti
 		return ArtworkRecord{}, fmt.Errorf("store: begin artwork save: %w", err)
 	}
 	defer tx.Rollback()
-	var workExists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM works WHERE id = ?`, in.WorkID).Scan(&workExists); err != nil {
+	var revision int64
+	var edition string
+	if err := tx.QueryRowContext(ctx, `SELECT revision FROM works WHERE id = ?`, in.WorkID).Scan(&revision); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ArtworkRecord{}, fmt.Errorf("store: artwork work not found")
 		}
 		return ArtworkRecord{}, fmt.Errorf("store: check artwork work: %w", err)
 	}
 	if in.EditionID != nil {
+		edition = *in.EditionID
 		var editionWork string
-		if err := tx.QueryRowContext(ctx, `SELECT work_id FROM editions WHERE id = ?`, *in.EditionID).Scan(&editionWork); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT work_id,revision FROM editions WHERE id = ?`, edition).Scan(&editionWork, &revision); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ArtworkRecord{}, fmt.Errorf("store: artwork edition not found")
 			}
@@ -117,23 +125,31 @@ func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Ti
 	}
 	stamp := instantUTC(now)
 	var existing int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM work_artwork
+	var previous sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), MAX(id) FROM work_artwork
 		WHERE work_id = ? AND COALESCE(edition_id, '') = COALESCE(?, '') AND retired_at IS NULL`,
-		in.WorkID, in.EditionID).Scan(&existing); err != nil {
+		in.WorkID, in.EditionID).Scan(&existing, &previous); err != nil {
 		return ArtworkRecord{}, fmt.Errorf("store: check existing artwork: %w", err)
+	}
+	if existing > 1 {
+		return ArtworkRecord{}, ErrArtworkExists
 	}
 	if existing > 0 {
 		if !replace {
 			return ArtworkRecord{}, ErrArtworkExists
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE work_artwork SET retired_at = ?, updated_at = ?
-			WHERE work_id = ? AND COALESCE(edition_id, '') = COALESCE(?, '') AND retired_at IS NULL`,
-			stamp, stamp, in.WorkID, in.EditionID); err != nil {
+		var retired string
+		if err := tx.QueryRowContext(ctx, `UPDATE work_artwork SET retired_at = ?, updated_at = ?
+			WHERE work_id = ? AND COALESCE(edition_id, '') = COALESCE(?, '') AND retired_at IS NULL RETURNING id`,
+			stamp, stamp, in.WorkID, in.EditionID).Scan(&retired); err != nil {
 			return ArtworkRecord{}, fmt.Errorf("store: retire replaced artwork: %w", err)
 		}
 	}
 	record, err := insertArtwork(ctx, tx, in, now, true)
 	if err != nil {
+		return ArtworkRecord{}, err
+	}
+	if _, err = AppendChange(ctx, tx, now, Change{Operation: CoverSelected, WorkID: in.WorkID, EditionID: edition, BeforeRevision: &revision, AfterRevision: revision, BeforeKnown: true, BeforeID: previous.String, RecordID: record.ID, AfterID: record.ID}); err != nil {
 		return ArtworkRecord{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -148,14 +164,14 @@ func insertArtwork(ctx context.Context, tx *sql.Tx, in ArtworkInput, now time.Ti
 		return ArtworkRecord{}, err
 	}
 	stamp := instantUTC(now)
-	_, err = tx.ExecContext(ctx, `INSERT INTO work_artwork
+	err = tx.QueryRowContext(ctx, `INSERT INTO work_artwork
 		(id, work_id, edition_id, provider, external_id, title, source_url,
 		 attribution_url, kind, local_ref, mime_type, byte_size,
 		 selected_by_user, provenance, created_at, updated_at, retired_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) RETURNING id`,
 		id, in.WorkID, in.EditionID, in.Provider, in.ExternalID, in.Title,
 		in.SourceURL, in.AttributionURL, in.Kind, in.LocalRef, in.MIMEType,
-		in.ByteSize, selected, in.Provenance, stamp, stamp)
+		in.ByteSize, selected, in.Provenance, stamp, stamp).Scan(&id)
 	if err != nil {
 		return ArtworkRecord{}, fmt.Errorf("store: insert artwork: %w", err)
 	}
@@ -174,7 +190,23 @@ func (d *Database) RetireArtwork(ctx context.Context, artworkID, reason string, 
 	if strings.TrimSpace(artworkID) == "" || strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("store: artwork id and retirement reason are required")
 	}
-	res, err := d.db.ExecContext(ctx, `UPDATE work_artwork SET retired_at = ?, updated_at = ?
+	tx, err := d.beginImmediate(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var work, edition string
+	var revision int64
+	err = tx.QueryRowContext(ctx, `SELECT a.work_id,COALESCE(a.edition_id,''),COALESCE(e.revision,w.revision)
+ FROM work_artwork a JOIN works w ON w.id=a.work_id LEFT JOIN editions e ON e.id=a.edition_id
+ WHERE a.id=? AND a.retired_at IS NULL`, artworkID).Scan(&work, &edition, &revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrArtworkNotFound
+	}
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE work_artwork SET retired_at = ?, updated_at = ?
 		WHERE id = ? AND retired_at IS NULL`, instantUTC(now), instantUTC(now), artworkID)
 	if err != nil {
 		return fmt.Errorf("store: retire artwork: %w", err)
@@ -186,7 +218,10 @@ func (d *Database) RetireArtwork(ctx context.Context, artworkID, reason string, 
 	if n == 0 {
 		return ErrArtworkNotFound
 	}
-	return nil
+	if _, err = AppendChange(ctx, tx, now, Change{Operation: CoverRetired, WorkID: work, EditionID: edition, BeforeRevision: &revision, AfterRevision: revision, BeforeKnown: true, BeforeID: artworkID, RecordID: artworkID}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 const artworkColumns = `id, work_id, edition_id, provider, external_id, title,

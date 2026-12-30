@@ -197,3 +197,15 @@ a binding have a null work and edition. Replays and conflicts stay in
 the per-delivery import result and do not create successful edits.
 A later binding does not rewrite an earlier pending event. Changes to a
 local projection never claim to remove the producer's original release.
+
+### Cover changes and discovery (schema 29)
+
+Manual selection and retirement record the exact work or edition and
+previous and next artwork IDs. Discovery records only inserted titles,
+links and an optional new cover ID. If a requested cover is unavailable,
+a manual selection wins during the lookup or the link cap prevents an
+addition, a matched response may include `partial: true`. A committed
+subset has outcome `partial`. A lookup that adds nothing has no event.
+The find-missing list is read-only. Choices from it are independent commands.
+No image, token or provider response is copied into history. No cover
+reversal is offered without rechecking the prior file.

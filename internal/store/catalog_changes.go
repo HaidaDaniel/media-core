@@ -95,6 +95,10 @@ func appendCatalog(ctx context.Context, tx *sql.Tx, now time.Time, event Change,
 	if err != nil {
 		return err
 	}
+	return appendCatalogDetails(ctx, tx, seq, before, after)
+}
+
+func appendCatalogDetails(ctx context.Context, tx *sql.Tx, seq int64, before, after catalogState) error {
 	var saved int64
 	if err := tx.QueryRowContext(ctx, `INSERT INTO catalog_changes
  (seq,before_archived_at,after_archived_at,before_kind,after_kind,before_language,after_language,before_label,after_label)

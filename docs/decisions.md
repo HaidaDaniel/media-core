@@ -419,3 +419,13 @@ an event twice when both endpoints are editions of the same work. The
 readable export includes the detail table. The view is derived.
 A replacement retains both actions in the same group. Raw payloads,
 labels and actor claims stay out of the change summary.
+
+## ADR-0035 — Retain cover references and discovery effects
+
+One catalog discovery commits one event with immutable details for the
+inserted aliases and links. Schema 29 uses the existing catalog link key
+because SQLite may change implicit row IDs. A manual selection references
+the retained artwork rows and does not increment a catalog revision.
+Cache eviction is independent. Use the image digest as part of new cache
+keys so a changed provider image cannot silently rewrite retained bytes.
+Existing keys remain readable. No new dependencies.

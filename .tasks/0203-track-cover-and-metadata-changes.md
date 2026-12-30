@@ -1,15 +1,15 @@
 # Task 0203 - Record cover selection and metadata discovery effects
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,web
+Scope: internal,web,docs
 Risk: high
 Parallel: false
 Depends on: 0198,0201
-Tags: history,w6
+Tags: history,w6,migration
 
 ## Goal
 
@@ -39,6 +39,14 @@ Record a manual cover and the actual changes from book discovery, even when a pr
 - internal/httpapi/artwork.go
 - web/src/artwork/BookCatalog.tsx
 - web/src/add/QuickAddPage.tsx
+- internal/store/change_log.go
+- internal/store/catalog_changes.go
+- internal/store/migrations/0029_artwork_changes.sql
+- internal/store/migrations_test.go
+- internal/app/export.go
+- docs/decisions.md
+- docs/application-contract.md
+- docs/engineering/artwork-providers.md
 - .tasks/0203-track-cover-and-metadata-changes.md
 - docs/progress.md
 
@@ -92,7 +100,8 @@ Record a manual cover and the actual changes from book discovery, even when a pr
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/artwork ./internal/httpapi","evidenceRef":"docs/progress.md"}`
+- `{"id":"web","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web run typecheck","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/artwork ./internal/httpapi ./internal/app ./tests/migrations ./internal/backup","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -101,5 +110,6 @@ Record a manual cover and the actual changes from book discovery, even when a pr
 
 ## Notes
 
+- Integrated scope reconciled by codex-next before claim. Reuse 0198 and 0201 typed details, add immutable references to the actual links created by discovery with schema, export and recovery checks. Surface partial updates.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

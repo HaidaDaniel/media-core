@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -127,5 +128,165 @@ func TestDiscoverBook(t *testing.T) {
 		} else if len(after.Titles) != 1 {
 			t.Fatal("mutated unmatched work")
 		}
+	}
+}
+
+func TestCoverRetryAndEviction(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := store.OpenForMaintenance(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = store.RunMigrations(db.DB()); err != nil {
+		t.Fatal(err)
+	}
+	w, err := db.CreateWork(ctx, time.Now(), []store.TitleInput{{Text: "Test", Kind: domain.TitleOriginal, Provenance: "manual"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := tinyJPEG(t)
+	size := int64(len(data) + 1)
+	cache, err := NewCache(dir, size*2, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(db, NewRegistry(), newSafeClient("test"), cache)
+	var first, last store.ArtworkRecord
+	var retry string
+	for i := 0; i < 3; i++ {
+		c := ScoredCandidate{Provider: "kitsu", ExternalID: "7", Title: "Test", Kind: string(KindBook), SourceURL: "https://kitsu.io/7", AttributionURL: "https://kitsu.io/"}
+		token := svc.previews.Put(c, append(append([]byte{}, data...), byte(i)), "image/jpeg", time.Now())
+		art, err := svc.Select(ctx, w.ID, "", token, i != 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = art
+		}
+		if i == 1 {
+			retry = token
+		}
+		last = art
+	}
+	if _, err = svc.Select(ctx, w.ID, "", retry, true); err == nil {
+		t.Error("old response replaced current cover")
+	}
+	if _, _, err = cache.Open(first.LocalRef); !os.IsNotExist(err) {
+		t.Errorf("first cover still present: %v", err)
+	}
+	n, total, err := cache.Stats()
+	if err != nil || n != 2 || total != size*2 {
+		t.Errorf("cache files=%d bytes=%d want %d %v", n, total, 2*size, err)
+	}
+	active, err := db.ArtworkForWorks(ctx, []string{w.ID})
+	if err != nil || active[w.ID].ID != last.ID {
+		t.Error("wrong current selection", err)
+	}
+	if _, _, err = svc.ClearCache(); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.DB().QueryRow("SELECT count(*) FROM change_log WHERE operation='cover_selected' AND undo='unavailable'").Scan(&n); err != nil || n != 3 {
+		t.Fatalf("logged=%d %v", n, err)
+	}
+	t.Logf("3 selections, oldest evicted, retained bytes before clear %d, stale replay rejected", total)
+}
+
+func TestDelayedPoster(t *testing.T) {
+	for _, mode := range []string{"manual", "unavailable", "ambiguous"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			dir := t.TempDir()
+			db, err := store.OpenForMaintenance(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err = store.RunMigrations(db.DB()); err != nil {
+				t.Fatal(err)
+			}
+			cache, err := NewCache(dir, 1<<20, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img := tinyJPEG(t)
+			entered, release := make(chan struct{}), make(chan struct{})
+			client, _, base := testClientFor(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/cover" {
+					if mode != "manual" {
+						w.WriteHeader(503)
+						return
+					}
+					close(entered)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+					w.Header().Set("Content-Type", "image/jpeg")
+					w.Write(img)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				extra := ""
+				if mode == "ambiguous" {
+					extra = `,{"id":"8","name":"Hana","japanese":"花","kind":"light_novel","url":"https://shikimori.io/ranobe/8"}`
+				}
+				fmt.Fprintf(w, `{"data":{"mangas":[{"id":"7","name":"Hana","japanese":"花","english":"Flower","russian":"Цветок","url":"https://shikimori.io/ranobe/7-hana","kind":"light_novel","poster":{"originalUrl":"https://%s/cover"}}%s]}}`, r.Host, extra)
+			}))
+			svc := NewService(db, NewRegistry(&shikimoriProvider{client: client, baseURL: base, kind: KindBook}), client, cache)
+			w, err := db.CreateWork(ctx, time.Now(), []store.TitleInput{{Text: "花", Kind: domain.TitleOriginal, Provenance: "manual"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = db.AddEdition(ctx, time.Now(), w.ID, w.Revision, store.EditionInput{Kind: domain.KindWebNovel}); err != nil {
+				t.Fatal(err)
+			}
+			var result CatalogResult
+			var lookupErr error
+			done := make(chan struct{})
+			go func() { defer close(done); result, lookupErr = svc.DiscoverBook(ctx, w.ID, false) }()
+			var manual store.ArtworkRecord
+			if mode == "manual" {
+				select {
+				case <-entered:
+				case <-done:
+					t.Fatal(result, lookupErr)
+				case <-time.After(5 * time.Second):
+					close(release)
+					t.Fatal("poster request missing")
+				}
+				token := svc.previews.Put(ScoredCandidate{Provider: "kitsu", ExternalID: "1", Title: "Hana", Kind: string(KindBook), SourceURL: "https://kitsu.io/1", AttributionURL: "https://kitsu.io/"}, img, "image/jpeg", time.Now())
+				manual, err = svc.Select(ctx, w.ID, "", token, false)
+				close(release)
+			}
+			<-done
+			if err != nil || lookupErr != nil {
+				t.Fatal(err, lookupErr)
+			}
+			var events int
+			if err = db.DB().QueryRow("SELECT count(*) FROM change_log WHERE operation='catalog_discovered'").Scan(&events); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "ambiguous" {
+				if events != 0 || result.Status != "ambiguous" {
+					t.Fatal(events, result)
+				}
+				return
+			}
+			if events != 1 || !result.Partial || result.Cover || result.Titles != 3 || result.Links != 1 {
+				t.Fatal(events, result)
+			}
+			var outcome string
+			if err = db.DB().QueryRow("SELECT outcome FROM change_log WHERE operation='catalog_discovered' AND after_id IS NULL").Scan(&outcome); err != nil || outcome != "partial" {
+				t.Fatal(outcome, err)
+			}
+			active, err := db.ArtworkForWorks(ctx, []string{w.ID})
+			if err != nil || active[w.ID].ID != manual.ID {
+				t.Fatal("unexpected automatic cover", err)
+			}
+			t.Logf("outcome=%s titles=%d links=%d automatic=%t manual=%t", outcome, result.Titles, result.Links, result.Cover, manual.SelectedByUser)
+		})
 	}
 }

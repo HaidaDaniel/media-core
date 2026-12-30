@@ -43,6 +43,7 @@ type Change struct {
 	BeforeKnown       bool
 	BeforeID, AfterID string
 	ReversesSeq       *int64
+	Partial           bool
 }
 
 var changeUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -70,7 +71,7 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	case ReleaseBound, ReleaseRebound, ReleaseRevoked, ReleaseImported, RelationReplaced, OriginReplaced:
 		revision = nil
 	case ReferenceAdded, ReferenceRetired, RelationCreated, RelationConfirmed, RelationRevoked, OriginCreated, OriginConfirmed, OriginRevoked, PublicationRecorded:
-	case ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
+	case CoverSelected, CoverRetired, CatalogDiscovered, ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
 		ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
 	default:
 		return 0, fmt.Errorf("store: unknown change operation")
@@ -92,6 +93,10 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	if e.ReversesSeq != nil {
 		undo = "reversal"
 	}
+	outcome := "applied"
+	if e.Partial {
+		outcome = "partial"
+	}
 	var seq int64
 	err := tx.QueryRowContext(ctx, `
  INSERT INTO change_log(format, recorded_at, channel, actor, origin, request_id, group_id, part,
@@ -99,10 +104,10 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
    outcome, undo, reverses_seq)
  VALUES(1,?,?,?,?,?,?,(SELECT coalesce(max(part),0)+1 FROM change_log WHERE request_id=?),
    ?,nullif(?,''),nullif(?,''),?,?,nullif(?,''),?,nullif(?,''),nullif(?,''),
-   'applied',?,?)
+   ?,?,?)
  RETURNING seq`, instantUTC(now), c.Channel, c.Actor, c.Origin, c.RequestID, c.GroupID, c.RequestID,
 		e.Operation, e.WorkID, e.EditionID, e.BeforeRevision, revision, e.RecordID, e.BeforeKnown, e.BeforeID, e.AfterID,
-		undo, e.ReversesSeq).Scan(&seq)
+		outcome, undo, e.ReversesSeq).Scan(&seq)
 	if err != nil {
 		return 0, fmt.Errorf("store: append change: %w", err)
 	}

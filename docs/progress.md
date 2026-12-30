@@ -1,5 +1,9 @@
 # Progress
 
+### 0203 · Cover selection and catalog discovery
+
+In progress. TestCoverRetryAndEviction previously allowed replay and retained a single 598 byte file. Focused fixtures exercise manual choice during lookup and rollback.
+
 ### 0202 · Relationship and release history
 
 Done. Schema 28 retains a single event for both endpoints of a relation

@@ -9,6 +9,7 @@ type Result = {
   titles_added: number;
   links_added: number;
   cover_saved: boolean;
+  partial?: boolean;
 };
 
 // Keep the save independent of the provider. A detail page opened during
@@ -32,7 +33,12 @@ function useLookup() {
           result.titles_added > 0 && result.titles_added + " new titles",
           result.links_added > 0 && result.links_added + " new links",
         ].filter(Boolean);
-        notify({ tone: "success", message: changes.join(" · ") || "Book details are up to date" });
+        if (result.partial) {
+          notify({ tone: "error", message: changes.join(" · ") || "No new details saved",
+            detail: "Some details could not be added. Any existing cover was kept." });
+        } else {
+          notify({ tone: "success", message: changes.join(" · ") || "Book details are up to date" });
+        }
         return true;
       })
       .catch(() => {

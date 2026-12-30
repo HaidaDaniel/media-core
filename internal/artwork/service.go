@@ -3,6 +3,7 @@ package artwork
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -27,6 +28,7 @@ type previewEntry struct {
 	Data      []byte
 	MIME      string
 	Expires   time.Time
+	Selected  bool
 }
 
 // PreviewStore holds at most a few freshly fetched candidate images. Tokens
@@ -71,6 +73,16 @@ func (p *PreviewStore) Get(token string, now time.Time) (previewEntry, bool) {
 		return previewEntry{}, false
 	}
 	return entry, true
+}
+
+// A preview may still be displayed after selection. Its write is single-use.
+func (p *PreviewStore) markSelected(token string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if e, ok := p.items[token]; ok {
+		e.Selected = true
+		p.items[token] = e
+	}
 }
 
 // Service orchestrates the explicit discovery flows. It never starts a
@@ -317,8 +329,14 @@ func (s *Service) Select(ctx context.Context, workID, editionID, token string, r
 	if !ok {
 		return store.ArtworkRecord{}, ErrUnknownPreview
 	}
+	if entry.Selected {
+		if !replace {
+			return store.ArtworkRecord{}, store.ErrArtworkExists
+		}
+		return store.ArtworkRecord{}, ErrUnknownPreview
+	}
 	c := entry.Candidate
-	ref := Ref(c.Provider, c.SourceURL)
+	ref := Ref(c.Provider, fmt.Sprintf("%s#%x", c.SourceURL, sha256.Sum256(entry.Data)))
 	protected, err := s.db.AllLocalRefs(ctx)
 	if err != nil {
 		return store.ArtworkRecord{}, err
@@ -335,13 +353,17 @@ func (s *Service) Select(ctx context.Context, workID, editionID, token string, r
 		edition = &editionID
 	}
 	now := s.now()
-	return s.db.SaveArtwork(ctx, store.ArtworkInput{
+	saved, err := s.db.SaveArtwork(ctx, store.ArtworkInput{
 		WorkID: workID, EditionID: edition, Provider: c.Provider,
 		ExternalID: c.ExternalID, Title: c.Title, SourceURL: c.SourceURL,
 		AttributionURL: c.AttributionURL, Kind: c.Kind, LocalRef: ref,
 		MIMEType: entry.MIME, ByteSize: int64(len(entry.Data)),
 		Provenance: "artwork-search:" + c.Provider,
 	}, now, replace)
+	if err == nil {
+		s.previews.markSelected(token)
+	}
+	return saved, err
 }
 
 // Preview returns the bytes of a short-lived search preview.

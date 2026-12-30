@@ -264,7 +264,9 @@ func (s *Service) DiscoverBook(ctx context.Context, workID string, skipCover boo
 			return out, err
 		}
 		var res fetchResult
-		if _, ok := existing[workID]; !skipCover && !ok && hit.image() != "" {
+		_, hasCover := existing[workID]
+		wantCover := !skipCover && !hasCover
+		if wantCover && hit.image() != "" {
 			// A missing or unsupported poster does not discard catalog metadata.
 			res, _ = s.client.fetch(ctx, "shikimori-image", hit.image(), shikiHosts, maxImageBytes, "image/jpeg,image/png,image/gif")
 		}
@@ -286,7 +288,7 @@ func (s *Service) DiscoverBook(ctx context.Context, workID string, skipCover boo
 			}
 		}
 		out.Status = "matched"
-		out.CatalogChanges, err = s.db.SaveBookCatalog(ctx, w.ID, w.Revision, titles, links, cover, s.now())
+		out.CatalogChanges, err = s.db.SaveDiscovery(ctx, w.ID, w.Revision, titles, links, cover, wantCover, s.now())
 		return out, err
 	}
 	return CatalogResult{Status: "not_found"}, nil

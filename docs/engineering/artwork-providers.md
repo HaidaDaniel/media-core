@@ -83,3 +83,12 @@ listed candidate is selectable. There is no image resizing or re-encoding:
 the server decodes only the image header for dimension and decompression-bomb
 checks and writes the original bounded bytes. This stays within the existing
 systemd CPU, memory and I/O limits.
+
+## Selection retries
+
+A successful selection consumes the write permission of its in-memory
+preview token. A retry cannot replace a newer choice. A fresh search
+allows re-selection, including after cache clearing. A failed write can
+still be retried within the token lifetime. Previews remain displayable
+until expiration or eviction. Catalog lookup can report partial success
+when titles and adaptations were added but a poster was unavailable.
