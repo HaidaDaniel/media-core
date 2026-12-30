@@ -32,11 +32,19 @@ a v2 catalog and an occupied destination failed without replacing anything.
    access, fixed service names, local listener health and transfer lock
    participation. Run the helper and coordinator preflight with scheduling
    off. A successful preflight does not establish recovery.
-3. Rehearse in isolated storage with dispatch disabled. Use the archive
-   set and its matching verification record. Run `verify NAME` with
-   retention preview only. Inspect the verified digest and counts. Run
-   `media-core restore <snapshot> --stage-pair <absent-directory>` on
-   a new private path. Keep the original installation and archive intact.
+3. While the original state and library are still mounted, run the
+   paired helper's `verify NAME` with retention preview only. It rechecks
+   the original mount identities and creates a disposable staged pair.
+   Preserve the matching verification record and manifest digest.
+
+   After loss of either original volume, skip that helper. Do not
+   recreate an original path or relax the identity checks. Locate an
+   already verified set on the independent archive volume. Check its
+   receipt and manifest digest against the retained record. On an
+   isolated recovery host with dispatch disabled, run the matching CLI
+   directly with `media-core restore <set>/snapshot --stage-pair <absent-directory>`.
+   Keep the archive intact. This validates and stages a new private pair
+   without opening the original state or library.
 4. Confirm the staged receipt has dispatch disabled. Compare schema, rows,
    revision hashes, translated chapter and artwork against known values.
    Check both roots and their permissions. Never reuse mount identity

@@ -146,23 +146,24 @@ func TestPairedSchedule(t *testing.T) {
 		}
 	}
 	stage := filepath.Join(t.TempDir(), "staged")
-	reject := func(snapshot string) {
+	reject := func(snapshot, reason string) {
 		t.Helper()
-		if _, err := backup.StagePair(ctx, snapshot, stage); err == nil {
-			t.Fatal("accepted invalid archive")
+		if _, err := backup.StagePair(ctx, snapshot, stage); err == nil || !strings.Contains(err.Error(), reason) {
+			t.Fatalf("expected %s, got %v", reason, err)
 		}
+		t.Log("rejected", reason)
 		if _, err := os.Stat(stage); !os.IsNotExist(err) {
 			t.Fatal("published partial state")
 		}
 	}
-	reject(filepath.Join(v2dir, "catalog"))
+	reject(filepath.Join(v2dir, "catalog"), "expected complete media-core-snapshot-v3 manifest")
 	corrupt := filepath.Join(t.TempDir(), "corrupted")
 	pairedWindowCopyTree(t, archive, corrupt)
 	blob := filepath.Join(corrupt, "library", pairedWindowBlobRel(fix.oldText))
 	if err := os.WriteFile(blob, []byte("changed"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	reject(corrupt)
+	reject(corrupt, "library inventory mismatch")
 
 	// Wrong current revision with coherent file digests must still disagree
 	// with the database. Preserve the actual verified archive throughout.
@@ -179,14 +180,14 @@ func TestPairedSchedule(t *testing.T) {
 			manifest.Library.Files[i].SHA256 = library.SHA256(pointer)
 		}
 	}
-	updated, err := json.Marshal(manifest)
+	updated, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wrong, backup.ManifestFileName), updated, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(wrong, backup.ManifestFileName), append(updated, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
-	reject(wrong)
+	reject(wrong, "pointer_mismatch")
 
 	invoke("restore", archive, "--stage-pair", stage)
 	first := pairedWindowTreeDigest(t, stage)
