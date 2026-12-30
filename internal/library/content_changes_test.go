@@ -212,3 +212,71 @@ func TestContentHistoryRequeue(t *testing.T) {
 		t.Fatal(path, err)
 	}
 }
+func TestContentHistoryInboxLanguage(t *testing.T) {
+	st, db, root := newTestStore(t)
+	ctx := domain.Command(t.Context(), domain.CLI)
+	if _, err := st.BindSource(ctx, "narou", "n9000ab", "e1", "ja", "Manual"); err != nil {
+		t.Fatal(err)
+	}
+	writeEntry(t, root, "in", map[string]string{"0001.txt": "x"})
+	req := importReq("in")
+	req.Language = "fr"
+	if _, err := st.ImportInbox(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	var inventory, recorded string
+	err := db.DB().QueryRow("SELECT json_extract(r.inventory_json,'$.language'), c.language FROM content_changes c JOIN content_revisions r ON c.revision=r.revision_id AND c.source_id=r.source_id WHERE c.stage='import'").Scan(&inventory, &recorded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log("revision language", inventory, "history", recorded)
+	if recorded != inventory {
+		t.Error("history language disagrees with imported revision")
+	}
+}
+func TestContentHistoryAtomicAcquisition(t *testing.T) {
+	st, db, _ := newTestStore(t)
+	ctx := domain.Command(t.Context(), domain.Web)
+	worker := domain.AsImport(domain.Command(t.Context(), domain.CLI))
+	if _, err := st.BindSource(ctx, "narou", "n9000ab", "e1", "ja", "Manual"); err != nil {
+		t.Fatal(err)
+	}
+	job, err := st.CreateDownloadJob(ctx, "narou", "n9000ab", []int{1}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _, err := st.ClaimAcquisitionRun(worker, job.ID, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB().Exec("CREATE TRIGGER ignore_completion BEFORE INSERT ON content_changes WHEN NEW.stage='completed' BEGIN SELECT RAISE(IGNORE); END"); err != nil {
+		t.Fatal(err)
+	}
+	publish := func() (PublishResult, error) {
+		return st.CommitAcquisition(worker, AcquisitionReceipt{Run: run, Result: DownloadJobResultView{Status: "completed"}}, []InputChapter{chapter(1, "x")}, nil, "", Provenance{RequestSHA256: job.RequestSHA256})
+	}
+	if _, err := publish(); err == nil {
+		t.Fatal("accepted ignored completion history")
+	}
+	var staged, completed int
+	if err := db.DB().QueryRow("SELECT (SELECT count(*) FROM content_revisions), (SELECT count(*) FROM content_changes WHERE stage='completed')").Scan(&staged, &completed); err != nil || staged != 0 || completed != 0 {
+		t.Fatal(staged, completed, err)
+	}
+	if _, err := db.DB().Exec("DROP TRIGGER ignore_completion"); err != nil {
+		t.Fatal(err)
+	}
+	result, err := publish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stage string
+	var n int
+	err = db.DB().QueryRow("SELECT group_concat(c.stage,',' ORDER BY seq),count(DISTINCT group_id) FROM content_changes c JOIN change_log USING(seq) WHERE c.revision=?", result.RevisionID).Scan(&stage, &n)
+	if err != nil || n != 1 {
+		t.Fatal(err, n)
+	}
+	t.Log("after retry", stage, "groups", n)
+	if stage != "revision,completed" {
+		t.Error("acquisition was not an inbox import")
+	}
+}

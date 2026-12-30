@@ -15,8 +15,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"github.com/HaidaDaniel/media-core/internal/domain"
 )
 
 const (
@@ -63,7 +61,7 @@ type InboxImportResult struct {
 // import_external.go; directory entries keep the canonical behavior
 // unchanged.
 func (s *Store) ImportInbox(ctx context.Context, req InboxImportRequest) (InboxImportResult, error) {
-	ctx = domain.AsImport(ctx)
+	ctx = inboxContext(ctx)
 	result := InboxImportResult{Name: req.Name, Status: "imported"}
 	if !validSourceID(req.Provider) || !validSourceID(req.SourceID) {
 		return result, fmt.Errorf("%w: unsafe source identity %q/%q", ErrUnsafePath, req.Provider, req.SourceID)

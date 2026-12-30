@@ -1,6 +1,6 @@
 # Task 0204 - Track inbox imports, acquisition and translation changes
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation

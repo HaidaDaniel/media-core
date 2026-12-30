@@ -58,18 +58,27 @@ func logSource(ctx context.Context, tx *sql.Tx, source, stage string) error {
 	return logContent(ctx, tx, contentChange{operation: store.SourceChanged, source: source, stage: stage, reason: "retained_history"})
 }
 
+// The CLI also uses import origin for acquisitions. Only the named
+// inbox entry points can identify an inbox publication.
+type inboxChangeKey struct{}
+
+func inboxContext(ctx context.Context) context.Context {
+	return context.WithValue(domain.AsImport(ctx), inboxChangeKey{}, true)
+}
+
 func logRevision(ctx context.Context, tx *sql.Tx, source, previous, revision, stage string) error {
 	if previous == revision {
 		return nil
 	}
-	if stage == "revision" && domain.ChangeFrom(ctx).Origin == "import" {
+	if stage == "revision" && ctx.Value(inboxChangeKey{}) == true {
 		stage = "import"
 	}
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT chapter_count FROM content_revisions WHERE source_id=? AND revision_id=?", source, revision).Scan(&count); err != nil {
+	var language string
+	if err := tx.QueryRowContext(ctx, "SELECT chapter_count,coalesce(json_extract(inventory_json,'$.language'),'') FROM content_revisions WHERE source_id=? AND revision_id=?", source, revision).Scan(&count, &language); err != nil {
 		return err
 	}
-	return logContent(ctx, tx, contentChange{operation: store.RevisionChanged, source: source, stage: stage, previous: previous, revision: revision, count: count, reason: "storage"})
+	return logContent(ctx, tx, contentChange{operation: store.RevisionChanged, language: language, source: source, stage: stage, previous: previous, revision: revision, count: count, reason: "storage"})
 }
 
 func logTranslation(ctx context.Context, tx *sql.Tx, version, stage string, number int, selection int64) error {

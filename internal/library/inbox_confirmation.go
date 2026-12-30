@@ -101,7 +101,7 @@ func (s *Store) boundInbox(ctx context.Context, name, provider, id string, base 
 // malformed replacement must stay available for inspection. CLI imports
 // keep their explicit quarantine path.
 func (s *Store) ConfirmInboxImport(ctx context.Context, req InboxImportRequest) (InboxImportResult, error) {
-	ctx = domain.AsImport(ctx)
+	ctx = inboxContext(ctx)
 	if !validSHA(req.PreviewID) || req.EditionID == "" || (req.BaseRevision != "" && !validSHA(req.BaseRevision)) {
 		return InboxImportResult{}, fmt.Errorf("%w: preview this entry for the target edition before confirming", ErrInvalidInput)
 	}
