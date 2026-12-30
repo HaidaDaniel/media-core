@@ -2,7 +2,10 @@
 
 ### 0247 · Browser acceptance for the localized library
 
-In progress. Run 52710648749 reported six failures in content, library and Watcher scenarios. Check localized titles and both mobile panels on isolated seeds.
+In progress. All six cases from run 52710648749 now pass locally on d927aac.
+Verification verify-1798620140726-93bylu found an independent fixture issue.
+Dark UI and reading history require occupied browser ports 8789 and 8787.
+Resume the full suite after 0248. No services may be stopped to free ports.
 
 ### 0203 · Cover selection and catalog discovery
 
