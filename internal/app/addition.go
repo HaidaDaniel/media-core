@@ -35,6 +35,9 @@ func (c AdditionChoice) Valid() bool {
 // Title-only requests are always creatable offline; a URL or external ID
 // without a matching identity still requires a title.
 type AdditionRequest struct {
+	// Discovery binds the caller's optional post-create decision to the
+	// journal. The catalog write itself stays offline.
+	Discovery string
 	MutationBase
 	Titles         []store.TitleInput
 	WorkID         *string

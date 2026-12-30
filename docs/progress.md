@@ -1,5 +1,9 @@
 # Progress
 
+### 0223 · Manage and discover artwork through MCP
+
+In progress. Initial TestMCPArtworkRetry returned unknown tool select_artwork. Verify expired previews, journal replay, pagination after a selection, optional discovery and manual cover preservation.
+
 ### 0221 · Manage Watcher subscriptions from MCP
 
 Done. TestWatchMCPRace initially failed with unknown tool change_watch. An interactive detach racing a pending scan then returned HTTP 200. Independent reviewer codex-review-221b observed the corrected candidate on separate clients and database handles. Both pause attempts and disconnect conflicted with HTTP 409. Exactly one scan progressed from pending through uncertain to unverified. Status retained lost_scan until acknowledgement and the stale revision was refused. TestWatchMCPControls produced one add, three remote changes including a single late pause reconciled by observation and one successful scan. Downloads remained disabled. TestWatchMCPAdoption recovered one lost add without granting ownership. TestWatchChangeClaimRollback preserves authoritative detach after the original guard proved too broad. All six Go packages passed. Fake upstream only.

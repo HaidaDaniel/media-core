@@ -112,7 +112,8 @@ func (m shikiMedia) link(kind string) (store.CatalogLink, bool) {
 }
 
 type CatalogResult struct {
-	Status string `json:"status"`
+	Candidates []store.CatalogLink `json:"candidates,omitempty"`
+	Status     string              `json:"status"`
 	store.CatalogChanges
 }
 
@@ -208,6 +209,10 @@ func catalogMetadata(hit *shikiResult, rows []shikiResult) ([]store.TitleInput, 
 // DiscoverBook runs only for a saved book and only from a session mutation.
 // The provider sees titles only. Network failures cannot roll back creation.
 func (s *Service) DiscoverBook(ctx context.Context, workID string, skipCover bool) (CatalogResult, error) {
+	return s.discoverBook(ctx, workID, skipCover, nil)
+}
+
+func (s *Service) discoverBook(ctx context.Context, workID string, skipCover bool, journal *store.JournalInput) (CatalogResult, error) {
 	var out CatalogResult
 	w, err := s.db.GetWork(ctx, workID)
 	if err != nil {
@@ -257,7 +262,21 @@ func (s *Service) DiscoverBook(ctx context.Context, workID string, skipCover boo
 		rows = append(rows, found...)
 		hit, ambiguous := matchNovel(rows, names)
 		if ambiguous {
-			return CatalogResult{Status: "ambiguous"}, nil
+			out.Status = "ambiguous"
+			seen := map[string]bool{}
+			for _, item := range rows {
+				if !item.isNovel() || !item.matches(names) {
+					continue
+				}
+				if link, ok := item.link(item.Kind); ok && !seen[link.URL] {
+					seen[link.URL] = true
+					out.Candidates = append(out.Candidates, link)
+					if len(out.Candidates) == 5 {
+						break
+					}
+				}
+			}
+			return out, nil
 		}
 		if hit != nil && sameName(hit.Japanese, q) {
 			break
@@ -295,7 +314,7 @@ func (s *Service) DiscoverBook(ctx context.Context, workID string, skipCover boo
 			}
 		}
 		out.Status = "matched"
-		out.CatalogChanges, err = s.db.SaveDiscovery(ctx, w.ID, w.Revision, titles, links, cover, wantCover, s.now())
+		out.CatalogChanges, err = s.db.SaveDiscoveryJournaled(ctx, w.ID, w.Revision, titles, links, cover, wantCover, s.now(), journal)
 		return out, err
 	}
 	return CatalogResult{Status: "not_found"}, nil

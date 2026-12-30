@@ -130,6 +130,10 @@ func (d *Database) SaveBookCatalog(ctx context.Context, work string, revision in
 // SaveDiscovery commits the successful fields together. A failed poster
 // fetch is distinct from an explicit skip or a previous selection.
 func (d *Database) SaveDiscovery(ctx context.Context, work string, revision int64, names []TitleInput, links []CatalogLink, cover *ArtworkInput, wantCover bool, now time.Time) (CatalogChanges, error) {
+	return d.SaveDiscoveryJournaled(ctx, work, revision, names, links, cover, wantCover, now, nil)
+}
+
+func (d *Database) SaveDiscoveryJournaled(ctx context.Context, work string, revision int64, names []TitleInput, links []CatalogLink, cover *ArtworkInput, wantCover bool, now time.Time, journal *JournalInput) (CatalogChanges, error) {
 	var result CatalogChanges
 	tx, err := d.beginImmediate(ctx)
 	if err != nil {
@@ -256,6 +260,12 @@ func (d *Database) SaveDiscovery(ctx context.Context, work string, revision int6
 				return CatalogChanges{}, err
 			}
 		}
+	}
+	if err = artworkReceipt(ctx, tx, now, journal, struct {
+		Status string `json:"status"`
+		CatalogChanges
+	}{"matched", result}); err != nil {
+		return CatalogChanges{}, err
 	}
 	if err = tx.Commit(); err != nil {
 		return CatalogChanges{}, err

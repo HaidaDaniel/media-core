@@ -115,6 +115,8 @@ var createEntrySchema = map[string]any{
 			"enum": []any{nil, string(app.ChoiceUseExisting), string(app.ChoiceAddEdition), string(app.ChoiceCreateDistinct)},
 		},
 		"candidate_token": map[string]any{"type": []any{"null", "string"}},
+		"discover_book":   map[string]any{"type": "boolean", "description": "After creating a book, send titles to Shikimori for aliases, adaptations and an optional cover. Defaults to false."},
+		"skip_cover":      map[string]any{"type": "boolean"},
 	},
 }
 
@@ -211,6 +213,8 @@ type resolveAdditionInput struct {
 }
 
 type createEntryInput struct {
+	Discover       bool             `json:"discover_book"`
+	SkipCover      bool             `json:"skip_cover"`
 	RequestID      string           `json:"request_id"`
 	Actor          actorInput       `json:"actor"`
 	Titles         []titleInput     `json:"titles"`
@@ -261,8 +265,8 @@ func RegisterCatalogWriteTools(s *Server) {
 		Name:        ToolCreateEntry,
 		Description: "Create a library entry, idempotently. A title, a known identity or an explicit work is required. When exact title candidates exist, resolve_addition must be called first and the explicit choice (use_existing, add_edition or create_distinct) plus its candidate token passed here; without a choice an exact match is a duplicate_candidate error and nothing is created. A matching URL or external ID never clones: it resolves to the existing entry. The same request ID with the same payload replays the stored result; with a different payload it is a conflict.",
 		InputSchema: createEntrySchema,
-		Annotations: writeAnnotations(),
-	}, s.handleCreateEntry)
+		Annotations: externalWriteAnnotations(),
+	}, s.createWithDiscovery)
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolUpdateCatalog,
 		Description: "Apply one catalog correction. Actions: add_edition (a new edition line on an existing work via the canonical addition path, work_id plus a title or a known identity required), add_title, retire_title and set_preferred_title (target_scope work or edition with the matching id, plus add_titles, retire_title_ids or preferred_title_id), update_metadata (edition_id plus at least one of kind, language, other_label) and archive/unarchive (target_scope work or edition with the matching id). Existing-entity actions require the expected_revision read from the current view; a stale revision is a conflict and the prior state stays intact.",
@@ -317,6 +321,12 @@ func (s *Server) handleCreateEntry(ctx context.Context, _ *mcpsdk.CallToolReques
 		OtherLabel:     in.OtherLabel,
 		Choice:         choicePtr(in.Choice),
 		CandidateToken: in.CandidateToken,
+	}
+	if in.Discover {
+		req.Discovery = "with_cover"
+		if in.SkipCover {
+			req.Discovery = "metadata_only"
+		}
 	}
 	res, err := s.Service().CreateLibraryEntry(ctx, req)
 	if err != nil {

@@ -84,6 +84,7 @@ type fingerprintPayload struct {
 // journalPayload extends the fingerprint with the decision parameters: the
 // same key with a different choice or work is a different payload.
 type journalPayload struct {
+	Discovery string `json:"discovery,omitempty"`
 	fingerprintPayload
 	WorkID *string `json:"work_id"`
 	Choice *string `json:"choice"`
@@ -116,7 +117,7 @@ func journalRequestHash(req AdditionRequest) string {
 			References: req.References,
 		},
 		WorkID: req.WorkID,
-		Choice: choiceString(req.Choice),
+		Choice: choiceString(req.Choice), Discovery: req.Discovery,
 	})
 	if err != nil {
 		return ""
