@@ -145,18 +145,22 @@ def check_tree(root, staged=False):
     return m, actual[MANIFEST][1], actual
 
 
+def encoded(data):
+    return json.dumps(data, sort_keys=True).encode()
+
+
 def publish(folder, name, data):
     """Link a fully flushed private file without replacing existing evidence."""
     final = folder / name
     if os.path.lexists(final):
         info = regular(final)
         require(info.st_mode & 0o077 == 0 and info.st_size < 4096
-                and json.loads(final.read_bytes()) == data, "conflicting_record")
+                and final.read_bytes() == encoded(data), "conflicting_record")
         return
     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
         temp = Path(f.name)
         try:
-            f.write(json.dumps(data, sort_keys=True).encode())
+            f.write(encoded(data))
             f.flush()
             os.fsync(f.fileno())
             os.link(temp, final)
@@ -259,7 +263,9 @@ class PairedBackup:
             return {"status": "captured", "name": folder.name}
 
     def record(self, folder, sha):
+        sources = encoded([self.cfg.state_id, self.cfg.library_id])
         return {"producer": "media-core-pair-1", "name": folder.name,
+                "sources": hashlib.sha256(sources).hexdigest(),
                 "dest": self.cfg.dest_id, "set": private(folder),
                 "archive": private(folder / "snapshot"), "sha256": sha}
 
@@ -286,7 +292,7 @@ class PairedBackup:
                 info = regular(folder / label)
                 expected = record if label == CAPTURE else dict(record, phase=RECEIPT)
                 require(info.st_size < 4096 and info.st_mode & 0o077 == 0
-                        and json.loads((folder / label).read_bytes()) == expected, "conflicting_record")
+                        and (folder / label).read_bytes() == encoded(expected), "conflicting_record")
         return m, record, tree
 
     def verify(self, name, keep=3, apply=False):

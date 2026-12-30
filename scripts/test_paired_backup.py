@@ -205,6 +205,28 @@ class TestPairedBackup(unittest.TestCase):
                 self.job.verify(current.name, 1, True)
         self.assertTrue((old / pair.RECEIPT).exists())
 
+    def test_source_binding_and_conflicting_json(self):
+        old = self.good()
+        other = self.good()
+        # Same backup volume, different library identity and state root.
+        fresh = self.state.with_name("another-state")
+        shutil.copytree(self.state, fresh)
+        (self.lib / ".media-core-root").write_text("b"*64 + "\n")
+        self.job.cfg = replace(self.cfg, state=fresh, state_id=pair.identity(fresh),
+                               library_id=pair.identity(self.lib)+":"+"b"*64)
+        with self.assertRaises(pair.Rejected):
+            self.job.verify(other.name, 1, True)
+        new = self.good()
+        self.assertEqual(self.job.verify(new.name, 1, True)["removed"], 0)
+        self.assertTrue(old.exists() and other.exists())
+        receipt = new / pair.RECEIPT
+        receipt.write_bytes(b'{"sha256": "conflicting", ' + receipt.read_bytes()[1:])
+        latest = self.good()
+        self.assertEqual(self.job.verify(latest.name, 1, True)["removed"], 0)
+        self.assertTrue(receipt.exists())
+        with self.assertRaises(pair.Rejected):
+            self.job.verify(new.name, 1, True)
+
     def test_redacted_output(self):
         args = [v for k, val in vars(self.cfg).items()
                 for v in ("--" + k.replace("_", "-"), str(val))]

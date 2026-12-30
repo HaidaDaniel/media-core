@@ -414,7 +414,8 @@ Append one of the following actions after the common options.
    expire only older matching pairs under the same advisory directory lock.
    N must be at least one. The just-verified pair is always kept.
    The separate capture and verification records bind the producer,
-   volume, set name, directory identities and manifest digest. Conflicts,
+   volume, both source identities, set name, directory identities and
+   manifest digest. Only exact canonical records match. Conflicts,
    partial sets, extra entries, links, damaged archives and v2 remain
    untouched. The records assume private storage and are not signatures.
    No helper action changes a service or timer.
