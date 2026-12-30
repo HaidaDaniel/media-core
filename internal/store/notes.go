@@ -189,6 +189,15 @@ func (d *Database) addNoteTx(ctx context.Context, tx *sql.Tx, now time.Time, col
 		revID, noteID, in.Text, boolInt(in.Spoiler), in.Quote, in.Location, nowS, string(actorJSON)); err != nil {
 		return "", fmt.Errorf("store: insert note revision: %w", err)
 	}
+	change := Change{Operation: NoteCreated, RecordID: revID, BeforeKnown: true, AfterID: revID, AfterRevision: 1}
+	if column == "work_id" {
+		change.WorkID = targetID
+	} else {
+		change.EditionID = targetID
+	}
+	if err := appendAnnotation(ctx, tx, now, change); err != nil {
+		return "", err
+	}
 	return noteID, nil
 }
 
@@ -296,6 +305,15 @@ func (d *Database) ReviseNote(ctx context.Context, now time.Time, noteID string,
 	if err := bumpNoteRevisionTx(ctx, tx, noteID, revision); err != nil {
 		return NoteTarget{}, err
 	}
+	change := Change{
+		Operation: NoteEdited, WorkID: workID.String, EditionID: editionID.String,
+		BeforeRevision: &revision, AfterRevision: revision + 1, RecordID: revID,
+		BeforeKnown: true, BeforeID: lastID, AfterID: revID,
+	}
+	if err := appendAnnotation(ctx, tx, now, change); err != nil {
+		return NoteTarget{}, err
+	}
+
 	if err := recordJournalOr(tx, ctx, journal, now, noteTargetResultJSON(workID, editionID, revision+1)); err != nil {
 		return NoteTarget{}, err
 	}
@@ -345,6 +363,15 @@ func (d *Database) RetractNote(ctx context.Context, now time.Time, noteID string
 		if err := bumpNoteRevisionTx(ctx, tx, noteID, revision); err != nil {
 			return NoteTarget{}, err
 		}
+		change := Change{
+			Operation: NoteRetracted, WorkID: workID.String, EditionID: editionID.String,
+			BeforeRevision: &revision, AfterRevision: revision + 1, RecordID: revID,
+			BeforeKnown: true, BeforeID: lastID, AfterID: revID,
+		}
+		if err := appendAnnotation(ctx, tx, now, change); err != nil {
+			return NoteTarget{}, err
+		}
+		revision++
 	}
 	if err := recordJournalOr(tx, ctx, journal, now, noteTargetResultJSON(workID, editionID, revision)); err != nil {
 		return NoteTarget{}, err

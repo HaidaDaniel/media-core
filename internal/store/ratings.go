@@ -220,13 +220,32 @@ func (d *Database) SetRating(ctx context.Context, now time.Time, editionID strin
 				return Edition{}, err
 			}
 		}
+		// Preserve the effective order of rating and clear even in one millisecond.
+		var previousID string
+		recorded := instantUTC(now)
+		if current != nil {
+			previousID = current.ID
+			if instantUTC(observedAt) == instantUTC(current.ObservedAt) && recorded <= instantUTC(current.RecordedAt) {
+				recorded = instantUTC(current.RecordedAt.Add(time.Millisecond))
+			}
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO rating_observations (id, edition_id, value, comment, observed_at, recorded_at, actor, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, editionID, in.Value, in.Comment, instantUTC(observedAt), instantUTC(now), string(actorJSON), in.SupersedesID); err != nil {
+			id, editionID, in.Value, in.Comment, instantUTC(observedAt), recorded, string(actorJSON), in.SupersedesID); err != nil {
 			return Edition{}, fmt.Errorf("store: insert rating observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+			return Edition{}, err
+		}
+		after, err := d.currentRatingTx(ctx, tx, editionID)
+		if err != nil {
+			return Edition{}, err
+		}
+		if after == nil {
+			return Edition{}, fmt.Errorf("store: missing rating after write")
+		}
+		if err := appendEditionObservation(ctx, tx, now, RatingSet, editionID, revision, id, previousID, after.ID); err != nil {
 			return Edition{}, err
 		}
 		revision++

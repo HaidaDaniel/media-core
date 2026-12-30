@@ -96,11 +96,14 @@ func (d *Database) currentEditionTags(ctx context.Context, editionID string) ([]
 }
 
 // ensureTagTx resolves the tag row by normalized name, inserting it on
-// first use, inside the caller's transaction.
-func (d *Database) ensureTagTx(ctx context.Context, tx *sql.Tx, name string, nowS string) (string, error) {
+// first attach. Detaching an unknown tag must leave the dictionary unchanged.
+func (d *Database) ensureTagTx(ctx context.Context, tx *sql.Tx, name string, nowS string, create bool) (string, error) {
 	var tagID string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM tags WHERE name = ?`, name).Scan(&tagID)
 	if errors.Is(err, sql.ErrNoRows) {
+		if !create {
+			return "", nil
+		}
 		tagID, err = domain.NewUUID()
 		if err != nil {
 			return "", err
@@ -165,9 +168,12 @@ func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID st
 		return 0, err
 	}
 	nowS := instantUTC(now)
-	tagID, err := d.ensureTagTx(ctx, tx, name, nowS)
+	tagID, err := d.ensureTagTx(ctx, tx, name, nowS, !detach)
 	if err != nil {
 		return 0, err
+	}
+	if tagID == "" {
+		return revision, nil
 	}
 	active, err := activeAssignmentTx(ctx, tx, tagID, column, targetID)
 	if err != nil {
@@ -177,6 +183,12 @@ func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID st
 	// already what the request asks for.
 	if (detach && active.ID == "") || (!detach && active.ID != "") {
 		return revision, nil
+	}
+	change := Change{Operation: TagDetached, BeforeKnown: true, BeforeRevision: &revision, AfterRevision: revision + 1, RecordID: active.ID, BeforeID: active.ID}
+	if column == "work_id" {
+		change.WorkID = targetID
+	} else {
+		change.EditionID = targetID
 	}
 	if detach {
 		detachJSON, err := json.Marshal(actor)
@@ -193,6 +205,9 @@ func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID st
 		if err != nil {
 			return 0, err
 		}
+		change.Operation = TagAttached
+		change.RecordID = id
+		change.AfterID = id
 		actorJSON, err := json.Marshal(actor)
 		if err != nil {
 			return 0, fmt.Errorf("store: encode tag actor: %w", err)
@@ -213,6 +228,9 @@ func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID st
 		}
 	}
 	if err := d.bumpTargetRevisionTx(tx, ctx, column, targetID, revision, now); err != nil {
+		return 0, err
+	}
+	if err := appendAnnotation(ctx, tx, now, change); err != nil {
 		return 0, err
 	}
 	return revision + 1, nil
@@ -286,4 +304,16 @@ func (d *Database) SetEditionTag(ctx context.Context, now time.Time, editionID s
 		return Edition{}, fmt.Errorf("store: commit edition tag: %w", err)
 	}
 	return d.GetEdition(ctx, editionID)
+}
+
+// The work is needed for a work-wide timeline even when the target and
+// optimistic revision belong to an edition or an individual note.
+func appendAnnotation(ctx context.Context, tx *sql.Tx, now time.Time, change Change) error {
+	if change.EditionID != "" {
+		if err := tx.QueryRowContext(ctx, "SELECT work_id FROM editions WHERE id=?", change.EditionID).Scan(&change.WorkID); err != nil {
+			return err
+		}
+	}
+	_, err := AppendChange(ctx, tx, now, change)
+	return err
 }
