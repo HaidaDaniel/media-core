@@ -14,7 +14,7 @@ import (
 	"github.com/HaidaDaniel/media-core/internal/library"
 )
 
-const MaxBookChapters = 128
+const MaxBookChapters = library.MaxExportChapters
 const MaxBookBytes = 8 << 20
 
 // Range positions refer to the confirmed reading order, not chapter aliases.
@@ -69,19 +69,12 @@ func (s *Service) bookPlan(ctx context.Context, edition string, in BookSelection
 	if err != nil {
 		return p, index, err
 	}
-	index, err = st.ExportIndex(ctx, edition, in.Provider, in.SourceID, in.Revision, in.VersionID, in.Language)
+	index, err = st.ExportIndex(ctx, edition, in.Provider, in.SourceID, in.Revision, in.VersionID, in.Language, in.First, in.Last)
 	if err != nil {
 		return p, index, mapLibraryError(err)
 	}
 	p.Modified = index.Modified
-	p.Title, p.Language, p.Generation, p.Total = index.Title, index.Language, index.Generation, len(index.Entries)
-	first, last := max(in.First, 1), in.Last
-	if last == 0 {
-		last = p.Total
-	}
-	if last < first || last > p.Total || last-first >= MaxBookChapters {
-		return invalid()
-	}
+	p.Title, p.Language, p.Generation, p.Total = index.Title, index.Language, index.Generation, index.Total
 	keys := make(map[string]bool, len(in.Keys))
 	for _, k := range in.Keys {
 		if k == "" || keys[k] {
@@ -89,7 +82,7 @@ func (s *Service) bookPlan(ctx context.Context, edition string, in BookSelection
 		}
 		keys[k] = true
 	}
-	for _, e := range index.Entries[first-1 : last] {
+	for _, e := range index.Entries {
 		if len(in.Keys) != 0 && !keys[e.Key] {
 			continue
 		}

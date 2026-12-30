@@ -4,15 +4,22 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"time"
 	"unicode/utf8"
 )
+
+const MaxExportChapters = 128
+
+// Keep common language, script and region tags. Older source imports can
+// carry free-form values, which are not valid EPUB language metadata.
+var exportLanguage = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z]{4})?(-[a-zA-Z]{2}|-[0-9]{3})?$`)
 
 // ExportIndex pairs the verified inventory with the confirmed reading order.
 // Only published rows from one exact version can contribute translated text.
 type ExportIndex struct {
 	Title, Language, Modified string
-	Generation                int
+	Generation, Total         int
 	Entries                   []ExportEntry
 	store                     *Store
 	digests                   map[string][2]string
@@ -27,7 +34,7 @@ type ExportEntry struct {
 	TextSHA256 string `json:"text_sha256,omitempty"`
 }
 
-func (s *Store) ExportIndex(ctx context.Context, edition, provider, external, revision, version, lang string) (ExportIndex, error) {
+func (s *Store) ExportIndex(ctx context.Context, edition, provider, external, revision, version, lang string, first, last int) (ExportIndex, error) {
 	var index ExportIndex
 	if (version == "") != (lang == "") || len(version) > 128 || len(lang) > 35 || lang != "" && !readerLanguage.MatchString(lang) {
 		return index, ErrInvalidInput
@@ -70,50 +77,52 @@ func (s *Store) ExportIndex(ctx context.Context, edition, provider, external, re
 	for _, c := range chapters {
 		byNumber[c.Number] = c
 	}
-	type published struct {
-		seq            int64
-		original, text string
+	index.Total = len(order.Entries)
+	if first == 0 {
+		first = 1
 	}
-	choices := map[string]published{}
+	if last == 0 {
+		last = index.Total
+	}
+	if first < 1 || last < first || last > index.Total || last-first >= MaxExportChapters {
+		return index, ErrInvalidInput
+	}
 	if version != "" {
 		index.Language = lang
-		rows, err := tx.QueryContext(ctx, `SELECT chapter_key,seq,source_sha256,blob_sha256 FROM chapter_publications
-   WHERE edition_id=? AND source_id=? AND language=? AND version_id=? ORDER BY seq`, edition, source, lang, version)
+		var published bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM chapter_publications
+   WHERE edition_id=? AND source_id=? AND language=? AND version_id=?)`, edition, source, lang, version).Scan(&published)
 		if err != nil {
 			return index, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var key string
-			var c published
-			if err := rows.Scan(&key, &c.seq, &c.original, &c.text); err != nil {
-				return index, err
-			}
-			choices[key] = c
-		}
-		if err := rows.Err(); err != nil {
-			return index, err
-		}
-		if len(choices) == 0 {
+		if !published {
 			return index, ErrTranslationNotFound
 		}
 	}
+	if !exportLanguage.MatchString(index.Language) {
+		index.Language = "und"
+	}
 	index.store = s
-	index.digests = make(map[string][2]string, len(chapters))
-	for _, e := range order.Entries {
+	index.digests = make(map[string][2]string, last-first+1)
+	for _, e := range order.Entries[first-1 : last] {
 		c, ok := byNumber[e.Number]
 		if !ok {
 			return index, errReaderContent
 		}
 		part := ExportEntry{Number: e.Number, Key: e.Key, Label: e.Label, Title: c.Title, TextSHA256: c.SourceSHA256}
 		if version != "" {
-			p, ok := choices[e.Key]
-			if !ok || p.original != c.SourceSHA256 {
+			// The published (version, number) pair is immutable. Seek its
+			// latest re-selection using the index and rowid, then verify
+			// identity and the source hash against the current inventory.
+			err = tx.QueryRowContext(ctx, `SELECT seq,blob_sha256 FROM chapter_publications
+    WHERE seq=(SELECT seq FROM chapter_publications WHERE version_id=? AND number=? ORDER BY seq DESC LIMIT 1)
+    AND edition_id=? AND source_id=? AND chapter_key=? AND language=? AND source_sha256=?`,
+				version, e.Number, edition, source, e.Key, lang, c.SourceSHA256).Scan(&part.Selection, &part.TextSHA256)
+			if errors.Is(err, sql.ErrNoRows) {
 				part.Missing = true
 				part.TextSHA256 = ""
-			} else {
-				part.Selection = p.seq
-				part.TextSHA256 = p.text
+			} else if err != nil {
+				return index, err
 			}
 		}
 		if !part.Missing {

@@ -17,11 +17,11 @@ func TestBookExportPlan(t *testing.T) {
 	defer db.Close()
 	ctx := t.Context()
 	_, id := librarySeedEntry(t, svc, "private-title")
-	src, err := svc.BindLibrarySource(ctx, BindSourceRequest{Provider: "narou", SourceID: "n0168a", EditionID: id, Language: "ja", Title: "物語"})
+	src, err := svc.BindLibrarySource(ctx, BindSourceRequest{Provider: "narou", SourceID: "n0168a", EditionID: id, Language: "ja_JP", Title: "物語"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	published, err := svc.PublishLibraryRevision(ctx, PublishRevisionRequest{Provider: "narou", SourceID: "n0168a", Language: "ja", Title: "物語", Chapters: []PublishChapter{
+	published, err := svc.PublishLibraryRevision(ctx, PublishRevisionRequest{Provider: "narou", SourceID: "n0168a", Language: "ja_JP", Title: "物語", Chapters: []PublishChapter{
 		{Number: 1, Filename: library.CanonicalFileName(1), Text: "first"},
 		{Number: 3, Filename: library.CanonicalFileName(3), Text: "last"},
 	}})
@@ -55,6 +55,16 @@ func TestBookExportPlan(t *testing.T) {
 		var e *AppError
 		if len(file.Data) > 0 || !errors.As(err, &e) || e.Code != code {
 			t.Fatal("expected no bytes", code, err)
+		}
+	}
+	if preview(in).Language != "und" {
+		t.Fatal("malformed source language")
+	}
+	for _, bounds := range [][2]int{{-1, 1}, {1, 3}, {2, 1}} {
+		invalid := in
+		invalid.First, invalid.Last = bounds[0], bounds[1]
+		if _, err := svc.PreviewBookExport(ctx, caller, id, invalid); err == nil {
+			t.Fatal(bounds)
 		}
 	}
 	req := BookExportRequest{Selection: in, AuthorizeExport: true, Token: preview(in).Token}
@@ -107,6 +117,33 @@ func TestBookExportPlan(t *testing.T) {
 	if len(plan.Chapters) != 1 || plan.Chapters[0].Number != 1 || len(plan.Omitted) != 1 || plan.Omitted[0].Number != 3 {
 		t.Fatal("missing chapter must be explicit")
 	}
+	other, err := st.CreateTranslationVersion(ctx, library.CreateTranslationRequest{EditionID: id, SourceRevision: rev, Language: "ru", TranslatorRunID: "another"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alt, err := st.PutTranslationChapter(ctx, other.ID, 1, []byte("другой"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := plan.Chapters[0].Selection
+	for n := 0; n < 12; n++ {
+		choice := library.ChapterChoice{EditionID: id, SourceID: src.SourceID, Revision: rev, Key: order.Entries[1].Key, Language: "ru", VersionID: v.ID, SourceSHA256: c.SourceSHA256, BlobSHA256: c.BlobSHA256, PreviousSeq: seq}
+		if n%2 == 0 {
+			choice.VersionID, choice.BlobSHA256 = other.ID, alt.BlobSHA256
+		}
+		selected, err := st.SelectChapter(ctx, choice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seq = selected.Seq
+	}
+	denied(BookExportRequest{Selection: in, Token: plan.Token, AuthorizeExport: true, AcceptOmissions: true}, ErrRevisionConflict)
+	narrow := in
+	narrow.First, narrow.Last = 2, 2
+	if q := preview(narrow); q.Total != 2 || len(q.Chapters) != 1 || q.Chapters[0].Selection != seq || len(q.Omitted) != 0 || q.Language != "ru" {
+		t.Fatal("narrow selection")
+	}
+	plan = preview(in)
 	req.Token, req.Selection = plan.Token, in
 	denied(req, ErrNotReady)
 	req.AcceptOmissions = true

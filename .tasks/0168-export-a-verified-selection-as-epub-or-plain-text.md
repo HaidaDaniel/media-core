@@ -1,6 +1,6 @@
 # Task 0168 - Export a verified selection as EPUB or plain text
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: implementation
