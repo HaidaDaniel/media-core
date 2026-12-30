@@ -1,7 +1,7 @@
 # Task 0164 - Persist a revisioned reading anchor across devices
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: migration
 Type: migration
@@ -100,7 +100,6 @@ Store per-edition current key, version, text digest, paragraph and offset with e
 ## Notes
 
 - Before claim, reconcile with ADR-0028, 0198 and 0206. Register the session routes in browser_library.go, share progress writes within the transaction and account for the routes in the parity inventory. No MCP writer until 0237.
-
 - Milestone: W4. Unified Media Library · media-core · P1 · complexity medium · lane G, reader and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/store/migrations/*_reading_anchor.sql and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

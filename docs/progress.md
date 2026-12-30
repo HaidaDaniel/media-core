@@ -1,5 +1,9 @@
 # Progress
 
+### 0164 · Cross-device reading position
+
+In progress. The missing route returned 404 before the change. Isolated anchor and migration fixtures in progress.
+
 ### 0249 · Unresolved manual checks
 
 Done. The subscription status now distinguishes an unresolved lost scan from a new check. A readback acknowledges the missing result without another upstream scan. A new check requires an explicit action with a fresh revision.
