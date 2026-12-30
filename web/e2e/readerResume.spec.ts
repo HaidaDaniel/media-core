@@ -145,6 +145,27 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     expect(y).toBeLessThan(160);
   };
   await expect(page.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+  const marks = (p:Page) => p.getByRole("button",{name:"Закладки",exact:true});
+  const markURL = endpoint.replace("reading-anchor","bookmarks");
+  const bookmarkIDs: string[] = [];
+  await page.route("**/bookmarks",async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    const body = route.request().postDataJSON();
+    expect(body.anchor).toEqual(saved.anchor);
+    bookmarkIDs.push(body.request_id);
+    if (bookmarkIDs.length === 1) { await route.fetch(); return route.abort(); }
+    return route.continue();
+  });
+  await marks(page).click();
+  await expect(page.getByText("Закладок пока нет")).toBeVisible();
+  await page.getByLabel("Название закладки").fill("У окна");
+  await page.getByRole("button",{name:"Добавить закладку"}).click();
+  await page.getByRole("button",{name:"Повторить запрос"}).click();
+  await expect(page.getByText("Закладка сохранена")).toBeVisible();
+  expect(bookmarkIDs).toEqual([bookmarkIDs[0],bookmarkIDs[0]]);
+  expect((await (await page.request.get(markURL)).json()).data.items).toHaveLength(1);
+  expect(await status(page)).toEqual(saved);
+  await page.getByRole("button",{name:"Закрыть",exact:true}).click();
   await page.reload();
   await expect(paragraph(page, 80)).toBeInViewport();
   await assertSentence(page);
@@ -249,6 +270,21 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     expect(relocated.completed).toBe(0);
     await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
     await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
-    expect((await status(desktop)).completed).toBe(1);
+    const finalState = await status(desktop);
+    expect(finalState.completed).toBe(1);
+    await marks(desktop).click();
+    await desktop.getByRole("link",{name:/У окна.*Открыть прежнюю редакцию/}).click();
+    await expect(desktop.getByText(/Архивная редакция/)).toBeVisible();
+    await assertSentence(desktop);
+    await desktop.reload();
+    await expect(desktop.getByText(/Архивная редакция/)).toBeVisible();
+    await assertSentence(desktop);
+    await marks(desktop).click();
+    await desktop.getByRole("button",{name:"Удалить закладку У окна"}).click();
+    await desktop.getByRole("button",{name:"Подтвердить удаление"}).click();
+    await expect(desktop.getByText("Закладка удалена")).toBeVisible();
+    await desktop.reload();
+    await expect(desktop.getByText(/Закладка удалена или/)).toBeVisible();
+    expect(await status(desktop)).toEqual(finalState);
   } finally { await context.close(); }
 });

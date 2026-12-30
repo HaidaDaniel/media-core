@@ -369,6 +369,13 @@ test("published choices stay pinned across reload and never expose a pending cha
     await expect(desktop.getByText(/Earlier publication/)).toBeVisible();
     await expect(desktop.getByRole("article").locator("p").nth(67)).toBeInViewport();
     expect(await status(desktop)).toEqual(saved);
+    const marks = desktop.getByRole("button",{name:"Закладки",exact:true});
+    await marks.click();
+    await desktop.getByLabel("Название закладки").fill("Ранний перевод");
+    await desktop.getByRole("button",{name:"Добавить закладку"}).click();
+    await expect(desktop.getByText("Закладка сохранена")).toBeVisible();
+    await desktop.getByRole("button",{name:"Закрыть",exact:true}).click();
+    expect(await status(desktop)).toEqual(saved);
     await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
     await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
     const completed = await status(desktop);
@@ -420,6 +427,13 @@ test("published choices stay pinned across reload and never expose a pending cha
     await desktop.getByRole("button",{name:"Сохранить мою позицию"}).click();
     await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
     expect((await status(desktop)).relocation_required).toBe(false);
-    expect((await status(desktop)).completed).toBe(2);
+    const afterRestart = await status(desktop);
+    expect(afterRestart.completed).toBe(2);
+    await marks.click();
+    await desktop.getByRole("link",{name:/Ранний перевод.*Открыть прежнюю редакцию/}).click();
+    await expect(desktop.getByText(/Архивная редакция/)).toBeVisible();
+    await expect(desktop.getByRole("article")).toContainText("Первая версия");
+    await expect(desktop.getByRole("article").locator("p").nth(67)).toBeInViewport();
+    expect(await status(desktop)).toEqual(afterRestart);
   } finally { await desktop.close(); }
 });

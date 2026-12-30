@@ -87,7 +87,7 @@ func AppendChange(ctx context.Context, tx *sql.Tx, now time.Time, e Change) (int
 	case ReleaseBound, ReleaseRebound, ReleaseRevoked, ReleaseImported, RelationReplaced, OriginReplaced:
 		revision = nil
 	case ReferenceAdded, ReferenceRetired, RelationCreated, RelationConfirmed, RelationRevoked, OriginCreated, OriginConfirmed, OriginRevoked, PublicationRecorded:
-	case WatchChanged, SourceChanged, RevisionChanged, TranslationChanged, DownloadChanged, AcquisitionPolicyChanged:
+	case BookmarkAdded, BookmarkRetired, WatchChanged, SourceChanged, RevisionChanged, TranslationChanged, DownloadChanged, AcquisitionPolicyChanged:
 	case CoverSelected, CoverRetired, CatalogDiscovered, ChangeTitles, ChangeMetadata, ChangeArchived, ChangeUnarchived,
 		ChangeEntryCreated, ChangeEditionAdded, ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet, RatingSet, TagAttached, TagDetached, NoteCreated, NoteEdited, NoteRetracted:
 	default:

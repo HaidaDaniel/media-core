@@ -20,6 +20,12 @@ export interface ReadingStatus {
   relocation_required: boolean;
   completed: number;
 }
+export interface BookmarkList {
+  revision: number;
+  items: {id:string; name:string; anchor:Pin & ReaderLocation; stale:boolean}[];
+}
+export const bookmarkURL = (edition: string) => "/library-browser/editions/" + encodeURIComponent(edition) + "/bookmarks";
+
 interface Update {
   request_id: string;
   expected_revision: number;
@@ -30,7 +36,7 @@ interface Update {
   relocate?: boolean;
 }
 export type PositionState = "loading" | "ready" | "pending" | "saving" | "saved" | "failed" |
-  "conflict" | "unavailable" | "relocate" | "completed" | "historical";
+  "conflict" | "unavailable" | "relocate" | "completed" | "historical" | "missing";
 
 export function positionLink(edition: string, a: Pin) {
   const path = [edition, a.provider, a.source_id, a.content_revision, a.chapter].map(encodeURIComponent).join("/");
@@ -115,7 +121,7 @@ async function writePosition(edition: string, body: Update): Promise<ReadingStat
 // queue. On transport failure retain the exact operation for an explicit retry.
 class PositionWriter {
   private queued?: ReaderLocation;
-  private lastIntent?: ReaderLocation;
+  lastIntent?: ReaderLocation;
   private attempted?: Update;
   private timer?: number;
   private running = false;
@@ -216,7 +222,7 @@ class PositionWriter {
   }
 }
 
-export function useReadingPosition(edition: string, pin: Pin | undefined, text: string, start: boolean) {
+export function useReadingPosition(edition: string, pin: Pin | undefined, text: string, start: boolean, bookmark?:string) {
   const [state, setState] = useState<PositionState>(pin ? "loading" : "ready");
   const [initial, setInitial] = useState<ReaderLocation>();
   const [comparison, setComparison] = useState<Comparison>();
@@ -234,7 +240,22 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
     const drag = (e: PointerEvent) => { if (e.clientX >= document.documentElement.clientWidth) mark(); };
     const flush = () => writer.current?.flush();
     const hide = () => { if (document.visibilityState === "hidden") flush(); };
-    void chapterPosition(edition, pin).then(value => {
+    void chapterPosition(edition, pin).then(async value => {
+      if (bookmark) {
+        const data = await get<BookmarkList>(bookmarkURL(edition));
+        if (!active) return;
+        const item = data.items.find(b => b.id === bookmark);
+        const location = item && resumeLocation(pin, {...value,anchor:item.anchor,relocation_required:false}, text);
+        if (!item || !location) {
+          setState("missing");
+          return;
+        }
+        setInitial(location);
+        if (item.stale) {
+          setState("historical");
+          return;
+        }
+      }
       if (!active) return;
       if (!Number.isSafeInteger(value.revision) || value.revision < 0) throw new Error("Position unavailable");
       if (value.relocation_required && value.anchor?.chapter_key === pin.chapter_key &&
@@ -243,7 +264,7 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
         return;
       }
       const saved = resumeLocation(pin, value, text);
-      if (!start) setInitial(saved);
+      if (!start && !bookmark) setInitial(saved);
       writer.current = new PositionWriter(edition, pin, value, next => { if (active) setState(next); });
       setState(value.relocation_required && value.anchor?.chapter_key === pin.chapter_key ? "relocate" : "ready");
     }).catch(() => { if (active) setState("unavailable"); });
@@ -264,9 +285,10 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
       flush();
       writer.current = undefined;
     };
-  }, [edition, pin, text, start]);
+  }, [edition, pin, text, start, bookmark]);
   return {
     state, initial, edition, comparison, compareError,
+    currentPoint: () => writer.current?.lastIntent ?? initial ?? {paragraph:0,offset:0},
     async compare() {
       setCompareError(false);
       try {

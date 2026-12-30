@@ -1,3 +1,4 @@
+import { Bookmarks } from "./Bookmarks";
 import { positionLink, useReadingPosition, type Pin } from "./anchor";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { matchesChoice, PublicationLinks, readerQuery, type Choices } from "./Publications";
@@ -96,12 +97,13 @@ function TableOfContents({ current, endpoint }: { current: Chapter; endpoint: st
   </details>;
 }
 
-function PositionNotice({ position }: { position: ReturnType<typeof useReadingPosition> }) {
+function PositionNotice({ position, pin }: { position: ReturnType<typeof useReadingPosition>; pin: Pin }) {
   const comparison = position.comparison;
   const point = (a: Pin & ReaderLocation) => "глава " + a.chapter + ", абзац " + (a.paragraph + 1) +
     ", символ " + (a.offset + 1) + (a.selection ? " · " + a.language + " #" + a.selection : " · оригинал");
   const message = {
     completed: "Глава отмечена как прочитанная",
+    missing: "Закладка удалена или относится к другой редакции.",
     historical: "Архивная редакция. Чтобы продолжить с сохранением, откройте новую редакцию со страницы книги.",
     loading: "Загружаем позицию…", ready: "", pending: "Позиция не сохранена", saving: "Сохраняем позицию…",
     saved: "Позиция сохранена", failed: "Сохранение не подтверждено", unavailable: "Позиция недоступна. Сохранение отключено.",
@@ -109,6 +111,8 @@ function PositionNotice({ position }: { position: ReturnType<typeof useReadingPo
     relocate: "Текст изменился. Выберите начало главы заново.",
   }[position.state];
   return <div className="reader-meta" aria-live="polite" style={{position:"sticky", top:0, minHeight:"1.6rem", background:"var(--bg)", zIndex:1}}>
+    <Bookmarks edition={position.edition} location={position.currentPoint}
+      pin={["loading","historical","missing","unavailable","relocate"].includes(position.state) ? undefined : pin} />
     {message && <span>{message}</span>}
     {position.state === "failed" && <Button size="sm" onClick={position.retry}>Повторить сохранение</Button>}
     {position.state === "conflict" && !comparison && <>
@@ -148,7 +152,9 @@ function ChapterView({
   const [location, setLocation] = useState<ReaderLocation>();
   const navigate = useNavigate();
   const { next } = readerQuery(useLocation().search);
-  const start = useLocation().hash === "#start";
+  const {hash} = useLocation();
+  const start = hash === "#start";
+  const bookmark = hash.startsWith("#bookmark=") ? hash.slice(10) : undefined;
   const anchor = useMemo<Pin | undefined>(() => {
     if (!current.chapter_key) return;
     const p = current.translation;
@@ -157,11 +163,11 @@ function ChapterView({
       chapter: current.chapter, chapter_key: current.chapter_key, text_sha256: current.source_sha256,
     };
     if (!p) return original;
-    if ((p.status === "selected" || p.status === "historical") && p.blob_sha256 && p.selection && p.version_id && p.language) {
+    if ((p.status === "selected" || p.status === "historical" || (bookmark && (p.status === "stale" || p.status === "removed"))) && p.blob_sha256 && p.selection && p.version_id && p.language) {
       return {...original, text_sha256:p.blob_sha256, selection:p.selection, language:p.language, version_id:p.version_id};
     }
-  }, [current]);
-  const position = useReadingPosition(current.edition_id, anchor, current.text, start);
+  }, [current, bookmark]);
+  const position = useReadingPosition(current.edition_id, anchor, current.text, start, bookmark);
   const heading = useRef<HTMLHeadingElement>(null);
   const base = "/read/" + pin(current) + "/";
   useEffect(() => {
@@ -170,7 +176,7 @@ function ChapterView({
     const move = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat ||
           event.defaultPrevented || window.getSelection()?.toString() ||
-          (event.target instanceof Element && event.target.closest("input,textarea,select,button,details,[contenteditable]"))) return;
+          (event.target instanceof Element && event.target.closest("input,textarea,select,button,details,dialog,[contenteditable]"))) return;
       const target = event.key === "ArrowLeft" ? current.previous : event.key === "ArrowRight" ? current.next : undefined;
       if (target) {
         event.preventDefault();
@@ -191,7 +197,7 @@ function ChapterView({
     </header>
     <PublicationLinks data={current} path={base + current.chapter} />
     <TableOfContents current={current} endpoint={endpoint} />
-    {anchor && <PositionNotice position={position} />}
+    {anchor && <PositionNotice position={position} pin={anchor} />}
     {position.state !== "loading" && <RendererComponent
       section={{
         editionId: current.edition_id,
@@ -226,7 +232,7 @@ function ChapterView({
 export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer } = {}) {
   const { edition = "", provider = "", source = "", revision = "", chapter = "" } = useParams();
   const identity = [edition, provider, source, revision].map(encodeURIComponent).join("/");
-  const { search } = useLocation();
+  const { search, hash, key } = useLocation();
   const valid = readerQuery(search).valid && [edition, provider, source].every(value => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
     && /^[0-9a-f]{64}$/.test(revision) && /^[1-9]\d*$/.test(chapter) && Number.isSafeInteger(Number(chapter));
   const endpoint = "/library-browser/editions/" + edition + "/reader/" + provider + "/" + source + "/" + revision;
@@ -264,7 +270,7 @@ export function Reader({ renderer = plainRenderer }: { renderer?: ReaderRenderer
     </section>;
     if (!current.data.text || !current.data.toc.length) return <p role="status">No chapters available.</p>;
     return <ChapterView
-      key={request}
+      key={request + hash + (hash.startsWith("#bookmark=") ? key : "")}
       current={current.data}
       endpoint={endpoint}
       renderer={renderer}

@@ -1,11 +1,11 @@
 # Task 0167 - Bookmark a versioned passage without changing progress
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: migration
 Type: migration
-Scope: internal,tests,web
+Scope: internal,tests,web,docs
 Risk: medium
 Parallel: true
 Depends on: 0165
@@ -36,6 +36,13 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 - internal/app/export.go
 - internal/app/export_test.go
 - tests/migrations/migrations_test.go
+- internal/httpapi/browser_library.go
+- internal/store/change_log.go
+- internal/app/timeline.go
+- web/src/history/HistoryPage.tsx
+- tests/contracts/fixtures/web_mcp_inventory.json
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/web_mcp_inventory_test.go
 - .tasks/0167-bookmark-a-versioned-passage-without-changing-progress.md
 - docs/progress.md
 
@@ -84,7 +91,7 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 ## Verification
 
 - `{"id":"client","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web typecheck && pnpm --dir web exec vitest run","evidenceRef":"docs/progress.md"}`
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"local-2","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"pnpm --dir web exec playwright test","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Persist named bookmarks against a checked anchor with list, add and explicit removal through browser services. Preserve notes and current progress. Report stale bookmarks after a change. Verify double tap creates one entry, reopening restores position, stale marker offers old version, removal leaves history unchanged. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`
 
@@ -95,6 +102,7 @@ Persist named bookmarks against a checked anchor with list, add and explicit rem
 
 ## Notes
 
+- Reconciled before claim by codex-next. Register actual session routes and include the 0195 inventory, timeline operations and labels required for consistent parity. The bookmark revision stays separate from progress.
 - Milestone: W4. Unified Media Library · media-core · P2 · complexity medium · lane G, reader and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/store/migrations/*_reader_bookmarks.sql and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

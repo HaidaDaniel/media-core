@@ -51,6 +51,8 @@ const operations: Record<string, string> = {
   translation_changed: "Перевод",
   download_changed: "Загрузка",
   acquisition_policy_changed: "Правила загрузки",
+  bookmark_added: "Создание закладки",
+  bookmark_retired: "Удаление закладки",
   watch_changed: "Release Watcher",
 };
 const channels: Record<string, string> = {

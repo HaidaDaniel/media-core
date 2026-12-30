@@ -1,5 +1,9 @@
 # Progress
 
+### 0167 · Bookmark a versioned passage
+
+In progress. Verify immutable passage identity, stale navigation, removal, replay and upgrade with synthetic books.
+
 ### 0165 · Continue a specific publication across devices
 
 Done. Local Chromium 159.0.8154.6, TypeScript, Vitest and 23/23 Playwright cases. The earlier candidate failed after repeated logins and reported movement on mount. Independent review reproduced a 409 loop when an updated source replaced a saved translation. The packaged reader now takes a baseline after layout and checks edition-wide relocation before reading a version-specific position.
