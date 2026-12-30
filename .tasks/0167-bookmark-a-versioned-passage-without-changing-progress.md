@@ -1,6 +1,6 @@
 # Task 0167 - Bookmark a versioned passage without changing progress
 
-State: doing
+State: review
 Owner: codex-next
 Mode: mvp
 Lane: migration

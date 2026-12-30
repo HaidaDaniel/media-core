@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, newRequestID, post } from "../api/client";
 import { Button } from "../ui";
@@ -13,6 +13,14 @@ export function Bookmarks({ edition, pin, location }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = useRef(false);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const style = document.documentElement.style;
+    const previous = style.overflow;
+    style.overflow = "hidden";
+    return () => { style.overflow = previous; };
+  }, [open]);
   const [point, setPoint] = useState<ReaderLocation>();
   const [name, setName] = useState("");
   const [list, setList] = useState<BookmarkList>();
@@ -70,9 +78,10 @@ export function Bookmarks({ edition, pin, location }: {
     <Button size="sm" onClick={() => {
       setPoint(location());
       dialog.current?.showModal();
+      setOpen(true);
       if (!retry) void refresh();
     }}>Закладки</Button>
-    <dialog ref={dialog} aria-label="Закладки" style={{background:"var(--bg)", color:"inherit", width:"min(30rem,94vw)",
+    <dialog ref={dialog} onClose={() => setOpen(false)} aria-label="Закладки" style={{overscrollBehavior:"contain",background:"var(--bg)", color:"inherit", width:"min(30rem,94vw)",
       maxHeight:"85vh", overflowWrap:"anywhere", borderRadius:"0.75rem", border:"1px solid currentColor"}}>
       <Button size="sm" onClick={() => dialog.current?.close()}>Закрыть</Button>
       <h2>Закладки</h2>

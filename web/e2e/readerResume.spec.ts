@@ -162,6 +162,12 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
   await page.getByRole("button",{name:"Добавить закладку"}).click();
   await page.getByRole("button",{name:"Повторить запрос"}).click();
   await expect(page.getByText("Закладка сохранена")).toBeVisible();
+  const y = await page.evaluate(() => window.scrollY);
+  await page.getByRole("dialog").hover();
+  await page.mouse.wheel(0,900);
+  await page.mouse.wheel(0,900);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
   expect(bookmarkIDs).toEqual([bookmarkIDs[0],bookmarkIDs[0]]);
   expect((await (await page.request.get(markURL)).json()).data.items).toHaveLength(1);
   expect(await status(page)).toEqual(saved);
@@ -217,6 +223,16 @@ test("chapter two resumes across sessions and an older tab cannot overwrite it",
     latest = await status(desktop);
     await stale.getByRole("button", {name:"Сохранить мою позицию"}).click();
     await expect(stale.getByRole("button", {name:"Сверить позицию"})).toBeVisible();
+    expect(await status(desktop)).toEqual(latest);
+    // A blocked progress writer cannot serve as a bookmark coordinate.
+    await move(stale,60);
+    await expect(paragraph(stale,99)).not.toBeInViewport();
+    await marks(stale).click();
+    await stale.getByLabel("Название закладки").fill("Другой абзац");
+    await stale.getByRole("button",{name:"Добавить закладку"}).click();
+    await expect(stale.getByText("Закладка сохранена")).toBeVisible();
+    const secondMark = (await (await stale.request.get(markURL)).json()).data.items[0];
+    expect(secondMark.anchor.paragraph).toBe(60);
     expect(await status(desktop)).toEqual(latest);
     await stale.close();
     const lost: string[] = [];

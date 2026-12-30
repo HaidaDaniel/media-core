@@ -121,7 +121,7 @@ async function writePosition(edition: string, body: Update): Promise<ReadingStat
 // queue. On transport failure retain the exact operation for an explicit retry.
 class PositionWriter {
   private queued?: ReaderLocation;
-  lastIntent?: ReaderLocation;
+  private lastIntent?: ReaderLocation;
   private attempted?: Update;
   private timer?: number;
   private running = false;
@@ -229,10 +229,15 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
   const [compareError, setCompareError] = useState(false);
   const writer = useRef<PositionWriter | undefined>(undefined);
   const intent = useRef(0);
+  // A bookmark follows the visible passage even while the progress writer
+  // is paused with an unresolved conflict or an unconfirmed request.
+  const passage = useRef<ReaderLocation | undefined>(undefined);
   useEffect(() => {
     if (!pin) return;
     let active = true;
-    const mark = () => { intent.current = performance.now() + 1200; };
+    const mark = () => {
+      intent.current = document.querySelector("dialog[open]") ? 0 : performance.now() + 1200;
+    };
     const key = (e: KeyboardEvent) => {
       if (["ArrowUp", "ArrowDown", "PageDown", "PageUp", " ", "Home", "End"].includes(e.key) &&
         !(e.target instanceof Element && e.target.closest("input,button,select,textarea,details"))) mark();
@@ -288,7 +293,7 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
   }, [edition, pin, text, start, bookmark]);
   return {
     state, initial, edition, comparison, compareError,
-    currentPoint: () => writer.current?.lastIntent ?? initial ?? {paragraph:0,offset:0},
+    currentPoint: () => passage.current ?? initial ?? {paragraph:0,offset:0},
     async compare() {
       setCompareError(false);
       try {
@@ -307,7 +312,9 @@ export function useReadingPosition(edition: string, pin: Pin | undefined, text: 
       writer.current?.complete(initial ?? {paragraph:0, offset:0});
     },
     move(next: ReaderLocation) {
-      if (state !== "relocate" && performance.now() < intent.current) writer.current?.move(next);
+      if (performance.now() >= intent.current || document.querySelector("dialog[open]")) return;
+      passage.current = next;
+      if (state !== "relocate") writer.current?.move(next);
     },
     retry() { writer.current?.retry(); },
     relocate() { writer.current?.relocate(); },
