@@ -72,7 +72,7 @@ test("inbox confirmation pins bytes and edition, handles replacement and replays
   });
   await button("Confirm import").evaluate((b: HTMLButtonElement) => { b.click(); b.click(); });
   await expect(page.getByText(/Imported revision/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Read original/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ })).toBeVisible();
   expect(writes).toEqual([payload(id), payload(fresh)]);
   const revision = (await source()).source.current_revision;
   const replay = await page.request.post(path, { headers, data: payload(fresh) });
@@ -82,6 +82,6 @@ test("inbox confirmation pins bytes and edition, handles replacement and replays
   await page.getByLabel("Provider", { exact: true }).fill("local");
   await page.getByLabel("Source id", { exact: true }).fill("stage-1");
   await button("Find source").click();
-  await page.getByRole("link", { name: /Read original/ }).click();
+  await page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ }).click();
   await expect(page.locator("article")).toContainText("第二章");
 });

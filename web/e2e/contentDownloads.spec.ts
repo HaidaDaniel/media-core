@@ -92,10 +92,10 @@ test("first sparse download, persisted pause and new local revision on a tempora
   await button("Refresh status").tap();
   await expect(page.getByText("Revision: " + revision, { exact: false })).toBeVisible();
   await expect(page.getByText(/n1234a: published 1 · downloaded 1/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Read original/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ })).toBeVisible();
   expect((await plan()).jobs).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await panel.screenshot({ path: info.outputPath("fixture-catalog.png") });
-  await page.getByRole("link", { name: /Read original/ }).tap();
+  await page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ }).tap();
   await expect(page.locator("article")).toContainText("第一章");
 });

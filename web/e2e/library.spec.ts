@@ -26,8 +26,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const webDir = path.resolve(here, "..");
 const repoRoot = path.resolve(webDir, "..");
 const apiPort = 18787;
-const webPort = 8787;
-const webBase = `http://127.0.0.1:${webPort}`;
+let webBase: string;
 const apiHost = `127.0.0.1:${apiPort}`;
 
 const jpTitle = "星霜の軌跡";
@@ -159,7 +158,12 @@ function startOriginProxy(dist: string): Promise<Server> {
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(webPort, "127.0.0.1", () => resolve(server));
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") return reject(new Error("missing browser origin"));
+      webBase = `http://127.0.0.1:${address.port}`;
+      resolve(server);
+    });
   });
 }
 
@@ -347,7 +351,7 @@ test.afterAll(async () => {
 });
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto(webBase + "/");
   await page.getByLabel("Owner secret").fill(ownerSecret);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("navigation", { name: "Main" }).waitFor();
@@ -363,6 +367,7 @@ test("scenario A: a watched anime stays connected to its unread manga source", a
   await expect(page.getByRole("status")).toHaveText("1 work");
   const card = page.locator("article.work-card").first();
   await expect(card).toContainText(ruTitle);
+  await expect(card.getByText(jpTitle, { exact: true })).toBeVisible();
   await expect(card).toContainText("Completed");
   await expect(card).toContainText("Not started");
 
@@ -377,9 +382,10 @@ test("scenario A: a watched anime stays connected to its unread manga source", a
   await page.getByLabel("Tag").fill("");
 
   // The work page lists both editions with the manga note.
-  await card.getByRole("link", { name: jpTitle }).click();
+  await card.getByRole("link", { name: ruTitle, exact: true }).click();
   await page.waitForURL(/\/works\//);
-  await expect(page.getByRole("heading", { name: jpTitle })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: ruTitle })).toBeVisible();
+  await expect(page.locator("#titles").getByText(jpTitle, { exact: true })).toBeVisible();
   await expect(page.getByText(noteText)).toBeVisible();
 
   // The anime edition carries the confirmed adaptation of the manga; the
@@ -404,7 +410,7 @@ test("scenario A: a watched anime stays connected to its unread manga source", a
 
   // The work back link returns to the work page, where a guessed origin is
   // recorded as proposed.
-  await page.getByRole("link", { name: jpTitle }).click();
+  await page.getByRole("link", { name: ruTitle, exact: true }).click();
   await page.waitForURL(/\/works\//);
   const originForm = page.locator("form", {
     has: page.getByRole("button", { name: "Record origin" }),
@@ -451,7 +457,8 @@ test("scenario C: duplicate adds show candidates and never merge silently", asyn
   // directly.
   await page.getByRole("button", { name: "Use existing" }).first().click();
   await page.waitForURL(/\/works\//);
-  await expect(page.getByRole("heading", { name: jpTitle })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: ruTitle })).toBeVisible();
+  await expect(page.locator("#titles").getByText(jpTitle, { exact: true })).toBeVisible();
 
   // The library still holds exactly one work.
   await nav.getByRole("link", { name: "Library" }).click();
@@ -482,7 +489,7 @@ test("scenario C: duplicate adds show candidates and never merge silently", asyn
 });
 
 test("a wrong owner secret is rejected with a distinguishable error", async ({ page }) => {
-  await page.goto("/login");
+  await page.goto(webBase + "/login");
   await page.getByLabel("Owner secret").fill("not-the-owner-secret");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toContainText("does not match");

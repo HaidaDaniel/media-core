@@ -1,5 +1,9 @@
 # Progress
 
+### 0247 · Browser acceptance for the localized library
+
+In progress. Run 52710648749 reported six failures in content, library and Watcher scenarios. Check localized titles and both mobile panels on isolated seeds.
+
 ### 0203 · Cover selection and catalog discovery
 
 Done. Schema 29 preserves IDs of selected or retired artwork, actual alias

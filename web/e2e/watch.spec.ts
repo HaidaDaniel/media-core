@@ -73,7 +73,12 @@ test("Narou preview, one confirmed watch and retained original after disconnect"
   await page.getByText("Connect a Narou source", { exact: true }).tap();
   await page.getByLabel("Source n1234a", { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("monitoring.png") });
-  expect(await page.locator(".watch-panel").evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  const panels = page.locator(".watch-panel");
+  await expect(panels).toHaveCount(2);
+  for (const panel of await panels.all()) {
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  }
   await button("Disconnect").tap();
   await button("Confirm disconnect").tap();
   await expect(page.getByText(/Disconnected · content retained/)).toBeVisible();

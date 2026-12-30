@@ -22,6 +22,9 @@ test("pick a local book by label, create an edition, return from Work and update
     if (req.url() === api + "/library-browser/import") writes.push(req.postDataJSON());
     if (req.url() === api + "/works" && req.method() === "POST") creates.push(req.postDataJSON());
   });
+  // Keep provider availability deterministic. A failed lookup leaves the
+  // new book usable and its notification dismissible on a small screen.
+  await page.route(api + "/artwork/discover-book", route => route.abort("failed"));
   // Lose the responses only after the real service persisted both changes.
   for (const path of ["/works", "/library-browser/sources"]) {
     await page.route(api + path, async route => {
@@ -42,11 +45,15 @@ test("pick a local book by label, create an edition, return from Work and update
   await button("Create book").tap();
   await expect(page.getByRole("alert")).toContainText("unconfirmed");
   await button("Retry book creation").tap();
+  const notice = page.getByRole("alert").filter({ hasText: "Could not update book details" });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Dismiss notification" }).tap();
+  await expect(notice).toHaveCount(0);
   await button("Create local source").tap();
   await button("Preview for this edition").tap();
   await button("Confirm import").tap();
   await expect(page.getByText(/Imported revision/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Read original/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("created.png") });
   expect(creates).toHaveLength(2);
@@ -63,7 +70,7 @@ test("pick a local book by label, create an edition, return from Work and update
   expect(first.sources[0].revisions).toHaveLength(1);
   expect(first.sources[0].source.source.id).toBe(writes[0]?.source_id);
   await link("Open imported content").tap();
-  await expect(page.getByRole("link", { name: /Read original/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ })).toBeVisible();
   await expect(link("Back to work")).toHaveAttribute("href", work!);
   await link("Back to work").tap();
   const open = page.getByRole("link", { name: /Open content ·/ });
@@ -101,7 +108,7 @@ test("pick a local book by label, create an edition, return from Work and update
   expect(changed.sources[0].revisions).toHaveLength(2);
   expect(changed.sources[0].source.current_revision).not.toBe(first.sources[0].source.current_revision);
   await link("Open imported content").tap();
-  await page.getByRole("link", { name: /Read original/ }).tap();
+  await page.getByRole("link", { name: /^Читать на японском · .+ \(ja\)$/ }).tap();
   await expect(page.locator("article")).toContainText("第二章");
 
   // A possible title match may lead back to an existing edition. No
@@ -134,7 +141,7 @@ test("pick a local book by label, create an edition, return from Work and update
   await page.goto(fixture.origin + content!.replace(/work=[^&]+/, "work=wrong-work"));
   await expect(page.getByRole("alert")).toContainText("no longer matches");
   await expect(page.getByLabel("Source id", { exact: true })).toHaveValue("");
-  await expect(page.getByRole("link", { name: /Read original/ })).toHaveCount(0);
+  await expect(page.locator('a[href^="/read/"]')).toHaveCount(0);
   await page.goto(fixture.origin + content + "&source=wrong");
   await expect(page.getByRole("alert")).toContainText("Invalid content link");
 });
