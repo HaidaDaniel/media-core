@@ -1,6 +1,6 @@
 # Task 0244 - Verify upgrade, recovery and an owner-controlled release handoff
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: testing
