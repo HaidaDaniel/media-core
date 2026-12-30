@@ -48,7 +48,8 @@ The manual observation was recorded separately after automated verification.
 
 ### 0197 · Request attribution
 
-Approved adapter scope. Recheck the original range b174b22..83e1dff in an isolated APK checkout to exclude unrelated later tasks and pre-existing local files.
+In verification. APK reconciled b174b22..83e1dff (one commit, 35 files)
+in a clean managed checkout after the operator approved the adapter scope.
 Candidate `83e1dff` passed TestChangeContextIsolation, TestChangeContextBoundaries
 and TestChangeContextConcurrentReplay, including three race-enabled runs of
 the concurrent case. Canonical verification and independent review remain open.
