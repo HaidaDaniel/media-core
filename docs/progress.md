@@ -2,7 +2,12 @@
 
 ### 0205 · Preserve Watcher intent and read back uncertain actions
 
-In progress. TestWatchChangeLostPause at 69459f8 recorded two upstream pauses, with reconciled=false, after the second service opened the same database.
+Done. Durable Watcher intents, outcomes and observation-only recovery across HTTP and a reopened service.
+TestWatchChangeLostPause on 69459f8 sent two pauses, then the candidate sent one and reconciled a single group with no GET edits. TestWatchChangeDelayedReplay ignored a wrong source, confirmed only the requested interval and created no inventory or downloads. TestWatchChangeClaimRollback rejected lost intent, stale revision and late success after detach. TestWatchChangeLostScan kept a missing receipt uncertain and admitted a later fresh scan. TestWatchChangePreflight retried a 503 with exactly one write after recovery. TestWatchChangeAdoption matched paused/paused at revision 2. TestWatchChangeConfirmationGroups recorded one group including release_bound. TestWatchChangeScanReplay preserved revision 2 until the receipt. TestWatchChangePauseOnRestoredWatch and TestWatchChangeFailedToolDiscovery used a verified readback to move from revision 4 to 5 without a write and allowed one new explicit pause to revision 7. All ten passed with -race. Canonical tests passed seven packages. Only loopback and synthetic state. No live Watcher or external site. A later scan timestamp is insufficient to recover a specific lost scan.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798623207820-2nn6fw","status":"done","commitIds":["0dad278768460462bd67f030f3e7e33698f8b4f4","e7e262485bff2973efa1dec00efa68f39483cadb","98837e0a90e5c80414c02ef292e1502ad723162a"],"provenance":{"owner":"codex-next","reviewer":"codex-review-205c","review":"review-1798623286179-816fty"},"reviewFindings":["Resolved preflight, recovery grouping, adoption state and passive replay race after review-1798622798576-e6kzxh.","Recovered from conflicting readback and failed tool discovery after review-1798623049752-tp1bon."],"reason":"Done. Durable Watcher intents, outcomes and observation-only recovery across HTTP and a reopened service.","evidence":["evidence-1798623261290-9ldoix","evidence-1798623271070-dzdvjh","evidence-1798623347656-0upekf"],"diffId":"candidate:f16ede8fe990adeecb47111e2dbb15202732ec02f4e6dabe7e2b779dd1924b38"}
+```
 
 ### 0204 · Track content and acquisition
 
