@@ -1,7 +1,7 @@
 # Task 0170 - Compare two published versions in a wide reader
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

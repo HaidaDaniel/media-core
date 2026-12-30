@@ -1,7 +1,7 @@
 # Task 0223 - Select covers and discover titles and adaptations from MCP
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -32,6 +32,16 @@ Expose select/replace, discover-book, find-missing and clear-cache, including eq
 
 ## Files allowed to edit
 
+- internal/artwork/requests.go
+- internal/artwork/requests_test.go
+- internal/store/artwork.go
+- internal/store/catalog.go
+- internal/store/artwork_requests.go
+- internal/app/addition.go
+- internal/app/mutation.go
+- internal/mcp/artwork_reads.go
+- internal/mcp/artwork_reads_test.go
+- tests/contracts/web_mcp_inventory_test.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - internal/mcp/artwork_changes.go
@@ -98,7 +108,7 @@ Expose select/replace, discover-book, find-missing and clear-cache, including eq
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime ./internal/artwork ./internal/httpapi ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/runtime ./internal/artwork ./internal/httpapi ./internal/store ./internal/app ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -108,5 +118,6 @@ Expose select/replace, discover-book, find-missing and clear-cache, including eq
 
 ## Notes
 
+- Reconciled before claim with 0203 and 0222. Atomic receipts use the existing mutation journal in the cover and discovery store transactions. Include the canonical add request hash so an offline replay cannot silently opt into a provider. Reuse the existing preview projection and fixtures.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

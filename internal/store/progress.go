@@ -284,12 +284,31 @@ func sameProgressAttr(a, b *string) bool {
 // one. All history rows are preserved, and the optional journal row commits
 // in the same transaction. The edition revision guards against lost updates.
 func (d *Database) RecordProgress(ctx context.Context, now time.Time, editionID string, expectedRevision int64, in ProgressInput, actor ProgressActor, journal *JournalInput) (Edition, error) {
+	tx, err := d.beginImmediate(ctx)
+	if err != nil {
+		return Edition{}, err
+	}
+	defer tx.Rollback()
+	revision, err := d.mutateProgressTx(ctx, tx, now, editionID, expectedRevision, in, actor)
+	if err != nil {
+		return Edition{}, err
+	}
+	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision)); err != nil {
+		return Edition{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Edition{}, fmt.Errorf("store: commit progress: %w", err)
+	}
+	return d.GetEdition(ctx, editionID)
+}
+
+func (d *Database) mutateProgressTx(ctx context.Context, tx *sql.Tx, now time.Time, editionID string, expectedRevision int64, in ProgressInput, actor ProgressActor) (int64, error) {
 	if err := ValidateProgressValues(in.Unit, in.Position, in.Total); err != nil {
-		return Edition{}, fmt.Errorf("%w: %v", ErrInvalidProgress, err)
+		return 0, fmt.Errorf("%w: %v", ErrInvalidProgress, err)
 	}
 	id, err := domain.NewUUID()
 	if err != nil {
-		return Edition{}, err
+		return 0, err
 	}
 	observedAt := in.ObservedAt
 	if observedAt.IsZero() {
@@ -297,20 +316,15 @@ func (d *Database) RecordProgress(ctx context.Context, now time.Time, editionID 
 	}
 	actorJSON, err := json.Marshal(actor)
 	if err != nil {
-		return Edition{}, fmt.Errorf("store: encode progress actor: %w", err)
+		return 0, fmt.Errorf("store: encode progress actor: %w", err)
 	}
-	tx, err := d.beginImmediate(ctx)
-	if err != nil {
-		return Edition{}, err
-	}
-	defer tx.Rollback()
 	revision, err := requireEditionRevision(tx, ctx, editionID, expectedRevision)
 	if err != nil {
-		return Edition{}, err
+		return 0, err
 	}
 	current, err := d.currentProgressTx(ctx, tx, editionID, in.Unit)
 	if err != nil {
-		return Edition{}, err
+		return 0, err
 	}
 	noOp := in.SupersedesID == nil &&
 		current != nil &&
@@ -320,25 +334,25 @@ func (d *Database) RecordProgress(ctx context.Context, now time.Time, editionID 
 	if !noOp {
 		if in.SupersedesID != nil {
 			if err := d.checkProgressSupersede(ctx, tx, editionID, *in.SupersedesID, in.Unit); err != nil {
-				return Edition{}, err
+				return 0, err
 			}
 		}
 		recorded, err := observationTimestamp(ctx, tx, ProgressRecorded, editionID, in.Unit, observedAt, now)
 		if err != nil {
-			return Edition{}, err
+			return 0, err
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO progress_observations (id, edition_id, unit, position, total, label, reason, observed_at, recorded_at, actor, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, editionID, string(in.Unit), in.Position, in.Total, in.Label, in.Reason, instantUTC(observedAt), recorded, string(actorJSON), in.SupersedesID); err != nil {
-			return Edition{}, fmt.Errorf("store: insert progress observation: %w", err)
+			return 0, fmt.Errorf("store: insert progress observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
-			return Edition{}, err
+			return 0, err
 		}
 		after, err := d.currentProgressTx(ctx, tx, editionID, in.Unit)
 		if err != nil {
-			return Edition{}, err
+			return 0, err
 		}
 		var previousID, effectiveID string
 		if current != nil {
@@ -348,17 +362,11 @@ func (d *Database) RecordProgress(ctx context.Context, now time.Time, editionID 
 			effectiveID = after.ID
 		}
 		if err := appendEditionObservation(ctx, tx, now, ProgressRecorded, editionID, revision, id, previousID, effectiveID); err != nil {
-			return Edition{}, err
+			return 0, err
 		}
 		revision++
 	}
-	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision)); err != nil {
-		return Edition{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Edition{}, fmt.Errorf("store: commit progress: %w", err)
-	}
-	return d.GetEdition(ctx, editionID)
+	return revision, nil
 }
 
 // RetractProgress explicitly retracts one progress observation of an

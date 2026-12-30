@@ -1,11 +1,11 @@
 # Task 0164 - Persist a revisioned reading anchor across devices
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: migration
 Type: migration
-Scope: internal,tests
+Scope: internal,tests,docs
 Risk: high
 Parallel: true
 Depends on: 0120,0160
@@ -35,6 +35,12 @@ Store per-edition current key, version, text digest, paragraph and offset with e
 - internal/app/export.go
 - internal/app/export_test.go
 - tests/migrations/migrations_test.go
+- internal/httpapi/browser_library.go
+- internal/store/progress.go
+- internal/store/change_log.go
+- tests/contracts/fixtures/web_mcp_inventory.json
+- tests/contracts/web_mcp_inventory_test.go
+- docs/engineering/web-mcp-matrix.md
 - .tasks/0164-persist-a-revisioned-reading-anchor-across-devices.md
 - docs/progress.md
 
@@ -83,7 +89,7 @@ Store per-edition current key, version, text digest, paragraph and offset with e
 
 ## Verification
 
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/store ./internal/app ./internal/httpapi ./tests/migrations ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Use isolated fixtures. Store per-edition current key, version, text digest, paragraph and offset with expected revision. Record completed keys separately for bounded planning. Update existing progress only on intentional transitions. Expose session load and CAS save. Verify two devices conflict instead of last-write loss, backward reread explicit, reopening preserves anchor, changed hash requires relocation, anime history unchanged. Record versions, observed outcomes and limitations.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -93,6 +99,7 @@ Store per-edition current key, version, text digest, paragraph and offset with e
 
 ## Notes
 
+- Before claim, reconcile with ADR-0028, 0198 and 0206. Register the session routes in browser_library.go, share progress writes within the transaction and account for the routes in the parity inventory. No MCP writer until 0237.
 - Milestone: W4. Unified Media Library · media-core · P1 · complexity medium · lane G, reader and accessibility.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/store/migrations/*_reading_anchor.sql and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

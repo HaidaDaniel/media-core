@@ -247,15 +247,25 @@ func inventoryExpandPattern(pattern string) ([]inventoryRouteKey, error) {
 }
 
 // inventoryRegisteredRoutes uses Go syntax inspection to enumerate every
-// mux.Handle registration in the named actual httpapi files, including
+// Handle or HandleFunc registration in production httpapi files, including
 // conditional artwork routes (their config gate is orthogonal to inventory
 // coverage). Methodless registrations expand to their known methods.
 func inventoryRegisteredRoutes() (map[inventoryRouteKey]string, []string, error) {
-	files := []string{"routes.go", "browser_library.go", "watch.go", "library_api.go", "server.go"}
+	dir := filepath.Join("..", "..", "internal", "httpapi")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		if name := entry.Name(); !entry.IsDir() && strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") {
+			files = append(files, name)
+		}
+	}
 	routes := map[inventoryRouteKey]string{}
 	var ignored []string
 	for _, name := range files {
-		path := filepath.Join("..", "..", "internal", "httpapi", name)
+		path := filepath.Join(dir, name)
 		fset := token.NewFileSet()
 		parsed, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
@@ -271,7 +281,7 @@ func inventoryRegisteredRoutes() (map[inventoryRouteKey]string, []string, error)
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "Handle" {
+			if !ok || sel.Sel.Name != "Handle" && sel.Sel.Name != "HandleFunc" {
 				return true
 			}
 			if len(call.Args) == 0 {
@@ -497,6 +507,8 @@ func inventoryValidateFixture(fixture *inventoryFixture) error {
 		prefix, path string
 		actions      []string
 	}{
+		{"op.library.anchor.", "/api/v1/library-browser/editions/{id}/reading-anchor", []string{"save", "complete"}},
+		{"op.library.bookmark.", "/api/v1/library-browser/editions/{id}/bookmarks", []string{"add", "retire"}},
 		{"op.watch.", "/api/v1/library-browser/editions/{id}/watch/{sourceId}", []string{"scan", "pause", "resume", "disconnect", "reconnect", "interval"}},
 		{"op.relation.", "/api/v1/relations", []string{"propose", "create_confirmed"}},
 		{"op.origin.", "/api/v1/origins", []string{"propose", "create_confirmed"}},

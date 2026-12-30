@@ -1,7 +1,7 @@
 # Task 0238 - Read published translations and compare versions via MCP
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature

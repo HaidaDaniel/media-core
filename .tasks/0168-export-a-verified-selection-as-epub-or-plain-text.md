@@ -1,11 +1,11 @@
 # Task 0168 - Export a verified selection as EPUB or plain text
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
-Scope: internal,tests
+Scope: internal,tests,docs
 Risk: medium
 Parallel: true
 Depends on: 0162
@@ -30,6 +30,12 @@ Freeze selected version and ordered keys. Generate bounded UTF-8 TXT and minimal
 - internal/httpapi/book_export*.go
 - internal/httpapi/browser_library.go
 - tests/contracts/book_export*_test.go
+- internal/app/mutation.go
+- internal/library/book_export*.go
+- tests/contracts/fixtures/web_mcp_inventory.json
+- docs/engineering/web-mcp-matrix.md
+- tests/contracts/web_mcp_inventory_test.go
+- docs/decisions.md
 - .tasks/0168-export-a-verified-selection-as-epub-or-plain-text.md
 - docs/progress.md
 
@@ -74,7 +80,7 @@ Freeze selected version and ordered keys. Generate bounded UTF-8 TXT and minimal
 
 ## Verification
 
-- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/app ./internal/httpapi ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"local-1","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/app ./internal/httpapi ./internal/library ./tests/contracts","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
 
@@ -83,6 +89,7 @@ Freeze selected version and ordered keys. Generate bounded UTF-8 TXT and minimal
 
 ## Notes
 
+- Reconciled before claim. Bind explicit, expiring export permission to the verified selection and trusted owner through the shared service, with bounded inventory and publication access and the current parity contract. No live grants or UI changes.
 - Milestone: W4. Unified Media Library · media-core · P2 · complexity complex · lane B, Go HTTP and session contracts.
 - Context: ADR-0013 and ADR-0023/24/25. Cross-repository prerequisites before claim: none, use the local boundary or fixtures. Check campaign manifest even when APK lists no foreign dependency.
 - Concurrency: serialize edits to internal/app/book_export*.go and any overlapping allowed path. Recheck prerequisites on the integrated SHA. No other repository or adjacent refactor.

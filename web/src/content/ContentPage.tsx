@@ -10,6 +10,7 @@
 // distinct fields, never from one shared counter.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, JSX } from "react";
+import { PublishedChapters } from "../reader/Publications";
 import { isBook, ReadOriginal } from "../reader/OriginalLinks";
 import { Downloads, LocalRefresh } from "./Downloads";
 import { useInRouterContext, useLocation } from "react-router-dom";
@@ -254,7 +255,10 @@ function ContentView({ route }: { route: ContentRoute }): JSX.Element {
         <Card>
           <h2>{view.source.title}</h2>
           {!revisionPending && editionContent?.edition.id === view.source.edition_id && isBook(editionContent.edition.kind) && (
-            <ReadOriginal view={view} />
+            <>
+              <ReadOriginal view={view} />
+              <PublishedChapters key={JSON.stringify([view.source.source_id, view.source.current_revision])} view={view} />
+            </>
           )}
           <p>{view.source.source.provider}/{view.source.source.id} · {view.source.language}</p>
           <p className="content-hint">

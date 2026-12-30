@@ -11,7 +11,7 @@ export interface ReaderSettings {
 }
 
 /**
- * One verified, immutable original chapter section. Reader obtains and pins
+ * One verified, immutable original or translated chapter section. Reader obtains and pins
  * these fields from the server; renderers only display them and never fetch,
  * write progress or resolve another revision.
  */
@@ -22,6 +22,7 @@ export interface VerifiedSection {
   revision: string;
   chapter: number;
   title?: string;
+  translationLanguage?: string;
   sourceSha256: string;
   text: string;
 }

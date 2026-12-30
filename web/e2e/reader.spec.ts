@@ -233,3 +233,207 @@ test("device reading preferences persist, reflow at double zoom and reset", asyn
   await expect(reader).toHaveAttribute("data-theme", "dark");
   await expect(article).toHaveCSS("font-size", defaultSize);
 });
+
+// There is no browser publication command. Seed the two choices through the
+// same Library API used by the publisher, against this test's database only.
+function seedPublications() {
+  const scratch = path.join(repo, "tmp/apk");
+  mkdirSync(scratch, { recursive: true });
+  const dir = mkdtempSync(path.join(scratch, "reader-seed-"));
+  try {
+    const fixture = path.join(dir, "main.go");
+    writeFileSync(fixture, `package main
+import (
+ "context"
+ "os"
+ "strings"
+ "github.com/HaidaDaniel/media-core/internal/store"
+ "github.com/HaidaDaniel/media-core/internal/library"
+)
+func must[T any](v T, err error) T {
+ if err != nil {panic(err)}
+ return v
+}
+func main() {
+ ctx := context.Background()
+ db := must(store.Open(os.Args[1]))
+ defer db.Close()
+ st := must(library.New(db.DB(), os.Args[2]))
+ src := must(st.Source(ctx, "narou", "n1234a"))
+ order := must(st.ChapterOrder(ctx, src.SourceID, src.CurrentRevision, 0))
+ var previous int64
+ for _, text := range []string{"Первая версия", "Вторая версия", "Закрытый черновик"} {
+  version := must(st.CreateTranslationVersion(ctx, library.CreateTranslationRequest{
+   EditionID:src.EditionID, SourceRevision:src.CurrentRevision, Language:"ru", TranslatorRunID:text,
+  }))
+  if text == "Первая версия" { text += strings.Repeat("\\nК морю тихо спускался вечер. В окнах зажглись огни.", 130) }
+  chapter := must(st.PutTranslationChapter(ctx,version.ID,1,[]byte(text),""))
+  if previous > 0 && text == "Закрытый черновик" {
+   must(st.PutTranslationChapter(ctx,version.ID,3,[]byte(text),""))
+   break
+  }
+  choice := must(st.SelectChapter(ctx,library.ChapterChoice{
+   EditionID:src.EditionID, SourceID:src.SourceID, Revision:src.CurrentRevision, Key:order.Entries[0].Key,
+   Language:"ru", VersionID:version.ID, SourceSHA256:chapter.SourceSHA256, BlobSHA256:chapter.BlobSHA256, PreviousSeq:previous,
+  }))
+  previous = choice.Seq
+ }
+}`);
+    execFileSync("go", ["run", fixture, path.join(workDir, "state"), library], { cwd: repo });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("published choices stay pinned across reload and never expose a pending chapter", async ({ page, browser }) => {
+  seedPublications();
+  await page.goto(origin + "/login");
+  await login(page);
+  await page.waitForURL(origin + "/");
+  await page.goto(origin + "/content");
+  await page.getByLabel("Source id", {exact: true}).fill("n1234a");
+  await page.getByRole("button", {name:"Find source"}).click();
+  const lookup = page.getByRole("button", {name:"Find published translations"});
+  await page.getByLabel("Translation chapter").fill("2");
+  await expect(lookup).toBeDisabled();
+  await page.getByLabel("Translation chapter").fill("1");
+  await lookup.click();
+  const choose = async (version: RegExp) => {
+    await page.getByText(/Published translations \(/).click();
+    await page.getByRole("link", {name:version}).click();
+  };
+  const article = page.getByRole("article");
+  await choose(/ru #.*current/);
+  await expect(article).toHaveText("Вторая версия");
+  await expect(article).toHaveAccessibleName("Published translation");
+  await expect(article).toHaveAttribute("lang", "ru");
+  await choose(/ru #.*earlier/);
+  await expect(article).toContainText("Первая версия");
+  const older = page.url();
+  await page.reload();
+  await expect(article).toContainText("Первая версия");
+  await expect(article).toHaveAccessibleName("Published translation");
+  await expect(page.getByText(/Earlier publication/)).toBeVisible();
+  await page.getByRole("link", {name:"Read original"}).click();
+  await expect(article).toContainText("第一章");
+  await expect(article).toHaveAccessibleName("Original text");
+  await choose(/ru #.*current/);
+  await expect(article).toHaveText("Вторая версия");
+  await page.getByRole("link", {name:"Next chapter"}).click();
+  await expect(page.getByText("Translation pending publication.")).toBeVisible();
+  await expect(article).toHaveCount(0);
+  await expect(page.getByText("Закрытый черновик")).toHaveCount(0);
+  await expect(page.getByRole("heading", {name:"Chapter 3"})).toBeVisible();
+  const bad = new URL(older);
+  bad.searchParams.set("key", "unrelated");
+  await page.goto(bad.href);
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(article).toHaveCount(0);
+
+  const status = async (p: Page) => (await (await p.request.get(origin +
+    "/api/v1/library-browser/editions/" + edition + "/reading-anchor")).json()).data;
+  await page.goto(older);
+  await expect(article).toHaveAccessibleName("Published translation");
+  const before = await status(page);
+  const line = article.locator("p").nth(67);
+  const y = await line.evaluate(el => el.getBoundingClientRect().top);
+  await page.mouse.move(180,420);
+  await page.mouse.wheel(0, Math.round(y-25));
+  await expect(page.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+  const saved = await status(page);
+  expect(saved.revision).toBe(before.revision+1);
+  expect(saved.completed).toBe(before.completed);
+  expect(saved.anchor).toMatchObject({language:"ru", selection:Number(bad.searchParams.get("selection")), paragraph:67});
+  await page.close();
+
+  // A cold server and a new session must retain the same pinned choice.
+  await new Promise<void>(resolve => {
+    server.once("exit", () => resolve());
+    server.kill("SIGTERM");
+  });
+  server = spawn(path.join(workDir, "media-core"), ["serve", "--state-dir", path.join(workDir, "state"), "--listen", address], {
+    cwd: workDir, env: { ...process.env, MEDIA_CORE_LIBRARY_ROOT: library }, stdio: "ignore",
+  });
+  const desktop = await browser.newPage({viewport:{width:1100,height:800}});
+  try {
+    await expect.poll(async () => {
+      try { return (await desktop.request.get(origin + "/api/v1/library-browser/status")).status(); }
+      catch { return 0; }
+    }).toBe(401);
+    await desktop.goto(origin + "/login");
+    await login(desktop);
+    await desktop.waitForURL(origin + "/");
+    await desktop.goto(origin + "/works/" + workID);
+    await desktop.getByRole("link",{name:/Продолжить · глава 1/}).click();
+    await expect(desktop).toHaveURL(older);
+    await expect(desktop.getByText(/Earlier publication/)).toBeVisible();
+    await expect(desktop.getByRole("article").locator("p").nth(67)).toBeInViewport();
+    expect(await status(desktop)).toEqual(saved);
+    const marks = desktop.getByRole("button",{name:"Закладки",exact:true});
+    await marks.click();
+    await desktop.getByLabel("Название закладки").fill("Ранний перевод");
+    await desktop.getByRole("button",{name:"Добавить закладку"}).click();
+    await expect(desktop.getByText("Закладка сохранена")).toBeVisible();
+    await desktop.getByRole("button",{name:"Закрыть",exact:true}).click();
+    expect(await status(desktop)).toEqual(saved);
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    const completed = await status(desktop);
+    expect(completed.completed).toBe(1);
+    expect(completed.anchor).toEqual(saved.anchor);
+    await desktop.reload();
+    await expect(desktop.getByRole("article")).toBeVisible();
+    expect(await status(desktop)).toEqual(completed);
+
+    // An earlier translation and a later original can both have a position.
+    await desktop.getByRole("link",{name:"Read original"}).click();
+    await desktop.getByRole("link",{name:"Next chapter"}).click();
+    await expect(desktop.getByRole("heading", {name:"Chapter 3"})).toBeVisible();
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    expect((await status(desktop)).anchor.chapter).toBe(3);
+    await desktop.goto(older);
+    await desktop.getByRole("button",{name:"Отметить главу прочитанной"}).click();
+    await desktop.getByRole("button",{name:"Сверить позицию"}).click();
+    await desktop.getByRole("button",{name:/Обновить прогресс и отметить/}).click();
+    await expect(desktop.getByText("Глава отмечена как прочитанная")).toBeVisible();
+    expect((await status(desktop)).anchor).toEqual(saved.anchor);
+    const source = { provider: "narou", source_id: "n1234a", language:"ja", title:"夜の旅", edition_id:edition };
+    const session = await desktop.request.get(origin + "/api/v1/session");
+    const headers = {Origin:origin,"X-CSRF-Token":(await session.json()).data.csrf_token};
+    const importBook = async (step: string,data: unknown) => {
+      const response = await desktop.request.post(origin+"/api/v1/library-browser/"+step, {headers,data});
+      const result = await response.json();
+      expect(result.ok, result.error?.code).toBe(true);
+      return result.data;
+    };
+    const book = path.join(library, "inbox", "book");
+    mkdirSync(book, {recursive:true});
+    writeFileSync(path.join(book,"0001.txt"),"改訂版".repeat(100));
+    for (let n = 3; n <= 52; n++) {
+      writeFileSync(path.join(book, String(n).padStart(4, "0") + ".txt"), "原文 " + n);
+    }
+    const preview = await importBook("import-preview",{provider:source.provider,source_id:source.source_id,name:"book"});
+    await importBook("import",{...source,name:"book",base_revision:preview.base_revision,preview_id:preview.preview_id});
+    await desktop.goto(origin + "/works/" + workID);
+    await desktop.getByRole("link",{name:/Открыть новую редакцию/}).click();
+    await expect(desktop.getByRole("article")).toContainText("改訂版");
+    expect((await status(desktop)).relocation_required).toBe(true);
+    const restart = desktop.getByRole("button",{name:"Начать главу заново"});
+    await restart.click();
+    await desktop.getByRole("button",{name:"Сверить позицию"}).click();
+    await expect(desktop.getByRole("link",{name:/Выбранная версия · глава 3/})).toBeVisible();
+    expect((await status(desktop)).relocation_required).toBe(true);
+    await desktop.getByRole("button",{name:"Сохранить мою позицию"}).click();
+    await expect(desktop.getByText("Позиция сохранена", {exact:true})).toBeVisible();
+    expect((await status(desktop)).relocation_required).toBe(false);
+    const afterRestart = await status(desktop);
+    expect(afterRestart.completed).toBe(2);
+    await marks.click();
+    await desktop.getByRole("link",{name:/Ранний перевод.*Открыть прежнюю редакцию/}).click();
+    await expect(desktop.getByText(/Архивная редакция/)).toBeVisible();
+    await expect(desktop.getByRole("article")).toContainText("Первая версия");
+    await expect(desktop.getByRole("article").locator("p").nth(67)).toBeInViewport();
+    expect(await status(desktop)).toEqual(afterRestart);
+  } finally { await desktop.close(); }
+});

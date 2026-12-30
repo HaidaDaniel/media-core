@@ -36,6 +36,15 @@ func (s *Service) WatchStatus(ctx context.Context, c *watcher.Client, edition, s
 	if v.Link == nil || v.Link.Desired == "detached" {
 		return v, nil
 	}
+	// A status read does not acknowledge a lost reply. The same watch
+	// revision is required for the explicit readback in ChangeWatch.
+	if err := s.db.DB().QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM unresolved_watch_changes i JOIN content_sources s ON i.source_id=s.id
+ WHERE i.lost=1 AND i.action='scan' AND i.producer=? AND i.watch_id=? AND i.publication_id=?
+ AND i.remote_source_id=? AND s.provider=? AND s.external_id=? AND s.edition_id=?)`,
+		v.Link.Producer, v.Link.WatchID, v.Link.PublicationID, v.Link.RemoteSourceID, v.Link.Provider, source, edition).Scan(&v.LostScan); err != nil {
+		return WatchView{}, mapStoreError(err, MutationBase{})
+	}
 	if c == nil {
 		v.Issue = watcher.Disabled
 		return v, nil
@@ -76,7 +85,7 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 	}
 	switch req.Action {
 	case "disconnect":
-		link, err = st.SetWatchDesired(ctx, link, "detached")
+		link, err = st.SetWatchDesiredIfIdle(ctx, link, "detached")
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}
@@ -170,7 +179,7 @@ func (s *Service) ChangeWatch(ctx context.Context, c *watcher.Client, edition, s
 			return WatchView{}, watchConflict()
 		}
 		remote = d.Watch
-		link, err = st.SetWatchDesired(ctx, link, watchState(remote))
+		link, err = st.SetWatchDesiredIfIdle(ctx, link, watchState(remote))
 		if err != nil {
 			return WatchView{}, mapLibraryError(err)
 		}

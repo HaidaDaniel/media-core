@@ -94,6 +94,10 @@ func validateArtworkInput(in ArtworkInput) error {
 // explicit replace decision, which retires the old row in the same write
 // transaction and keeps it in history.
 func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Time, replace bool) (ArtworkRecord, error) {
+	return d.SaveArtworkJournaled(ctx, in, now, replace, nil)
+}
+
+func (d *Database) SaveArtworkJournaled(ctx context.Context, in ArtworkInput, now time.Time, replace bool, journal *JournalInput) (ArtworkRecord, error) {
 	if err := validateArtworkInput(in); err != nil {
 		return ArtworkRecord{}, err
 	}
@@ -150,6 +154,9 @@ func (d *Database) SaveArtwork(ctx context.Context, in ArtworkInput, now time.Ti
 		return ArtworkRecord{}, err
 	}
 	if _, err = AppendChange(ctx, tx, now, Change{Operation: CoverSelected, WorkID: in.WorkID, EditionID: edition, BeforeRevision: &revision, AfterRevision: revision, BeforeKnown: true, BeforeID: previous.String, RecordID: record.ID, AfterID: record.ID}); err != nil {
+		return ArtworkRecord{}, err
+	}
+	if err := artworkReceipt(ctx, tx, now, journal, record.ID); err != nil {
 		return ArtworkRecord{}, err
 	}
 	if err := tx.Commit(); err != nil {

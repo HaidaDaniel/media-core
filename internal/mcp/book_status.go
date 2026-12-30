@@ -48,7 +48,7 @@ func init() {
 func RegisterBookStatusTools(s *Server) {
 	AddTool(s, &mcpsdk.Tool{
 		Name:        ToolGetBookStatus,
-		Description: "Answer one bounded book-status question: what chapter is upstream, what is available locally by edition/language with counts and gaps, what translations exist (distinguishing draft, approved and published plus verified coverage), and personal progress per unit. Provide exactly one of work_id or edition_id; a work with multiple editions returns choices instead of guessing. No chapter bodies, website fetches, Watcher scans or writes occur. Nullable fields distinguish unknown from zero; partial results and continuations to detail tools (get_library_edition, get_library_source, list_library_translations, get_watch_status/history) are explicit.",
+		Description: "Answer one bounded book-status question: what chapter is upstream, what is available locally by edition/language with counts and gaps, what translations exist (selected_chapters tracks current choices, read_translation lists individual publications, legacy_publication is metadata only), and personal progress per unit. Provide exactly one of work_id or edition_id; a work with multiple editions returns choices instead of guessing. No chapter bodies, website fetches, Watcher scans or writes occur. Nullable fields distinguish unknown from zero; partial results and continuations to detail tools (get_library_edition, get_library_source, list_library_translations, get_watch_status/history) are explicit.",
 		InputSchema: getBookStatusSchema,
 		Annotations: externalReadAnnotations(),
 	}, s.handleGetBookStatus)

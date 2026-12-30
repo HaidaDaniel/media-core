@@ -70,7 +70,7 @@ it("can retry a missing chapter at precisely the original pin", async () => {
   const article = await screen.findByRole("article");
   expect(article.querySelectorAll("p")).toHaveLength(2);
   expect(vi.mocked(get).mock.calls.map(call => call[0])).toEqual(
-    Array(2).fill("/library-browser/editions/edition/reader/local/book/" + revision + "?chapter=3"),
+    Array(2).fill("/library-browser/editions/edition/reader/local/book/" + revision + "?chapter=3&translations=1"),
   );
 });
 
@@ -168,4 +168,49 @@ it("retries a missing revision at the pin and ignores its late response after th
   expect(screen.getByRole("heading", { name: "Chapter 5" })).toBeTruthy();
   expect(screen.queryByText("Текст")).toBeNull();
   expect(vi.mocked(get)).toHaveBeenCalledTimes(3);
+});
+
+it.each(["pending", "stale", "missing", "removed"])("explains %s without substituting original text", async status => {
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, text: undefined, chapter_key: "key",
+    translation: { chapter_key: "key", original_available: status !== "removed", status } });
+  openReader("3?language=ru");
+  const panel = await screen.findByLabelText("Translation unavailable");
+  expect(panel.textContent?.toLowerCase()).toContain(status === "missing" ? "no published" : status);
+  expect(!!screen.queryByText("Read original")).toBe(status !== "removed");
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+it.each(["language=ru&language=en", "selection=1", "language=ru&selection=0", "language=ru&selection=1.2"])(
+  "rejects an ambiguous publication query %s before requesting text", search => {
+    openReader("3?" + search);
+    expect(screen.getByRole("alert").textContent).toContain("Invalid");
+    expect(get).not.toHaveBeenCalled();
+  });
+
+it("rejects another publication even when the URL matches the chapter and language", async () => {
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, chapter_key: "key", translation: {
+    language: "ru", selection: 4, chapter_key: "key", status: "selected", original_available: true,
+    source_sha256: chapter.source_sha256, version_id: "four", blob_sha256: "c".repeat(64) } });
+  openReader("3?key=key&language=ru&selection=2");
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("article")).toBeNull();
+});
+
+it("leaves reading available without allowing completion after a position read fails", async () => {
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, chapter_key:"third" }).mockRejectedValueOnce(new Error("offline"));
+  openReader();
+  await screen.findByText(/Сохранение отключено/);
+  expect(await screen.findByRole("article")).toBeTruthy();
+  expect((screen.getByRole("button",{name:"Отметить главу прочитанной"}) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("keeps an outdated original readable without suggesting a restart into the obsolete revision", async () => {
+  vi.mocked(get).mockResolvedValueOnce({ ...chapter, chapter_key:"third" }).mockResolvedValueOnce({
+    revision:1, edition_revision:1, completed:0, relocation_required:true,
+    anchor:{provider:"local", source_id:"book", content_revision:revision, chapter_key:"third", chapter:3},
+  });
+  openReader();
+  await screen.findByText(/Архивная редакция/);
+  expect(await screen.findByRole("article")).toBeTruthy();
+  expect(screen.queryByRole("button",{name:"Начать главу заново"})).toBeNull();
 });

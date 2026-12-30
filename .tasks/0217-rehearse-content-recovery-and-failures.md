@@ -1,7 +1,7 @@
 # Task 0217 - Rehearse paired recovery and scheduler failures offline
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: testing
 Type: test

@@ -117,7 +117,7 @@ func TestExportDocument(t *testing.T) {
 		}
 		seen[table.Name] = true
 	}
-	for _, want := range []string{"works", "work_titles", "editions", "progress_observations", "note_revisions", "schema_migrations"} {
+	for _, want := range []string{"works", "work_titles", "editions", "progress_observations", "note_revisions", "reader_bookmarks", "schema_migrations"} {
 		if !seen[want] {
 			t.Fatalf("table %q missing from the document", want)
 		}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/HaidaDaniel/media-core/internal/artwork"
 	"github.com/HaidaDaniel/media-core/internal/domain"
 	"github.com/HaidaDaniel/media-core/internal/store"
 )
@@ -35,6 +36,9 @@ func (c AdditionChoice) Valid() bool {
 // Title-only requests are always creatable offline; a URL or external ID
 // without a matching identity still requires a title.
 type AdditionRequest struct {
+	// Discovery binds the caller's optional post-create decision to the
+	// journal. The catalog write itself stays offline.
+	Discovery string
 	MutationBase
 	Titles         []store.TitleInput
 	WorkID         *string
@@ -531,4 +535,13 @@ func (s *Service) settleAttempt(ctx context.Context, req AdditionRequest, hash s
 		return r, nil
 	}
 	return AdditionResult{}, mapStoreError(err, req.MutationBase)
+}
+
+// DiscoverAfterAdd preserves the saved book independently of its optional
+// network result. Disabled configurations still retain a local receipt.
+func (s *Service) DiscoverAfterAdd(ctx context.Context, provider *artwork.Service, id, work string, skip bool) (artwork.CatalogResult, error) {
+	if provider == nil {
+		return artwork.DisabledDiscovery(ctx, s.db, id, work, skip)
+	}
+	return provider.DiscoverBookOnce(ctx, id, work, skip)
 }

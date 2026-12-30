@@ -242,6 +242,10 @@ func (s *Server) handleSearchArtwork(ctx context.Context, _ *mcpsdk.CallToolRequ
 	if err != nil {
 		return Failure(artworkReadError(err)), searchArtworkView{}, nil
 	}
+	return nil, projectArtworkCandidates(candidates), nil
+}
+
+func projectArtworkCandidates(candidates []artwork.ScoredCandidate) searchArtworkView {
 	view := searchArtworkView{Candidates: make([]artworkCandidateView, 0, len(candidates))}
 	for _, candidate := range candidates {
 		alternatives := candidate.AlternativeTitles
@@ -255,7 +259,7 @@ func (s *Server) handleSearchArtwork(ctx context.Context, _ *mcpsdk.CallToolRequ
 			PreviewToken: candidate.PreviewToken, Score: candidate.Score, Reason: candidate.Reason,
 		})
 	}
-	return nil, view, nil
+	return view
 }
 
 func (s *Server) handleGetArtworkPreview(_ context.Context, _ *mcpsdk.CallToolRequest, in artworkTokenInput) (*mcpsdk.CallToolResult, any, error) {

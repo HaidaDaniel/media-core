@@ -548,3 +548,71 @@ mode and inode. Absent root, missing or wrong mount, different target UUID,
 environment drift and symlink all refused. The temporary unit copies
 including Trusted LAN passed systemd-analyze. `bash scripts/check-acquire-units.sh`
 passed. No host service, actual mount, installer or NAS was used.
+
+## Disabled paired backup window (0216)
+
+The v2 catalog backup and replica schedules remain independent. The
+paired service and timer are examples, shipped disabled. They require
+separate installation and authorization. The repository never starts them.
+
+The service runs as `media-core`. Use root-owned, non-writable installed
+scripts `paired_window.py` and `paired_backup.py` under
+`/opt/media-core/scripts/` and a trusted binary at `/opt/media-core/media-core`.
+Review all ReadWritePaths against the actual mount layout. Provide a private
+persistent `/var/lib/media-core-paired` directory, mode 0700, outside all
+snapshot roots. Set the absolute paths and previously recorded identities
+from [the paired helper](backup-restore.md) in the separate configuration.
+Keep `PAIR_ENABLED=no` during preparation. Use actual separate loopback
+HTTP ports for active listeners. The readiness probe expects an anonymous
+401 from the web catalog and MCP routes. This tests authentication and
+listener startup without credentials. A deployment without those local
+HTTP endpoints needs a separate health adapter.
+
+Before any activation, arrange narrowly scoped service-manager permission
+to inspect the exact units and start or stop only the five names below.
+The example grants no additional privileges. Refuse activation if permissions,
+timeouts, automatic service recovery, independent storage, mount identity,
+capacity or participation of all transfer tools have not been established.
+
+- Writers are `media-core.service` and `media-core-mcp.service`.
+- Timers are `media-core-backup.timer`, `media-core-replica.timer` and
+  `media-core-acquire.timer`. Corresponding jobs block capture. Never
+  interrupt their running services or stop Release Watcher.
+- Use a shared advisory lock on the stable
+  `/var/lib/media-core-paired/window.lock` for the entire duration of
+  manual transfers and out-of-band jobs. For example, wrap each such
+  command with `flock --shared --nonblock` on that path. The coordinator
+  takes the same lock exclusively without waiting. A separate
+  `coordinator.lock` serializes recovery with scheduled runs. Manual
+  transfers cannot block restart after a crash. Uncoordinated copies,
+  remounts and outside service changes cannot be fenced by this program.
+  An additional reader such as a stdio client can still cause capture to
+  fail at the exclusive Go maintenance lock. Leave it alone and retry later.
+
+Invoke `paired_window.py preflight` in the prepared service environment.
+The helper checks the identities, separate backing disks, paths, executable
+and free space. No unit transitions occur. Only an explicitly enabled
+`run` pauses running timers and writers and invokes v3 capture. The
+configured 1–600 second budget includes stopping time and limits the
+helper. Every stop and status call inside the window has a timeout of at most
+25 seconds or the remaining budget, whichever is shorter. Restoration still
+runs after expiration. OS delays or restart may exceed the capture budget. Measure the actual
+window on staging before authorizing any schedule.
+
+The coordinator durably records intent before each stop. It restarts
+the previous writers and timers after capture and checks readiness before
+asking the helper to stage and verify. Verification only previews retention.
+The last success is recorded after verification. Check `paired_window.py status`
+for age in seconds, last result and pending recovery. Busy jobs, missing
+mounts, invalid configuration and health failures require investigation.
+Never substitute a v2 marker or an incomplete set for a verified pair.
+
+On a signal the coordinator aborts capture and restores the recorded set.
+For a killed process systemd owns its control group and runs
+`paired_window.py recover` via ExecStopPost. A pending journal is retried
+before any further enabled run and consumes that attempt. After a power
+loss or failed manager recovery, inspect the journal and use the recovery
+action in the same authorized environment before resuming scheduling.
+Repeated recovery is safe. A start or readiness failure retains the
+journal and blocks verification. Recovery cannot compensate for loss of
+the journal volume or a permanently unavailable service manager.

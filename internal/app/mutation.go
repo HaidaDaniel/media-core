@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -19,6 +20,7 @@ import (
 
 // Service runs the library use cases over one store handle.
 type Service struct {
+	bookKey        string
 	db             *store.Database
 	now            func() time.Time
 	artworkServing bool
@@ -60,7 +62,7 @@ func WithAcquisitionEngine(engine *acquisition.Engine) Option {
 
 // NewService wires a service over the given store handle.
 func NewService(db *store.Database, options ...Option) *Service {
-	service := &Service{db: db, now: time.Now, artworkServing: true}
+	service := &Service{bookKey: rand.Text(), db: db, now: time.Now, artworkServing: true}
 	for _, option := range options {
 		option(service)
 	}
@@ -82,6 +84,7 @@ type fingerprintPayload struct {
 // journalPayload extends the fingerprint with the decision parameters: the
 // same key with a different choice or work is a different payload.
 type journalPayload struct {
+	Discovery string `json:"discovery,omitempty"`
 	fingerprintPayload
 	WorkID *string `json:"work_id"`
 	Choice *string `json:"choice"`
@@ -114,7 +117,7 @@ func journalRequestHash(req AdditionRequest) string {
 			References: req.References,
 		},
 		WorkID: req.WorkID,
-		Choice: choiceString(req.Choice),
+		Choice: choiceString(req.Choice), Discovery: req.Discovery,
 	})
 	if err != nil {
 		return ""

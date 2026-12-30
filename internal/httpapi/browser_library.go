@@ -26,6 +26,12 @@ func (s *Server) registerBrowserLibraryRoutes(mux *http.ServeMux) {
 		return s.securityMiddleware(s.requireMutation(next))
 	}
 	s.registerWatchRoutes(mux, read, write)
+	mux.Handle("POST /api/v1/library-browser/editions/{id}/book-export/preview", write(s.handleBookPreview))
+	mux.Handle("POST /api/v1/library-browser/editions/{id}/book-export", write(s.handleBookDownload))
+	mux.Handle("GET /api/v1/library-browser/editions/{id}/bookmarks", read(s.handleBookmarks))
+	mux.Handle("POST /api/v1/library-browser/editions/{id}/bookmarks", write(s.handleBookmarks))
+	mux.Handle("GET /api/v1/library-browser/editions/{id}/reading-anchor", read(s.handleReadingAnchor))
+	mux.Handle("POST /api/v1/library-browser/editions/{id}/reading-anchor", write(s.handleReadingAnchor))
 	mux.Handle("GET /api/v1/library-browser/editions/{id}/downloads/{sourceId}", read(s.handleDownloadPlan))
 	mux.Handle("POST /api/v1/library-browser/editions/{id}/downloads/{sourceId}", write(s.handleRequestDownloads))
 	mux.Handle("GET /api/v1/library-browser/status", read(s.handleBrowserLibraryStatus))

@@ -463,3 +463,9 @@ require discovery of the actual watch. No automatic retry or remote undo.
 For paused links awaiting confirmation, replay rotates through the same
 bounded scheduler and only requests watch status. It skips metadata,
 inventory and downloads.
+
+## ADR-0038 — Confirm each pinned book export
+
+The owner reviews the exact edition, source revision, published version if any, confirmed chapter order, included keys and omissions. A short-lived preview is bound to this selection and the authenticated caller with a service-local signing key. The final request explicitly affirms export rights and, separately, any declared gaps. Neither reading nor transferring a chapter for translation grants export permission. This is the owner's permission for this export only. The service cannot establish third-party rights for them. Session changes and process restarts invalidate existing previews. A five-minute lifetime bounds retries.
+
+TXT and EPUB use the same verified snapshot and distinct download MIME types. The library verifies the inventory once per planning pass, resolves only published choices for the selected version and checks content hashes for every selected file. Freshness is rechecked before publishing any bytes. A request spans at most 128 positions in confirmed reading order, with an 8 MiB limit on the selected text, generated contents and final artifact. A larger book requires smaller ranges. The response is assembled in memory, leaving no partial file on the server. Export includes public-facing source and chapter labels only. JSON backup, publication state and reading progress remain independent.

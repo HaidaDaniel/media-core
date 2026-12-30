@@ -89,6 +89,8 @@ type watchRemoteView struct {
 }
 
 type watchStatusView struct {
+	LostScan          bool                  `json:"lost_scan,omitempty"`
+	Match             *app.ResolveResult    `json:"match,omitempty"`
 	CanonicalURL      string                `json:"canonical_url"`
 	SourceID          string                `json:"source_id"`
 	Title             string                `json:"title"`
@@ -202,6 +204,7 @@ func projectWatchOverview(overview app.WatchOverview) watchListView {
 func projectWatchStatus(view app.WatchView) watchStatusView {
 	scans := []watcher.ScanSummary{}
 	out := watchStatusView{
+		LostScan: view.LostScan, Match: view.Match,
 		CanonicalURL: view.CanonicalURL,
 		SourceID:     view.SourceID,
 		Title:        view.Title,
@@ -240,6 +243,9 @@ func projectWatchStatus(view app.WatchView) watchStatusView {
 
 func watchStatusState(view app.WatchView) string {
 	if view.Link == nil {
+		if !view.Bound {
+			return "unbound"
+		}
 		return "saved"
 	}
 	if view.Link.Desired == "detached" {

@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Media Core paired capture (disabled until separately configured)
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+RandomizedDelaySec=120
+Persistent=true
+Unit=media-core-paired.service
+
+[Install]
+WantedBy=timers.target

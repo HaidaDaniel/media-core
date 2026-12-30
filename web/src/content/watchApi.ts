@@ -55,6 +55,7 @@ export interface WatchView {
   };
   issue?: string;
   reconciled?: boolean;
+  lost_scan?: boolean;
 }
 
 export type WatchAction = "scan" | "pause" | "resume" | "disconnect" | "reconnect" | "interval";

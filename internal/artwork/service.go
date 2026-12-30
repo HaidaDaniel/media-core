@@ -318,6 +318,10 @@ func referenceBoost(source string, references []string) bool {
 // by a short-lived preview token; the server never accepts a URL from the
 // browser. An existing user selection is replaced only on explicit request.
 func (s *Service) Select(ctx context.Context, workID, editionID, token string, replace bool) (store.ArtworkRecord, error) {
+	return s.selectArtwork(ctx, workID, editionID, token, replace, nil)
+}
+
+func (s *Service) selectArtwork(ctx context.Context, workID, editionID, token string, replace bool, journal *store.JournalInput) (store.ArtworkRecord, error) {
 	// Keep AllLocalRefs -> Put -> SaveArtwork atomic so a concurrent selection
 	// cannot treat a just-accepted cover as unreferenced and evict it.
 	s.selectMu.Lock()
@@ -358,13 +362,13 @@ func (s *Service) Select(ctx context.Context, workID, editionID, token string, r
 		edition = &editionID
 	}
 	now := s.now()
-	saved, err := s.db.SaveArtwork(ctx, store.ArtworkInput{
+	saved, err := s.db.SaveArtworkJournaled(ctx, store.ArtworkInput{
 		WorkID: workID, EditionID: edition, Provider: c.Provider,
 		ExternalID: c.ExternalID, Title: c.Title, SourceURL: c.SourceURL,
 		AttributionURL: c.AttributionURL, Kind: c.Kind, LocalRef: ref,
 		MIMEType: entry.MIME, ByteSize: int64(len(entry.Data)),
 		Provenance: "artwork-search:" + c.Provider,
-	}, now, replace)
+	}, now, replace, journal)
 	if err == nil {
 		s.previews.markSelected(token)
 	}
@@ -530,6 +534,10 @@ func ParseKind(raw string) (Kind, bool) {
 // It shares the selection critical section so a concurrent save cannot leave
 // a row pointing at a file that was cleared between Put and SaveArtwork.
 func (s *Service) ClearCache() (int, int64, error) {
+	return s.clearCache(nil)
+}
+
+func (s *Service) clearCache(reserve func() error) (int, int64, error) {
 	s.selectMu.Lock()
 	defer s.selectMu.Unlock()
 	unlock, err := s.cache.LockSelections()
@@ -537,6 +545,11 @@ func (s *Service) ClearCache() (int, int64, error) {
 		return 0, 0, err
 	}
 	defer unlock()
+	if reserve != nil {
+		if err := reserve(); err != nil {
+			return 0, 0, err
+		}
+	}
 	return s.cache.Clear()
 }
 

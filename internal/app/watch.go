@@ -1,8 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 
 	"github.com/HaidaDaniel/media-core/internal/domain"
@@ -32,6 +35,7 @@ type WatchConfirmation struct {
 }
 
 type WatchView struct {
+	LostScan     bool                `json:"lost_scan,omitempty"`
 	Scan         *watcher.ScanResult `json:"scan,omitempty"`
 	CanonicalURL string              `json:"canonical_url"`
 	SourceID     string              `json:"source_id"`
@@ -399,4 +403,32 @@ func observeConfirmation(ctx context.Context, st *library.Store, v WatchView, li
 		}
 	}
 	return v, nil
+}
+
+// ValidWatchBody validates the flat request before decoding a typed
+// operation. Both adapters reject repeated keys and ambiguous decisions.
+func ValidWatchBody(body []byte) bool {
+	if len(body) > 64<<10 {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(body))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		name, err := d.Token()
+		k, ok := name.(string)
+		if err != nil || !ok || strings.ToLower(k) != k || seen[k] {
+			return false
+		}
+		seen[k] = true
+		var raw json.RawMessage
+		if d.Decode(&raw) != nil || string(raw) == "null" {
+			return false
+		}
+	}
+
+	end, err := d.Token()
+	return err == nil && end == json.Delim('}') && d.Decode(new(any)) == io.EOF
 }

@@ -1,7 +1,7 @@
 # Task 0171 - Verify mobile continuation and large books with isolated browsers
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: testing
 Type: test

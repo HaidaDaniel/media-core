@@ -1,7 +1,7 @@
 # Task 0221 - Manage Watcher subscriptions from MCP with web semantics
 
-State: todo
-Owner: none
+State: done
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -31,6 +31,14 @@ Bring source preview, confirmation and all six current Watcher controls to full 
 
 ## Files allowed to edit
 
+- internal/mcp/watch_reads.go
+- internal/httpapi/watch_commands_test.go
+- internal/library/watch_changes.go
+- internal/watcher/client.go
+- internal/watcher/watches.go
+- internal/watcher/scan.go
+- internal/watcher/client_test.go
+- internal/watcher/scan_test.go
 - docs/engineering/web-mcp-matrix.md
 - tests/contracts/fixtures/web_mcp_inventory.json
 - tests/contracts/web_mcp_inventory_test.go
@@ -99,7 +107,7 @@ Bring source preview, confirmation and all six current Watcher controls to full 
 
 ## Verification
 
-- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/app ./internal/library ./internal/httpapi ./tests/contracts","evidenceRef":"docs/progress.md"}`
+- `{"id":"go","type":"automated","required":true,"environment":"local","profile":"deterministic","command":"go test -count=1 ./internal/mcp ./internal/app ./internal/library ./internal/httpapi ./internal/watcher ./tests/contracts","evidenceRef":"docs/progress.md"}`
 - `{"id":"observed","type":"manual","required":true,"environment":"local","profile":"report","instruction":"Demonstrate the counterexample in this card with an isolated fixture. Report the concrete before/after result and reference the test and candidate SHA. Reuse trusted automated output when it demonstrates the case.","evidenceRef":"docs/progress.md"}`
 
 ## Documentation updates
@@ -109,5 +117,6 @@ Bring source preview, confirmation and all six current Watcher controls to full 
 
 ## Notes
 
+- Reconciled before claim with 0205. Retain lost_scan on MCP status, use the HTTP counted fixture for two independent adapters, and include the durable command and remote preflight paths in verification.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.
