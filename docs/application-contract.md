@@ -326,3 +326,29 @@ into notes, tags or titles. Edition metadata can be restored when its prior
 combination is valid and no active external identity, source, binding,
 origin or relation needs reconciliation. Confirmation rechecks the revision
 and later links in the same transaction as the catalog details and receipt.
+
+### Explicit personal edits and group reversal
+
+PreviewEdits accepts exactly one selector. Use a positive event sequence for
+an individual correction, a server group ID to reverse an explicit batch,
+or an ordered list of 1–16 personal edits. Each edit names an edition and
+its revision before the batch. Repeat that original revision for repeated
+targets. Progress records a position and unit with no optional total or
+label. A rating sets an integer 1–10 without a comment. The preview indicates
+a changed comment without returning its text. No-op members, historical
+observations that would not become current and unsupported actions fail
+the whole batch. Only the first two personal edit types are supported here.
+
+Each member shows current and proposed values (restore), operation and the
+revision before that step. A reverse plan follows the original receipt in
+reverse order. Mixed external groups have no confirmation token. Their
+blocked members include reasons, and independent sequences require their
+own fresh previews. No scan or other external action is started.
+
+ConfirmEdits requires the exact intent, explicit confirmation, a new request
+ID and the service-issued five-minute preview token. It binds the trusted
+actor, purpose, order, targets, revisions and values. No client before-image
+is accepted. A single immediate transaction rechecks the plan and persists
+the member links and receipt. A preview rolls back its transaction. A
+restart invalidates outstanding previews. An exact retry of a committed
+request recovers the original receipt even after expiry or restart.

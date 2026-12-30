@@ -1,7 +1,7 @@
 # Task 0211 - Preview and reverse one command as a group
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: implementation
 Type: feature
@@ -27,6 +27,7 @@ Allow one deliberate command spanning several local edits to be reviewed and rev
 
 ## Files allowed to edit
 
+- internal/store/undo_annotations.go
 - internal/store/undo_group.go
 - internal/store/undo_group_test.go
 - internal/app/undo_group.go
@@ -97,5 +98,6 @@ Allow one deliberate command spanning several local edits to be reviewed and rev
 
 ## Notes
 
+- Reconciled before claim with 0243. Reuse the rating inverse for repeated members after checking their immutable chain. Keep individual, batch and group confirmation in one guarded application API for 0212.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.

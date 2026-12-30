@@ -1,5 +1,9 @@
 # Progress
 
+### 0211 · Confirm and reverse a personal batch
+
+In progress. Exercise repeated progress and rating updates on the same edition and a stale second member.
+
 ### 0210 · Restore verified retained artwork
 
 Done. Return to verified retained cover bytes, or retire a first choice. No network requests. Content, owner, size and current selection are checked again on confirmation. Selection, discovery, undo and clearing cooperate through a nonblocking directory lock. Outside filesystem changes remain possible.

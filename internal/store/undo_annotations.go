@@ -93,7 +93,7 @@ func ratingPreview(value *int) string {
 	return strconv.Itoa(*value)
 }
 
-func (d *Database) planRatingUndo(ctx context.Context, tx *sql.Tx, p *undoPlan) error {
+func (d *Database) planRatingUndo(ctx context.Context, tx *sql.Tx, p *undoPlan, cursor *batchCursor) error {
 	if p.Target.EditionID == "" || p.record == "" || p.record != p.Current.ID || p.Current.ID == p.Restore.ID {
 		return ErrUndoUnsupported
 	}
@@ -105,11 +105,22 @@ func (d *Database) planRatingUndo(ctx context.Context, tx *sql.Tx, p *undoPlan) 
 	if err != nil {
 		return err
 	}
-	if current == nil || current.ID != p.record {
+	if current == nil {
 		return ErrUndoStale
 	}
-	if current.SupersedesID != nil && *current.SupersedesID != p.Restore.ID {
-		return ErrUndoUnsupported
+	if cursor != nil && cursor.replacement != "" {
+		// An earlier inverse in this transaction copied this exact retained
+		// observation. Its supersedes_id points to the later rating.
+		if cursor.rating != p.record || cursor.replacement != current.ID {
+			return ErrUndoStale
+		}
+	} else {
+		if current.ID != p.record {
+			return ErrUndoStale
+		}
+		if current.SupersedesID != nil && *current.SupersedesID != p.Restore.ID {
+			return ErrUndoUnsupported
+		}
 	}
 	// Observe the correction at the mistaken observation's time. It must
 	// supersede that row even if the local clock has gone backwards.
@@ -132,7 +143,7 @@ func (d *Database) planRatingUndo(ctx context.Context, tx *sql.Tx, p *undoPlan) 
 	p.CommentChanged = !sameComment(current.Comment, in.Comment)
 	p.write = func(now time.Time, j JournalInput) (Change, error) {
 		change, err := d.mutateRatingTx(ctx, tx, now, ed, p.Target.Revision, in, RatingActor{Principal: j.Actor, Origin: j.Origin, Identity: j.Identity})
-		if err == nil && (change.Operation != RatingSet || change.BeforeID != p.record || change.AfterID != change.RecordID) {
+		if err == nil && (change.Operation != RatingSet || change.BeforeID != current.ID || change.AfterID != change.RecordID) {
 			return Change{}, ErrUndoStale
 		}
 		return change, err

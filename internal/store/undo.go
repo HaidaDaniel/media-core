@@ -77,6 +77,10 @@ func (d *Database) PreviewUndo(ctx context.Context, seq int64) (UndoPreview, err
 }
 
 func (d *Database) planUndo(ctx context.Context, tx *sql.Tx, seq int64) (undoPlan, error) {
+	return d.planUndoAt(ctx, tx, seq, nil)
+}
+
+func (d *Database) planUndoAt(ctx context.Context, tx *sql.Tx, seq int64, cursor *batchCursor) (undoPlan, error) {
 	var p undoPlan
 	var known, reversed, hasInverse bool
 	var result string
@@ -106,6 +110,12 @@ func (d *Database) planUndo(ctx context.Context, tx *sql.Tx, seq int64) (undoPla
 		return p, ErrUndoUnsupported
 	}
 	p.Target.Revision = revision.Int64
+	if cursor != nil {
+		if cursor.original != p.Target.Revision {
+			return p, ErrUndoStale
+		}
+		p.Target.Revision = cursor.live
+	}
 	switch p.Operation {
 	case CoverSelected, CoverRetired:
 		err = d.planCoverUndo(ctx, tx, &p)
@@ -116,7 +126,7 @@ func (d *Database) planUndo(ctx context.Context, tx *sql.Tx, seq int64) (undoPla
 	case TagAttached, TagDetached:
 		err = d.planTagUndo(ctx, tx, &p)
 	case RatingSet:
-		err = d.planRatingUndo(ctx, tx, &p)
+		err = d.planRatingUndo(ctx, tx, &p, cursor)
 	case ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet:
 		err = d.planReadingUndo(ctx, tx, &p)
 	default:
