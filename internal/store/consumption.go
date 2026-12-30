@@ -203,13 +203,31 @@ func (d *Database) SetConsumption(ctx context.Context, now time.Time, editionID 
 				return Edition{}, err
 			}
 		}
+		recorded, err := observationTimestamp(ctx, tx, ConsumptionSet, editionID, "", observedAt, now)
+		if err != nil {
+			return Edition{}, err
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO consumption_observations (id, edition_id, value, observed_at, recorded_at, actor, reason, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, editionID, in.Value, instantUTC(observedAt), instantUTC(now), string(actorJSON), in.Reason, in.SupersedesID); err != nil {
+			id, editionID, in.Value, instantUTC(observedAt), recorded, string(actorJSON), in.Reason, in.SupersedesID); err != nil {
 			return Edition{}, fmt.Errorf("store: insert consumption observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+			return Edition{}, err
+		}
+		after, err := d.currentConsumptionTx(ctx, tx, editionID)
+		if err != nil {
+			return Edition{}, err
+		}
+		var previousID, effectiveID string
+		if current != nil {
+			previousID = current.ID
+		}
+		if after != nil {
+			effectiveID = after.ID
+		}
+		if err := appendEditionObservation(ctx, tx, now, ConsumptionSet, editionID, revision, id, previousID, effectiveID); err != nil {
 			return Edition{}, err
 		}
 		revision++

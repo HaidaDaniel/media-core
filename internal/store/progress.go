@@ -323,13 +323,31 @@ func (d *Database) RecordProgress(ctx context.Context, now time.Time, editionID 
 				return Edition{}, err
 			}
 		}
+		recorded, err := observationTimestamp(ctx, tx, ProgressRecorded, editionID, in.Unit, observedAt, now)
+		if err != nil {
+			return Edition{}, err
+		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO progress_observations (id, edition_id, unit, position, total, label, reason, observed_at, recorded_at, actor, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, editionID, string(in.Unit), in.Position, in.Total, in.Label, in.Reason, instantUTC(observedAt), instantUTC(now), string(actorJSON), in.SupersedesID); err != nil {
+			id, editionID, string(in.Unit), in.Position, in.Total, in.Label, in.Reason, instantUTC(observedAt), recorded, string(actorJSON), in.SupersedesID); err != nil {
 			return Edition{}, fmt.Errorf("store: insert progress observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
+			return Edition{}, err
+		}
+		after, err := d.currentProgressTx(ctx, tx, editionID, in.Unit)
+		if err != nil {
+			return Edition{}, err
+		}
+		var previousID, effectiveID string
+		if current != nil {
+			previousID = current.ID
+		}
+		if after != nil {
+			effectiveID = after.ID
+		}
+		if err := appendEditionObservation(ctx, tx, now, ProgressRecorded, editionID, revision, id, previousID, effectiveID); err != nil {
 			return Edition{}, err
 		}
 		revision++
@@ -394,6 +412,10 @@ func (d *Database) RetractProgress(ctx context.Context, now time.Time, editionID
 	if superseding != 0 {
 		return Edition{}, fmt.Errorf("%w: %s is already superseded", ErrSupersedeConflict, recordID)
 	}
+	current, err := d.currentProgressTx(ctx, tx, editionID, domain.ProgressUnit(unit))
+	if err != nil {
+		return Edition{}, err
+	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO progress_observations (id, edition_id, unit, position, total, label, reason, observed_at, recorded_at, actor, supersedes_id)
 		 VALUES (?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?)`,
@@ -403,6 +425,20 @@ func (d *Database) RetractProgress(ctx context.Context, now time.Time, editionID
 	if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
 		return Edition{}, err
 	}
+	after, err := d.currentProgressTx(ctx, tx, editionID, domain.ProgressUnit(unit))
+	if err != nil {
+		return Edition{}, err
+	}
+	var previousID, effectiveID string
+	if current != nil {
+		previousID = current.ID
+	}
+	if after != nil {
+		effectiveID = after.ID
+	}
+	if err := appendEditionObservation(ctx, tx, now, ProgressRetracted, editionID, revision, id, previousID, effectiveID); err != nil {
+		return Edition{}, err
+	}
 	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision+1)); err != nil {
 		return Edition{}, err
 	}
@@ -410,4 +446,48 @@ func (d *Database) RetractProgress(ctx context.Context, now time.Time, editionID
 		return Edition{}, fmt.Errorf("store: commit progress retraction: %w", err)
 	}
 	return d.GetEdition(ctx, editionID)
+}
+
+// Observation timestamps have millisecond precision. Allocate a strictly
+// increasing recorded_at within a tie, so a random UUID cannot reorder two
+// writes. Keep observed_at unchanged, including for historical inserts.
+func observationTimestamp(ctx context.Context, tx *sql.Tx, op ChangeOperation, editionID string, unit domain.ProgressUnit, observed, now time.Time) (string, error) {
+	var query string
+	args := []any{editionID, instantUTC(observed)}
+	switch op {
+	case ProgressRecorded:
+		query = "SELECT max(recorded_at) FROM progress_observations WHERE edition_id=? AND observed_at=? AND unit=?"
+		args = append(args, unit)
+	case ConsumptionSet:
+		query = "SELECT max(recorded_at) FROM consumption_observations WHERE edition_id=? AND observed_at=?"
+	case IntentionSet:
+		query = "SELECT max(recorded_at) FROM intention_observations WHERE edition_id=? AND observed_at=?"
+	default:
+		return "", fmt.Errorf("store: unsupported observation clock")
+	}
+	var prev sql.NullString
+	if err := tx.QueryRowContext(ctx, query, args...).Scan(&prev); err != nil {
+		return "", err
+	}
+	stamp := instantUTC(now)
+	if prev.Valid && prev.String >= stamp {
+		last, err := parseInstant(prev.String)
+		if err != nil {
+			return "", err
+		}
+		stamp = instantUTC(last.Add(time.Millisecond))
+	}
+	return stamp, nil
+}
+
+// Reading events point to the written row and to both effective values.
+// The row preserves unit, reason, supersession, claimed actor and observed
+// time even for a past-dated observation or an explicit retraction.
+func appendEditionObservation(ctx context.Context, tx *sql.Tx, now time.Time, op ChangeOperation, editionID string, revision int64, record, before, after string) error {
+	var workID string
+	if err := tx.QueryRowContext(ctx, "SELECT work_id FROM editions WHERE id=?", editionID).Scan(&workID); err != nil {
+		return err
+	}
+	_, err := AppendChange(ctx, tx, now, Change{Operation: op, WorkID: workID, EditionID: editionID, BeforeRevision: &revision, AfterRevision: revision + 1, RecordID: record, BeforeKnown: true, BeforeID: before, AfterID: after})
+	return err
 }

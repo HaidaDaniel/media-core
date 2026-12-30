@@ -1,5 +1,9 @@
 # Progress
 
+### 0199 · Reading and intention history
+
+In progress. A fixed clock reproduced chapter 42 after saving 48 in 13 of 20 reopens. A failed event insert did not abort progress.
+
 ### 0198 · Transactional change log
 
 Done. Migration 0026 adds an append-only library log to the existing database.
