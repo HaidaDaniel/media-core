@@ -2,7 +2,12 @@
 
 ### 0243 · Compensate personal annotations
 
-In progress. TestUndoTags, TestUndoRating and TestUndoNote originally rejected all three corrections. Check assignment isolation, hidden text, retraction, retained versions, replay and reopen.
+Done. Personal corrections reuse the guarded tag and rating writers. Note compensation copies a retained revision inside SQLite. On c3b1cf1 the three focused tests reported unsupported corrections.
+TestUndoTags rejected stale attach and detach after a later reattachment and kept the same tag on the second edition. TestUndoRating reopened with 8, the earlier comment and identical retry receipt, then restored explicit absence after 5. TestUndoNote restored text, location, spoiler and quote at revision 5 after reopening, rejected a superseded edit with identical text, hid the added note and retained nine revision rows. Previews omit private content. Focused race checks and both Go packages passed locally. First review found that normalizing a stored key again can change its code points. TestUndoTagUnicode now verifies both attach and detach against two distinct keys. TestReview243Unicode passed all four original counterexamples.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798625022403-ib8ian","status":"done","commitIds":["aa6c8786d1f60e9b86b0a22c76afd8c1cd903f3a","ca3721769fca35621acac05fe944c60a36b2631c"],"provenance":{"owner":"codex-next","reviewer":"codex-review-243b","review":"review-1798625097108-jd1uas"},"reviewFindings":["Resolved 243a double Unicode normalization. Fresh review passed."],"reason":"Done. Personal corrections reuse the guarded tag and rating writers. Note compensation copies a retained revision inside SQLite. On c3b1cf1 the three focused tests reported unsupported corrections.","evidence":["evidence-1798625071580-bdewgm","evidence-1798625081901-bfs8tu","evidence-1798625151356-zd529t"],"diffId":"candidate:82bb67278f07b1bfb0cae678b8ac7cb7b810f7b57db032b082fee1e0f85eaa7f"}
+```
 
 ### 0208 · Compensate reading observations
 
