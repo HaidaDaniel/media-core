@@ -1,6 +1,6 @@
 # Task 0211 - Preview and reverse one command as a group
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation

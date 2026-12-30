@@ -2,7 +2,13 @@
 
 ### 0211 · Confirm and reverse a personal batch
 
-In progress. Exercise repeated progress and rating updates on the same edition and a stale second member.
+Done. Preview and confirm explicit batches of 1–16 progress or rating changes, with one atomic receipt. Trusted context supplies the actor. Individual corrections share the confirmation boundary.
+At ed2bd85 go test -count=1 ./internal/store ./internal/app passed. TestSingleUndoCannotGuessBatch kept single undo stale. TestEditGroupRoundTrip restored chapter 42 without a rating after 2 or 4 edits and returned the same receipts after restart. TestEditGroupConflict, TestEditGroupSecondMemberFailure and TestEditConfirmation retained later edits, rolled back a rejected second write and rejected a changed purpose or actor. TestMixedEditGroup withheld whole-group confirmation.
+Independent synthetic checks TestReview211Independent, TestReview211SecondEdition and TestReview211Mixed restored 42 at revision 9, preserved 143 and 8 across a second connection with no inverse receipt, and offered only progress for a group with an uncertain Watcher event. No network. Outstanding previews expire on restart.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798638016199-kdeyq9","status":"done","commitIds":["ed2bd8519469264e53606b5be962d55aa031d8a5"],"provenance":{"owner":"codex-next","reviewer":"codex-review-211a","review":"review-1798638146975-tlavda"},"reviewFindings":[],"reason":"Done. Preview and confirm explicit batches of 1\u201316 progress or rating changes, with one atomic receipt. Trusted context supplies the actor. Individual corrections share the confirmation boundary.","evidence":["evidence-1798638064826-1xuacj","evidence-1798638135404-a6poux","evidence-1798638163315-gin1ux"],"diffId":"candidate:6b724571e2ba1d55646046fb1b90188a62f5da64bb47e7ce8327be90bb2cff47"}
+```
 
 ### 0210 · Restore verified retained artwork
 
