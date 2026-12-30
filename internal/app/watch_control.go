@@ -250,15 +250,23 @@ func (s *Service) readBackWatch(ctx context.Context, c *watcher.Client, st *libr
 		v.Issue = watcher.ScanUnknown
 		return v, nil
 	}
-	if state == "removed" || intent.Action == "interval" && d.Watch.IntervalSeconds != intent.Interval || intent.Action != "interval" && state != intent.Desired {
+	if state == "removed" {
 		v.Issue = watcher.Uncertain
 		return v, nil
 	}
-	link, err := st.CompleteWatchAction(ctx, intent, "reconciled", state, "", false)
+	stage := "reconciled"
+	if intent.Action == "interval" && d.Watch.IntervalSeconds != intent.Interval || intent.Action != "interval" && state != intent.Desired {
+		// A verified readback can disagree with the requested state, for
+		// example after restoration of a removed watch. Preserve uncertainty
+		// and return a fresh revision for a separate explicit decision.
+		stage = "unverified"
+		v.Issue = watcher.Uncertain
+	}
+	link, err := st.CompleteWatchAction(ctx, intent, stage, state, "", false)
 	if err != nil {
 		return WatchView{}, mapLibraryError(err)
 	}
 	v.Link = &link
-	v.Reconciled = true
+	v.Reconciled = stage == "reconciled"
 	return v, nil
 }

@@ -236,7 +236,10 @@ A rejection is a partial operation because local intent has committed.
 Disconnect and reconnect are local actions. Status and history reads leave
 the journal alone. A matching observation during replay or a repeated
 command with current revision can reconcile an uncertain state or interval.
-A stale revision still conflicts. Lost confirmation requires a matching
+A stale revision still conflicts. When an explicit readback verifies the same
+binding but a conflicting state or interval, the operation stays unverified.
+The returned revision permits a new explicit decision. A mismatched source
+can never authorize a retry. Lost confirmation requires a matching
 lookup and never grants remote ownership on recovery.
 
 A lost scan reply stays uncertain even when the producer later shows a

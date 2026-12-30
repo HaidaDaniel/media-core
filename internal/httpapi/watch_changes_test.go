@@ -1,10 +1,15 @@
 package httpapi
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/HaidaDaniel/media-core/internal/app"
@@ -188,4 +193,79 @@ func TestWatchChangeConfirmationGroups(t *testing.T) {
 		t.Fatal(groups)
 	}
 	t.Logf("groups=%d %s", n, groups)
+}
+func TestWatchChangePauseOnRestoredWatch(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "title": "Example", "monitor": true, "request_id": "new"})
+	data := expectSuccess(t, resp, raw)
+	path := "/api/v1/library-browser/editions/" + data["edition_id"].(string) + "/watch/n1234a"
+	for i := 0; i < 3; i++ {
+		f.Lock()
+		f.removed = i == 0
+		f.Unlock()
+		cmd := map[string]any{"action": "pause", "revision": data["link"].(map[string]any)["revision"]}
+		resp, raw = doJSON(t, srv, "POST", path, h, cmd)
+		data = expectSuccess(t, resp, raw)
+		var states string
+		if err := db.DB().QueryRow("select group_concat(stage,',' order by seq) from watch_changes where action='pause'").Scan(&states); err != nil {
+			t.Fatal(err)
+		}
+		f.Lock()
+		t.Logf("attempt=%d removed=%t rev=%v issue=%v writes=%d paused=%t stages=%s", i+1, f.removed, data["link"].(map[string]any)["revision"], data["issue"], f.changes, f.paused, states)
+		f.Unlock()
+	}
+	f.Lock()
+	defer f.Unlock()
+	if !f.paused || f.changes != 1 {
+		t.Error("pause preflight issued no command, explicit pause after restoration never reached producer")
+	}
+}
+func TestWatchChangeFailedToolDiscovery(t *testing.T) {
+	srv, _, db := startLibraryServer(t)
+	f := &browserWatchFixture{}
+	f.attach(t, srv)
+	h, _ := browserSession(t, srv)
+	resp, raw := doJSON(t, srv, "POST", watchPath+"confirm", h, map[string]any{"url": watchURL, "title": "Example", "monitor": true, "request_id": "new"})
+	data := expectSuccess(t, resp, raw)
+	path := "/api/v1/library-browser/editions/" + data["edition_id"].(string) + "/watch/n1234a"
+	saved := srv.cfg.Watcher.Endpoint
+	target, err := url.Parse(saved)
+	if err != nil || target.Hostname() != "127.0.0.1" {
+		t.Fatal("expected local synthetic fixture")
+	}
+	target.Path = ""
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	var lists atomic.Int64
+	temporary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if bytes.Contains(body, []byte("tools/list")) && lists.Add(1) == 2 {
+			w.WriteHeader(503)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		proxy.ServeHTTP(w, r)
+	}))
+	defer temporary.Close()
+	srv.cfg.Watcher.Endpoint = temporary.URL + "/mcp"
+	for i := 0; i < 3; i++ {
+		cmd := map[string]any{"action": "pause", "revision": data["link"].(map[string]any)["revision"]}
+		resp, raw = doJSON(t, srv, "POST", path, h, cmd)
+		data = expectSuccess(t, resp, raw)
+		var states string
+		if err := db.DB().QueryRow("select group_concat(stage,',' order by seq) from watch_changes where action='pause'").Scan(&states); err != nil {
+			t.Fatal(err)
+		}
+		f.Lock()
+		t.Logf("attempt=%d tools/list=%d rev=%v issue=%v writes=%d paused=%t stages=%s", i+1, lists.Load(), data["link"].(map[string]any)["revision"], data["issue"], f.changes, f.paused, states)
+		f.Unlock()
+		srv.cfg.Watcher.Endpoint = saved
+	}
+	f.Lock()
+	defer f.Unlock()
+	if !f.paused || f.changes != 1 {
+		t.Error("tool discovery failure blocked new pause after service recovered")
+	}
 }
