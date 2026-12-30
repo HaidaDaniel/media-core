@@ -1,3 +1,4 @@
+import { BookExport } from "./BookExport";
 import { Bookmarks } from "./Bookmarks";
 import { positionLink, useReadingPosition, type Pin } from "./anchor";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -196,6 +197,7 @@ function ChapterView({
       {title && <p>{title}</p>}
     </header>
     <PublicationLinks data={current} path={base + current.chapter} />
+    <BookExport current={current} />
     <TableOfContents current={current} endpoint={endpoint} />
     {anchor && <PositionNotice position={position} pin={anchor} />}
     {position.state !== "loading" && <RendererComponent

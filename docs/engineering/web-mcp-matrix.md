@@ -215,8 +215,8 @@ confirmation, and note strings are in each row of the fixture.
 | `op.library.bookmark.list` | Reader bookmarks | `GET /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ListBookmarks` | `list_bookmarks` | read, none | TestReadingPositionParity | `0237` |
 | `op.library.bookmark.add` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `add` | write, Explicit add | TestReadingPositionParity | `0237` |
 | `op.library.bookmark.retire` | Reader bookmarks | `POST /api/v1/library-browser/editions/{id}/bookmarks` | `Service.ChangeBookmark` | `change_bookmark` / `retire` | write, Explicit removal | TestReadingPositionParity | `0237` |
-| `op.library.book_export.preview` | Book export API | `POST /api/v1/library-browser/editions/{id}/book-export/preview` | `Service.PreviewBookExport` | — (pending `0240`) | read, Preview | TestBookExport / TestBookExportPlan | `0240` |
-| `op.library.book_export.download` | Book export API | `POST /api/v1/library-browser/editions/{id}/book-export` | `Service.ExportBook` | — (pending `0240`) | read, Explicit export permission | TestBookExport / TestBookExportPlan | `0240` |
+| `op.library.book_export.preview` | Reader → Скачать книгу | `POST /api/v1/library-browser/editions/{id}/book-export/preview` | `Service.PreviewBookExport` | — (pending `0240`) | read, Preview | TestBookExport / TestBookExportPlan | `0240` |
+| `op.library.book_export.download` | Reader → Скачать книгу | `POST /api/v1/library-browser/editions/{id}/book-export` | `Service.ExportBook` | — (pending `0240`) | read, Explicit export permission | TestBookExport / TestBookExportPlan | `0240` |
 
 ### Watch
 
@@ -410,7 +410,6 @@ pending operation rows and the durable future features named by the plan; they a
 | `0227` | Reduce MCP description and response overhead for every client | Cross-client schema/description reduction and paging polish | Must preserve equal product access and validations for every client. |
 | `0231` | Review optional proposals through web and MCP | Optional proposal review flow | Opt-in feature; not an existing operation. |
 | `0232` | Verify complete web and MCP product parity | Verify both directions, including confirmed-at-creation POST variants | Document residual gaps. Never present two non-atomic commands as one confirmed edit. |
-| `0239` | Download verified EPUB and TXT before retranslation support | Verified EPUB and TXT controls | Authenticated routes are available from 0168. Wire the reader to this plan. |
 | `0240` | Share verified book exports via MCP | Future MCP export retrieval | Depends on 0239 and 0238. |
 | `0242` | Manage explicit access and locks from both clients | Optional explicit profiles and write-lock controls | Opt-in only; never auto-assign a restricted profile. |
 
