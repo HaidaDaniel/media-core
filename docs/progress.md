@@ -2,7 +2,11 @@
 
 ### 0250 · Recover the visible reading page after a viewport change
 
-In progress. During a held write at 360×740 → 740×360 the saved offset 358 was correct but its rectangle started at y=513.5 on a 360 px screen. Verify the unchanged browser case.
+Done. The unmodified held-save test on Chromium 159.0.8154.6 reproduced a correct offset 358 at y=513.5 outside 740×360. After reflow the same code point is visible at y=99.5. The first session saved once. The 1080×800 desktop resumed in scroll mode and reopened the bookmark in pages with zero saves. Planning, TypeScript, reader unit and packaged browser checks passed. Emulated viewports only.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798637271939-d7g04i","status":"done","commitIds":["4fa2e8a","e370f3fd9839c0fcf90ea31f17a7e6a012b22df8"],"provenance":{"owner":"codex-next","assurance":"self-check"},"reviewFindings":[],"reason":"Done. The unmodified held-save test on Chromium 159.0.8154.6 reproduced a correct offset 358 at y=513.5 outside 740\u00d7360. After reflow the same code point is visible at y=99.5. The first session saved once. The 1080\u00d7800 desktop resumed in scroll mode and reopened the bookmark in pages with zero saves. Planning, TypeScript, reader unit and packaged browser checks passed. Emulated viewports only.","evidence":["evidence-1798637293189-ro1jqz","evidence-1798637293193-1i5poi","evidence-1798637293196-w0fmzc"],"diffId":"candidate:d9795e14b965afbbe3692469e4de6065885d6062be08c296c8f112b4ac78a92a"}
+```
 
 ### 0241 · Reproduce lost viewport during rotation
 

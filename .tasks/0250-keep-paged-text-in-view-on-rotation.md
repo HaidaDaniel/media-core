@@ -1,6 +1,6 @@
 # Task 0250 - Keep paged text in view during mobile rotation
 
-State: doing
+State: done
 Owner: codex-next
 Mode: mvp
 Lane: implementation
