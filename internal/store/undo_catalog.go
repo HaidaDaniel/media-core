@@ -64,6 +64,7 @@ func (d *Database) planCatalogUndo(ctx context.Context, tx *sql.Tx, p *undoPlan)
 	p.Current.Archived = current.archived.Valid
 	p.Restore.Archived = old.archived.Valid
 	var write func(time.Time) error
+	var added []TitleInput
 	switch p.Operation {
 	case ChangeArchived, ChangeUnarchived, ChangeEntryCreated:
 		archive := old.archived.Valid
@@ -133,6 +134,7 @@ func (d *Database) planCatalogUndo(ctx context.Context, tx *sql.Tx, p *undoPlan)
 			return err
 		}
 		write = func(now time.Time) error {
+			added = m.Add
 			promote, err := applyTitleMutationTx(tx, ctx, now, target, id, m)
 			if err != nil {
 				return err
@@ -161,7 +163,16 @@ func (d *Database) planCatalogUndo(ctx context.Context, tx *sql.Tx, p *undoPlan)
 		if err != nil {
 			return err
 		}
+		if after.archived.Valid != p.Restore.Archived {
+			return ErrUndoStale
+		}
+		if p.Correction == ChangeMetadata && (after.kind != old.kind || after.language != old.language || after.label != old.label) {
+			return ErrUndoStale
+		}
 		if p.Correction == ChangeTitles {
+			if err := verifyTitleUndo(ctx, tx, current, after, p.Titles, added); err != nil {
+				return err
+			}
 			preferred := 0
 			for _, v := range after.titles {
 				if v == "preferred" {
@@ -288,4 +299,53 @@ func planTitleUndo(ctx context.Context, tx *sql.Tx, p *undoPlan, current catalog
 		return m, UndoUnavailable("manual_titles")
 	}
 	return m, nil
+}
+
+// Verify the whole target before committing. A silently ignored UPDATE
+// or INSERT must roll back the other title transitions and the receipt.
+func verifyTitleUndo(ctx context.Context, tx *sql.Tx, current, after catalogState, deltas []TitleDelta, added []TitleInput) error {
+	expected := make(map[catalogTitleKey]string, len(current.titles))
+	for k, v := range current.titles {
+		expected[k] = v
+	}
+	for _, d := range deltas {
+		k := catalogTitleKey{d.Target, d.ID}
+		if d.After == "retired" {
+			delete(expected, k)
+		} else if d.Before != "retired" {
+			expected[k] = d.After
+		}
+	}
+	if len(after.titles) != len(expected)+len(added) {
+		return ErrUndoStale
+	}
+	for k, v := range expected {
+		if after.titles[k] != v {
+			return ErrUndoStale
+		}
+	}
+	pending := append([]TitleInput(nil), added...)
+	for k, v := range after.titles {
+		if _, ok := expected[k]; ok {
+			continue
+		}
+		var got TitleInput
+		got.Preferred = v == "preferred"
+		query := "SELECT text,language,kind,provenance FROM " + k.target + "_titles WHERE id=? AND retired_at IS NULL"
+		if err := tx.QueryRowContext(ctx, query, k.id).Scan(&got.Text, &got.Language, &got.Kind, &got.Provenance); err != nil {
+			return err
+		}
+		matched := false
+		for i, want := range pending {
+			if want.Kind == got.Kind && want.Text == got.Text && sameProgressAttr(want.Language, got.Language) && want.Provenance == got.Provenance && want.Preferred == got.Preferred {
+				pending = append(pending[:i], pending[i+1:]...)
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return ErrUndoStale
+		}
+	}
+	return nil
 }

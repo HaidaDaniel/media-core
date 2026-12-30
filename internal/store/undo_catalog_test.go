@@ -185,3 +185,43 @@ func TestUndoCatalogMeta(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestUndoCatalogPartial(t *testing.T) {
+	for _, restore := range []bool{false, true} {
+		db := openMigrated(t, t.TempDir())
+		defer db.Close()
+		ctx, now := t.Context(), libraryNow()
+		w := mustWork(t, db, now, "Current")
+		var m TitleMutation
+		for _, alias := range []string{"A", "B"} {
+			m.Add = append(m.Add, TitleInput{Text: alias, Kind: domain.TitleAlias, Provenance: "manual"})
+		}
+		w, err := db.ApplyWorkTitles(ctx, now, w.ID, w.Revision, m, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		when := "UPDATE OF retired_at ON work_titles WHEN OLD.text='B'"
+		if restore {
+			w, err = db.ApplyWorkTitles(ctx, now, w.ID, w.Revision, TitleMutation{Retire: []string{w.Titles[1].ID, w.Titles[2].ID}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			when = "INSERT ON work_titles WHEN NEW.text='B'"
+		}
+		target := lastUndo(t, db)
+		if _, err = db.DB().Exec("CREATE TRIGGER skip_one BEFORE " + when + " BEGIN SELECT RAISE(IGNORE); END"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ApplyUndo(ctx, now, target, undoJournal("partial")); !errors.Is(err, ErrUndoStale) {
+			t.Fatal(err)
+		}
+		after, err := db.GetWork(ctx, w.ID)
+		if err != nil || len(after.Titles) != len(w.Titles) || after.Revision != w.Revision || getHigh(t, db) != target.Seq {
+			t.Fatal(after, err)
+		}
+		if j, err := db.LookupJournal(ctx, "partial"); err != nil || j != nil {
+			t.Fatal(j, err)
+		}
+		t.Log("unchanged aliases", len(after.Titles)-1, "revision", after.Revision, "no receipt")
+	}
+}
