@@ -144,9 +144,30 @@ identities require a new issue. HTTP checks every request. A failed named
 credential never falls back to owner. Local stdio keeps its process-owner access.
 Filter history by `mcp_client/<id>` across rotations.
 
-Full and admin have the complete product surface. The reserved reader, assistant
-and editor assignments remain unavailable until server enforcement is installed.
-No grant is inferred from model or vendor.
+Full and admin have all product operations. Reader and assistant can read.
+Editor can also update personal progress, consumption, ratings, intentions,
+tags, notes, positions, bookmarks and direct batches of progress or ratings.
+Editor cannot approve general reversals. Profiles are assigned explicitly.
+The client can discover the complete tool list. The server checks calls even
+if the client ignores every annotation or changes its claimed actor.
+
+### Owner controls
+
+New installations start unlocked. Use `media-core mcp-client access status` to
+see the policy, redacted client IDs and recent decisions. The same command
+prefix accepts `pause`, `resume`, `lock WORK`, `unlock WORK` or
+`assign CLIENT PROFILE`. Supply the correct `--state-dir` in each case.
+The local CLI is an explicit owner action. A pause blocks MCP writes across
+stdio and HTTP. Work locks cover indirect targets and whole batches. With
+any lock present, ambiguous or global effects such as producer imports,
+binding changes, cache clearing and watch adoption are refused. Reads
+including explicit external queries remain available.
+
+Only the local or web owner can lift a block. Work and policy administration
+stay available to the local owner even when the MCP write channel is paused.
+A confirmed pause takes effect after prior authorized effects finish. It does
+not retract a queued job, undo a remote call or disable an independent worker.
+If access is busy, refresh status before retrying.
 
 Named credentials require user extended attributes on the state filesystem.
 The local verification key lives on the private SQLite file. Both restoring a

@@ -42,7 +42,7 @@ func clientName(s string) bool {
 }
 
 func supportedClientProfile(profile string) bool {
-	return profile == "full" || profile == "admin"
+	return FullAccess(profile) || profile == "reader" || profile == "editor" || profile == "assistant"
 }
 
 // A database backup alone cannot reactivate a previously revoked client.
@@ -105,6 +105,11 @@ func (d *Database) Clients(ctx context.Context) ([]ClientProfile, error) {
 // ManageClient returns the newly issued token separately from listable metadata.
 func (d *Database) ManageClient(ctx context.Context, action string, c ClientProfile) (ClientProfile, string, error) {
 	empty := ClientProfile{}
+	release, err := d.policyFence(true)
+	if err != nil {
+		return empty, "", err
+	}
+	defer release()
 	now := time.Now().Unix()
 	c.Name = strings.TrimSpace(c.Name)
 	switch action {

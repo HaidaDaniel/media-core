@@ -498,5 +498,20 @@ attributes can restore old grants. Protect such snapshots as credentials.
 
 The server derives timeline attribution from the authenticated record on each
 HTTP request. Display labels and declared tool actors have no authority. Stdio
-and the existing owner bearer retain shared-owner attribution. Restricted
-profiles require explicit server enforcement before activation.
+and the existing owner bearer retain shared-owner attribution.
+
+## ADR-0041 — Enforce explicit MCP assignments and work locks
+
+Migration 0036 stores the policy revision, per-work locks and separate redacted
+decision and refusal records. A process-shared advisory lock next to SQLite
+coordinates all participating Media Core processes. MCP mutations hold the
+shared side from revalidation through handler return. Policy decisions, client
+rotation and revocation hold the exclusive side. A waiting operation must pass
+the latest grant, target and pause checks before it can start. Policy changes
+can return a busy conflict. Old binaries cannot serve the new schema.
+
+Resolve stable IDs from typed inputs and persisted targets. Resolve both ends
+of a relation and every affected member before a batch. Refuse uncertain scope
+under a lock. Protect the owner recovery path outside MCP. Reads remain
+available. This controls starts by the MCP service, not independent workers or
+already accepted remote effects. No identity or assignment depends on a model.

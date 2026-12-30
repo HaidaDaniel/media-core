@@ -1,5 +1,9 @@
 # Progress
 
+### 0229 · Explicit MCP write policy
+
+In progress. Check unlocked defaults, attribution, cross-process fencing and target resolution.
+
 ### 0228 · Optional client attribution
 
 Done. Optional named HTTP clients have stable IDs, local issue/list/rotate/revoke and an explicit expiry. TestClientProfilesUpgrade initially failed without 0035. Index collision rollback, populated 34 → 35, two migrations and reopen passed. TestClientCommand and TestClientHTTPAttribution verified two changes per actor, equal full/admin access and rejection of old, revoked, unknown and Library tokens. The six canonical packages passed.

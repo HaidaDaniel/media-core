@@ -108,9 +108,17 @@ func AddTool[In, Out any](s *Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In,
 	mcpsdk.AddTool(s.srv, t, func(ctx context.Context, req *mcpsdk.CallToolRequest, in In) (*mcpsdk.CallToolResult, Out, error) {
 		channel, _ := ctx.Value(transportKey{}).(domain.Channel)
 		if client, ok := ctx.Value(clientKey{}).(store.ClientProfile); ok && channel == domain.MCPHTTP {
-			return h(domain.ClientCommand(ctx, client.ID), req, in)
+			ctx = store.WithClient(domain.ClientCommand(ctx, client.ID), client)
+		} else {
+			ctx = domain.Command(ctx, channel)
 		}
-		return h(domain.Command(ctx, channel), req, in)
+		release, err := s.service.PermitMCP(ctx, s.access(ctx, t.Name, in))
+		if err != nil {
+			var zero Out
+			return Failure(err), zero, nil
+		}
+		defer release()
+		return h(ctx, req, in)
 	})
 }
 

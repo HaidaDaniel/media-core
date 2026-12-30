@@ -1,7 +1,7 @@
 # Task 0229 - Enforce explicit profiles and owner-controlled write locks
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-next
 Mode: mvp
 Lane: migration
 Type: migration
@@ -29,6 +29,25 @@ Apply opt-in permissions at the server and support explicit global MCP write pau
 
 ## Files allowed to edit
 
+- internal/store/migrations/0036_write_policy.sql
+- internal/mcp/batch_reads_test.go
+- internal/mcp/client_profile_test.go
+- internal/mcp/change_context_test.go
+- internal/app/client_profile_test.go
+- internal/mcp/inbox.go
+- internal/mcp/downloads.go
+- internal/mcp/translations.go
+- internal/mcp/reading_position.go
+- internal/mcp/relations.go
+- internal/mcp/catalog_writes.go
+- internal/store/maintenance.go
+- internal/store/undo_group.go
+- internal/store/undo_links.go
+- internal/store/undo.go
+- internal/store/undo_catalog.go
+- internal/mcp/annotations.go
+- internal/app/timeline.go
+- internal/domain/values.go
 - internal/store/migrations/*_write_policy.sql
 - internal/store/migrations_test.go
 - tests/migrations/migrations_test.go
@@ -126,5 +145,6 @@ Apply opt-in permissions at the server and support explicit global MCP write pau
 
 ## Notes
 
+- Reconcile integrated tool inputs, indirect targets, single and grouped undo. Use the existing maintenance lock implementation for a separate process-shared policy fence. Include focused legacy adapter regression checks and pin migration 0036.
 - Milestone: W6. Required checks are planned and none is claimed to pass today.
 - Read the published contracts of completed predecessors. Never claim a separate task in this checkout to work around a missing prerequisite.
