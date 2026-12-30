@@ -465,9 +465,36 @@ func TestBookStatusPublishedTranslationsAndNoProgress(t *testing.T) {
 		t.Fatalf("mark incomplete published: %v", err)
 	}
 
+	st, err := svc.libraryReadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := st.ChapterOrder(ctx, source.Source.SourceID, pub.RevisionID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selectAll := func(id string) {
+		detail, err := st.GetTranslation(ctx, editionID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range detail.Chapters {
+			if _, err = st.SelectChapter(ctx, library.ChapterChoice{EditionID: editionID, SourceID: detail.SourceID, Revision: detail.SourceRevision, Key: order.Entries[c.Number-1].Key, Language: detail.Language, VersionID: detail.ID, SourceSHA256: c.SourceSHA256, BlobSHA256: c.BlobSHA256}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// The legacy status alone must never publish a chapter.
+	legacy, err := svc.GetBookStatus(ctx, nil, BookStatusRequest{EditionID: editionID})
+	if err != nil || legacy.PublishedTranslation != nil || len(legacy.PublishedTranslations) > 0 {
+		t.Fatal("unselected version visible", err)
+	}
+	selectAll(published.ID)
+	selectAll(incomplete.ID)
+
 	status, err := svc.GetBookStatus(ctx, nil, BookStatusRequest{EditionID: editionID})
 	if err != nil {
-		t.Fatalf("GetBookStatus: %v", err)
+		t.Fatal(err)
 	}
 	if status.WorkID != workID || len(status.Translations) != 3 {
 		t.Fatalf("status = %+v", status)
@@ -485,7 +512,7 @@ func TestBookStatusPublishedTranslationsAndNoProgress(t *testing.T) {
 	if byVersion[approved.ID].Published || !byVersion[approved.ID].Verified || byVersion[approved.ID].Status != "approved" {
 		t.Fatalf("approved translation = %+v", byVersion[approved.ID])
 	}
-	if !byVersion[incomplete.ID].Published || byVersion[incomplete.ID].Verified {
+	if byVersion[published.ID].SelectedChapters != 2 || byVersion[incomplete.ID].SelectedChapters != 1 || !byVersion[incomplete.ID].Published || byVersion[incomplete.ID].Verified {
 		t.Fatalf("incomplete published translation = %+v", byVersion[incomplete.ID])
 	}
 	// The RU local source is local availability, never a published translation.
