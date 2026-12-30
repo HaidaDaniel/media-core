@@ -291,6 +291,7 @@ Each row lists direct dependencies; numbering is not execution order (0049 is an
 | [0248](../.tasks/0248-isolate-browser-origins-for-history-and-dark-ui.md) | Allocate isolated loopback ports for history and dark UI tests | 0045 | medium | W6 | todo |
 | [0249](../.tasks/0249-explain-unresolved-watcher-scans.md) | Explain unresolved Watcher scans before another explicit check | 0205, 0247 | medium | W6 | todo |
 | [0250](../.tasks/0250-keep-paged-text-in-view-on-rotation.md) | Keep paged text in view during mobile rotation | 0235 | medium | W8 | todo |
+| [0251](../.tasks/0251-isolate-systemd-verification-from-local-overrides.md) | Ignore host overrides when checking deployment units | 0076, 0244 | medium | W9 | todo |
 
 ## Execution path and observable increments
 
@@ -331,7 +332,7 @@ Every requirement has implementation ownership. Scenarios A–G live in docs/pro
 | R10 | [Web](web-ui.md), [contracts](application-contract.md) | 0024, 0025, 0026, 0027, 0028, 0029, 0030, 0031, 0032, 0033, 0034, 0035, 0036, 0045, 0046, 0050, 0060, 0065, 0069, 0075, 0079, 0080, 0100, 0128, 0130, 0131, 0146, 0147, 0148, 0158, 0182, 0183, 0188, 0189, 0190, 0191, 0192, 0193, 0203, 0206, 0207, 0210, 0212, 0213, 0231, 0232, 0233, 0234, 0235, 0236, 0239, 0241, 0242, 0247, 0248, 0249, 0250 | A, B, C, D, G |
 | R11 | [Hermes](hermes.md) | 0037, 0038, 0039, 0040, 0041, 0048, 0056, 0194, 0195, 0196, 0197, 0206, 0212, 0218, 0219, 0220, 0221, 0222, 0223, 0224, 0225, 0226, 0227, 0228, 0229, 0231, 0232, 0237, 0238, 0240, 0242, 0245, 0246 | A, B, C, D, G |
 | R12 | [Contracts](application-contract.md), [architecture](architecture.md) | 0007, 0012, 0025, 0026, 0027, 0028, 0029, 0038, 0039, 0040, 0041, 0045, 0046, 0057, 0149, 0150, 0153, 0154, 0155, 0156, 0157, 0159, 0160, 0162, 0168, 0171, 0195, 0196, 0197, 0198, 0199, 0200, 0203, 0204, 0205, 0206, 0208, 0210, 0211, 0212, 0224, 0227, 0230, 0231, 0232, 0237, 0243, 0244 | A, B, C, D |
-| R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077, 0197, 0228, 0229, 0230, 0242 | G |
+| R13 | [Architecture](architecture.md) | 0006, 0024, 0030, 0047, 0061, 0076, 0077, 0197, 0228, 0229, 0230, 0242, 0251 | G |
 | R14 | [Architecture](architecture.md), [requirements](product/requirements.md) | 0022, 0023, 0049, 0047, 0064, 0070, 0071, 0073, 0074, 0080, 0086, 0087, 0089, 0095, 0099, 0104, 0112, 0114, 0115, 0116, 0151, 0173, 0175, 0176, 0177, 0178, 0179, 0198, 0214, 0215, 0216, 0217, 0239, 0240, 0241, 0244 | F |
 | R15 | [Architecture](architecture.md), [risks](engineering/risk-register.md) | 0008, 0009, 0022, 0023, 0044, 0055, 0059, 0098, 0152, 0198, 0211, 0214, 0229 | B, C, F |
 | R16 | [Integration](integration-contract.md) | 0042, 0043, 0087, 0088, 0092, 0093, 0094, 0098, 0101, 0103, 0105, 0118, 0119, 0120, 0122, 0123, 0124, 0125, 0126, 0127, 0129, 0132, 0133, 0181, 0184, 0202, 0204, 0205, 0218, 0219, 0221, 0225 | E |
