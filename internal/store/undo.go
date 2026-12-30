@@ -36,12 +36,13 @@ type UndoValue struct {
 }
 
 type UndoPreview struct {
-	Target     UndoTarget          `json:"target"`
-	Operation  ChangeOperation     `json:"operation"`
-	Correction ChangeOperation     `json:"correction"`
-	Unit       domain.ProgressUnit `json:"unit,omitempty"`
-	Current    UndoValue           `json:"current"`
-	Restore    UndoValue           `json:"restore"`
+	CommentChanged bool                `json:"comment_changed,omitempty"`
+	Target         UndoTarget          `json:"target"`
+	Operation      ChangeOperation     `json:"operation"`
+	Correction     ChangeOperation     `json:"correction"`
+	Unit           domain.ProgressUnit `json:"unit,omitempty"`
+	Current        UndoValue           `json:"current"`
+	Restore        UndoValue           `json:"restore"`
 }
 type UndoReceipt struct {
 	Seq      int64 `json:"seq"`
@@ -90,6 +91,12 @@ func (d *Database) planUndo(ctx context.Context, tx *sql.Tx, seq int64) (undoPla
 	}
 	p.Target.Revision = revision.Int64
 	switch p.Operation {
+	case NoteCreated, NoteEdited, NoteRetracted:
+		err = planNoteUndo(ctx, tx, &p)
+	case TagAttached, TagDetached:
+		err = d.planTagUndo(ctx, tx, &p)
+	case RatingSet:
+		err = d.planRatingUndo(ctx, tx, &p)
 	case ProgressRecorded, ProgressRetracted, ConsumptionSet, IntentionSet:
 		err = d.planReadingUndo(ctx, tx, &p)
 	default:

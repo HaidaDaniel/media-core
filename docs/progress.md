@@ -1,5 +1,9 @@
 # Progress
 
+### 0243 · Compensate personal annotations
+
+In progress. TestUndoTags, TestUndoRating and TestUndoNote originally rejected all three corrections. Check assignment isolation, hidden text, retraction, retained versions, replay and reopen.
+
 ### 0208 · Compensate reading observations
 
 Done. Preview and compensate a single current reading observation with an atomic linked receipt. The original service lacked PreviewUndo and ApplyUndo.

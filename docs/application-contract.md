@@ -295,3 +295,15 @@ A backdated insert without effective change, a correction of a noncurrent
 row, an inverse of an inverse or an external effect has no supported
 correction. The entire edition revision guards reading changes.
 These service methods do not yet expose a confirmation transport.
+
+### Undoing personal annotations
+
+A tag preview identifies the normalized name and target. The current
+assignment and work or edition revision must match. Undoing detach creates
+a fresh assignment. Rating previews distinguish a numeric value from
+cleared and report comment_changed without the comment. The correction
+copies the earlier number and comment or inserts an explicit clear.
+A note preview uses its own revision and visibility. The server restores
+the precise text, spoiler flag, quote and location as a new linked revision.
+Undoing creation retracts the note. Neither previews nor receipts include
+text or quotations. A newer revision conflicts even for identical text.

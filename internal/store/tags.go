@@ -163,26 +163,37 @@ func activeAssignmentTx(ctx context.Context, tx *sql.Tx, tagID, column, targetID
 // one target inside the caller's transaction and returns the effective
 // target revision after the operation. A no-op leaves the revision as is.
 func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID string, expectedRevision int64, name string, detach bool, actor TagActor, now time.Time) (int64, error) {
-	revision, err := d.requireTargetRevisionTx(tx, ctx, column, targetID, expectedRevision)
+	change, err := d.mutateTagTx(ctx, tx, column, targetID, expectedRevision, name, detach, actor, now)
 	if err != nil {
 		return 0, err
+	}
+	if change.Operation == "" {
+		return expectedRevision, nil
+	}
+	return change.AfterRevision, appendAnnotation(ctx, tx, now, change)
+}
+
+func (d *Database) mutateTagTx(ctx context.Context, tx *sql.Tx, column, targetID string, expectedRevision int64, name string, detach bool, actor TagActor, now time.Time) (Change, error) {
+	revision, err := d.requireTargetRevisionTx(tx, ctx, column, targetID, expectedRevision)
+	if err != nil {
+		return Change{}, err
 	}
 	nowS := instantUTC(now)
 	tagID, err := d.ensureTagTx(ctx, tx, name, nowS, !detach)
 	if err != nil {
-		return 0, err
+		return Change{}, err
 	}
 	if tagID == "" {
-		return revision, nil
+		return Change{}, nil
 	}
 	active, err := activeAssignmentTx(ctx, tx, tagID, column, targetID)
 	if err != nil {
-		return 0, err
+		return Change{}, err
 	}
 	// A repeated attach or detach is a no-op: the assignment state is
 	// already what the request asks for.
 	if (detach && active.ID == "") || (!detach && active.ID != "") {
-		return revision, nil
+		return Change{}, nil
 	}
 	change := Change{Operation: TagDetached, BeforeKnown: true, BeforeRevision: &revision, AfterRevision: revision + 1, RecordID: active.ID, BeforeID: active.ID}
 	if column == "work_id" {
@@ -193,24 +204,24 @@ func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID st
 	if detach {
 		detachJSON, err := json.Marshal(actor)
 		if err != nil {
-			return 0, fmt.Errorf("store: encode tag actor: %w", err)
+			return Change{}, fmt.Errorf("store: encode tag actor: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE tag_assignments SET detached_at = ?, detach_actor = ? WHERE id = ?`,
 			nowS, string(detachJSON), active.ID); err != nil {
-			return 0, fmt.Errorf("store: detach tag: %w", err)
+			return Change{}, fmt.Errorf("store: detach tag: %w", err)
 		}
 	} else {
 		id, err := domain.NewUUID()
 		if err != nil {
-			return 0, err
+			return Change{}, err
 		}
 		change.Operation = TagAttached
 		change.RecordID = id
 		change.AfterID = id
 		actorJSON, err := json.Marshal(actor)
 		if err != nil {
-			return 0, fmt.Errorf("store: encode tag actor: %w", err)
+			return Change{}, fmt.Errorf("store: encode tag actor: %w", err)
 		}
 		// The non-target column stays SQL NULL so the exactly-one-target
 		// check holds.
@@ -224,16 +235,13 @@ func (d *Database) setTagTx(ctx context.Context, tx *sql.Tx, column, targetID st
 			`INSERT INTO tag_assignments (id, tag_id, work_id, edition_id, attached_at, actor)
 			 VALUES (?, ?, ?, ?, ?, ?)`,
 			id, tagID, workID, editionID, nowS, string(actorJSON)); err != nil {
-			return 0, fmt.Errorf("store: attach tag: %w", err)
+			return Change{}, fmt.Errorf("store: attach tag: %w", err)
 		}
 	}
 	if err := d.bumpTargetRevisionTx(tx, ctx, column, targetID, revision, now); err != nil {
-		return 0, err
+		return Change{}, err
 	}
-	if err := appendAnnotation(ctx, tx, now, change); err != nil {
-		return 0, err
-	}
-	return revision + 1, nil
+	return change, nil
 }
 
 // requireTargetRevisionTx reads the expected revision of the target entity

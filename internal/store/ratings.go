@@ -185,12 +185,41 @@ func sameComment(a, b *string) bool {
 // publication or progress, and the optional journal row commits in the same
 // transaction. The edition revision guards against lost updates.
 func (d *Database) SetRating(ctx context.Context, now time.Time, editionID string, expectedRevision int64, in RatingInput, actor RatingActor, journal *JournalInput) (Edition, error) {
-	if err := validateRatingInput(in); err != nil {
+	tx, err := d.beginImmediate(ctx)
+	if err != nil {
 		return Edition{}, err
+	}
+	defer tx.Rollback()
+
+	change, err := d.mutateRatingTx(ctx, tx, now, editionID, expectedRevision, in, actor)
+	if err != nil {
+		return Edition{}, err
+	}
+	revision := expectedRevision
+	if change.Operation != "" {
+		if err = appendAnnotation(ctx, tx, now, change); err != nil {
+			return Edition{}, err
+		}
+		revision = change.AfterRevision
+	}
+	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision)); err != nil {
+		return Edition{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Edition{}, fmt.Errorf("store: commit rating: %w", err)
+	}
+	return d.GetEdition(ctx, editionID)
+}
+
+// Shared by direct edits and compensations. The caller appends the returned
+// change with its own correlation, then commits the journal in this transaction.
+func (d *Database) mutateRatingTx(ctx context.Context, tx *sql.Tx, now time.Time, editionID string, expectedRevision int64, in RatingInput, actor RatingActor) (Change, error) {
+	if err := validateRatingInput(in); err != nil {
+		return Change{}, err
 	}
 	id, err := domain.NewUUID()
 	if err != nil {
-		return Edition{}, err
+		return Change{}, err
 	}
 	observedAt := in.ObservedAt
 	if observedAt.IsZero() {
@@ -198,26 +227,21 @@ func (d *Database) SetRating(ctx context.Context, now time.Time, editionID strin
 	}
 	actorJSON, err := json.Marshal(actor)
 	if err != nil {
-		return Edition{}, fmt.Errorf("store: encode rating actor: %w", err)
+		return Change{}, fmt.Errorf("store: encode rating actor: %w", err)
 	}
-	tx, err := d.beginImmediate(ctx)
-	if err != nil {
-		return Edition{}, err
-	}
-	defer tx.Rollback()
 	revision, err := requireEditionRevision(tx, ctx, editionID, expectedRevision)
 	if err != nil {
-		return Edition{}, err
+		return Change{}, err
 	}
 	current, err := d.currentRatingTx(ctx, tx, editionID)
 	if err != nil {
-		return Edition{}, err
+		return Change{}, err
 	}
 	noOp := in.SupersedesID == nil && sameRating(current, in)
 	if !noOp {
 		if in.SupersedesID != nil {
 			if err := d.checkRatingSupersede(ctx, tx, editionID, *in.SupersedesID); err != nil {
-				return Edition{}, err
+				return Change{}, err
 			}
 		}
 		// Preserve the effective order of rating and clear even in one millisecond.
@@ -233,28 +257,20 @@ func (d *Database) SetRating(ctx context.Context, now time.Time, editionID strin
 			`INSERT INTO rating_observations (id, edition_id, value, comment, observed_at, recorded_at, actor, supersedes_id)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, editionID, in.Value, in.Comment, instantUTC(observedAt), recorded, string(actorJSON), in.SupersedesID); err != nil {
-			return Edition{}, fmt.Errorf("store: insert rating observation: %w", err)
+			return Change{}, fmt.Errorf("store: insert rating observation: %w", err)
 		}
 		if err := d.bumpEditionRevision(tx, ctx, editionID, revision, now); err != nil {
-			return Edition{}, err
+			return Change{}, err
 		}
 		after, err := d.currentRatingTx(ctx, tx, editionID)
 		if err != nil {
-			return Edition{}, err
+			return Change{}, err
 		}
 		if after == nil {
-			return Edition{}, fmt.Errorf("store: missing rating after write")
+			return Change{}, fmt.Errorf("store: missing rating after write")
 		}
-		if err := appendEditionObservation(ctx, tx, now, RatingSet, editionID, revision, id, previousID, after.ID); err != nil {
-			return Edition{}, err
-		}
-		revision++
+
+		return Change{Operation: RatingSet, EditionID: editionID, BeforeKnown: true, BeforeRevision: &revision, AfterRevision: revision + 1, RecordID: id, BeforeID: previousID, AfterID: after.ID}, nil
 	}
-	if err := recordJournalOr(tx, ctx, journal, now, entityResultJSON("edition_id", editionID, revision)); err != nil {
-		return Edition{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Edition{}, fmt.Errorf("store: commit rating: %w", err)
-	}
-	return d.GetEdition(ctx, editionID)
+	return Change{}, nil
 }
