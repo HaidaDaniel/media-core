@@ -2,7 +2,12 @@
 
 ### 0228 · Optional client attribution
 
-In progress. Verify opt-in credential separation and preserve owner access.
+Done. Optional named HTTP clients have stable IDs, local issue/list/rotate/revoke and an explicit expiry. TestClientProfilesUpgrade initially failed without 0035. Index collision rollback, populated 34 → 35, two migrations and reopen passed. TestClientCommand and TestClientHTTPAttribution verified two changes per actor, equal full/admin access and rejection of old, revoked, unknown and Library tokens. The six canonical packages passed.
+Review 228a found forced in-place restore reactivated an old key. The verifier is now bound to a random database-file xattr. Observer codex-review-228b confirmed TestClientProfileRecovery, TestClientProfileInPlaceRestore, redacted export, restart, both restore paths, fresh issuance and expiry with no reactivation. User xattrs are needed only for named keys. Raw filesystem snapshots with attributes can restore grants. No production keys issued.
+
+```json
+{"protocol":"apk-worker-v1","role":"implement","runId":"verify-1798641641815-cjntmx","status":"done","commitIds":["43a71e047ff44d5192fed2c4f69a41a24fc51ac8","708e03066a6529f3b157c62f38005a052c1acff6"],"provenance":{"owner":"codex-next","reviewer":"codex-review-228b","review":"review-1798641729515-w44d85"},"reviewFindings":["43a71e0 allowed a revoked credential after forced restore. Fixed by per-file verification in 708e030."],"reason":"Done. Optional named HTTP clients have stable IDs, local issue/list/rotate/revoke and an explicit expiry. TestClientProfilesUpgrade initially failed without 0035. Index collision rollback, populated 34 \u2192 35, two migrations and reopen passed. TestClientCommand and TestClientHTTPAttribution verified two changes per actor, equal full/admin access and rejection of old, revoked, unknown and Library tokens. The six canonical packages passed.","evidence":["evidence-1798641703564-zg5j5a","evidence-1798641711897-6h5ino","evidence-1798641765168-qsxe3o"],"diffId":"candidate:03ddb0048e45bca2b8917b8334c7926b9118d154b2e6ba517f70f60960a03adb"}
+```
 
 ### 0232 · Map browser actions and verify atomic creation
 
