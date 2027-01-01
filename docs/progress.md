@@ -1,5 +1,10 @@
 # Progress
 
+### 0252 · Upgrade the local APK CLI
+
+Planned. The v0.6.14 preflight read all 251 existing cards. It flagged
+the undeclared pnpm version and a stale generated `AGENTS.md`.
+
 ### 0251 · Isolate the systemd packaging probe
 
 Done. TestDeploymentUnitsDetectCorruption/empty_ExecStart failed in the integrated race run. TestDeploymentUnitSearchPath reproduced the false pass using only synthetic files. The analyzer now resolves the fixture directory only. The inherited override could no longer supply a missing command and an identical explicit override still worked. All four corruption checks and the valid deployment, timer and Safe examples passed.
