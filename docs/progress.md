@@ -2,8 +2,17 @@
 
 ### 0252 · Upgrade the local APK CLI
 
-Planned. The v0.6.14 preflight read all 251 existing cards. It flagged
-the undeclared pnpm version and a stale generated `AGENTS.md`.
+In progress. The [v0.6.14 installation](engineering/apk-tooling.md#pinned-version)
+matched the published archive, manifest and 144-file distribution. After
+pinning pnpm and regenerating `AGENTS.md`, the owner released 0252 on
+the previous CLI. Preflight read all 252 cards with zero blockers and the
+same owner reclaimed 0252 on the verified target. The 251 earlier cards
+and all 379 existing evidence records remained byte-identical.
+
+Fresh frozen installs of both lockfiles passed locally on Node.js 24.24.0.
+Both workflow definitions changed only the pnpm version source. A frozen
+rollback in an isolated directory restored the original 0.6.6 build.
+Its read-only gate for 0251 matched the JSON before and after the upgrade.
 
 ### 0251 · Isolate the systemd packaging probe
 

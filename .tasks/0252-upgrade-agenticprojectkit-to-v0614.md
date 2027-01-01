@@ -1,7 +1,7 @@
 # Task 0252 - Upgrade AgenticProjectKit to v0.6.14
 
-State: todo
-Owner: none
+State: doing
+Owner: codex-apk-update
 Mode: mvp
 Lane: maintenance
 Scope: tooling,dependencies,docs,workflow

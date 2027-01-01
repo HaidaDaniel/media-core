@@ -2,10 +2,11 @@
   "name": "media-core-tooling",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
     "web:lint": "pnpm --dir web exec tsc --noEmit"
   },
   "devDependencies": {
-    "agentic-project-kit": "github:HaidaDaniel/AgenticProjectKit#773b69aee32ba1882299dcc8db797da3dbfa6eaa"
+    "agentic-project-kit": "github:HaidaDaniel/AgenticProjectKit#aa78143ffb026042a0827e400c3bb5d463497039"
   }
 }

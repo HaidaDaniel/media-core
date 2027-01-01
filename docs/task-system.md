@@ -7,6 +7,9 @@
 - Documentation-only tasks need applicable contract, link, or example checks rather than unrelated application suites.
 - Independent review inspects current trusted evidence and focused counterexamples; rerun broader checks when evidence is stale, failed, missing, or insufficient.
 
+For local tasks, use the [repository CLI](engineering/apk-tooling.md#pinned-version)
+with `pnpm exec apk`. Supervised launches have a separate eligibility check.
+
 ## File ownership for supervised work
 
 Ordinary tasks include their own card and `docs/progress.md` in the allowed
@@ -35,8 +38,9 @@ outside the task.
 
 Before choosing a card, confirm the toolchain and the checkout:
 
-- The approved APK build is 0.6.6 at `773b69a` (ADR-0027). A `0.6.6`
-  version banner alone does not identify that build.
+- The supervised profile still requires APK 0.6.6 at `773b69a` (ADR-0027).
+  The local 0.6.14 pin is ineligible for this profile. Stop before delegation
+  unless Orchestrator has a reviewed profile matching the installed build.
 - Work starts from a clean checkout whose live branch is `main` and
   matches `origin/main`. Stop on a dirty checkout or any other branch.
 

@@ -7,6 +7,34 @@ bundle or any release artifact.
 
 ## Pinned version
 
+Task 0252 pins the local CLI to **v0.6.14** (2027-01-01). The annotated tag
+`13a5397e80d27eec0e2a5e9f98f4eadd2e3c20cf` resolves to commit
+`aa78143ffb026042a0827e400c3bb5d463497039`. The root manifest and lockfile
+use the full commit. The [upstream publication record](https://github.com/HaidaDaniel/AgenticProjectKit/blob/614209df52f2f73b3655cb1c4d7af24f66e7aedf/docs/delivery/workflow-v0.6.14-post-release.md#installation-by-full-commit)
+lists the archive, manifest and distribution hashes.
+
+Use Node.js 22.22.1 or newer and the project's pnpm 12.31.0.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec apk --version
+pnpm exec apk doctor --json
+```
+
+Check for `result=observed`, `locked.status=matched` and the commit above.
+Compare the lock integrity and the installed and launcher hashes with the
+published values. The [supervised handoff](../task-system.md#supervised-handoff-for-media-core)
+still requires the separate ADR-0027 profile.
+
+For rollback, first stop writers and preserve task files, journals and Git
+metadata. On an isolated installation restore the root manifest, lockfile,
+workflow settings and generated instructions from before 0252. Run a frozen
+install and check historical gates read-only before considering a switch.
+The previous commit was `773b69aee32ba1882299dcc8db797da3dbfa6eaa`,
+which differs from the v0.6.6 tag. Keep one writer version per Git repository.
+
+## Historical pin for v0.6.2
+
 - `package.json` declares `agentic-project-kit` as `github:HaidaDaniel/AgenticProjectKit#v0.6.2`
   (previously `#v0.6.0`).
 - The tag `v0.6.2` is an annotated tag object `bedff6e5b8b83794e8614b0dca1c0ca674adc2ed` that

@@ -2,7 +2,7 @@
 
 The inventory covers implementation tasks from 0005 onward, including follow-up fixes and tooling. No task here authorizes production deployment.
 
-Task Markdown defines context, editable paths, steps, invariants, acceptance, negative cases, focused verification and review questions. Each task records its own evidence against JSON verification entries. Use the pinned APK 0.6.6 build and the [file ownership rules](task-system.md).
+Task Markdown defines context, editable paths, steps, invariants, acceptance, negative cases, focused verification and review questions. Each task records its own evidence against JSON verification entries. Use the [pinned local APK build](engineering/apk-tooling.md#pinned-version) and the [file ownership rules](task-system.md).
 
 The [handoff for 0195–0244](engineering/agent-work-plan.md) groups work by
 dependency and risk. It includes the existing reader prerequisites, opt-in

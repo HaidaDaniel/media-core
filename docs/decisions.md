@@ -527,3 +527,17 @@ A new decision needs the version of the exact immutable diff. Version
 identifies reviewed content and grants no authority. Profile checks run
 under the policy fence. A changed or revoked proposer grant invalidates
 a pending approval. No new dependencies or background scheduler.
+
+## ADR-0043 — Pin the standalone APK CLI and pnpm together
+
+Task 0252 updates the root development dependency to APK 0.6.14 at
+`aa78143ffb026042a0827e400c3bb5d463497039`. The [tooling guide](engineering/apk-tooling.md#pinned-version)
+records the upstream tag, package checks and rollback procedure.
+
+APK requires pnpm `^12.29.0`. Set `packageManager` to `pnpm@12.31.0`
+and let both GitHub workflows read it from the root manifest. This
+replaces their separate 10.30.3 settings and preserves all gate steps.
+
+This supersedes the local development pin in ADR-0027. Its supervised
+profile still requires the exact 0392 build. A local upgrade grants no
+Orchestrator admission and cannot migrate an existing operation.
