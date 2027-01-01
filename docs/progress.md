@@ -2,7 +2,7 @@
 
 ### 0252 · Upgrade the local APK CLI
 
-In progress. The [v0.6.14 installation](engineering/apk-tooling.md#pinned-version)
+Done. The [v0.6.14 installation](engineering/apk-tooling.md#pinned-version)
 matched the published archive, manifest and 144-file distribution. After
 pinning pnpm and regenerating `AGENTS.md`, the owner released 0252 on
 the previous CLI. Preflight read all 252 cards with zero blockers and the
@@ -13,6 +13,14 @@ Fresh frozen installs of both lockfiles passed locally on Node.js 24.24.0.
 Both workflow definitions changed only the pnpm version source. A frozen
 rollback in an isolated directory restored the original 0.6.6 build.
 Its read-only gate for 0251 matched the JSON before and after the upgrade.
+
+All ten checks passed on `eb21be0`, including the frozen root install,
+TypeScript, planning, APK lint, doctor, sync and status. The gate passed
+with local evidence. No hosted run or supervised launch was requested.
+
+```json
+{"protocol":"apk-worker-v1","taskId":"0252","role":"implement","runId":"work-1798818322524-ni7tf5","status":"completed","commitIds":["eb21be0c610a68a679b9580a8a1ef75e13b0550a"],"diffId":"candidate:95af8ff747b028f310c9fca3d734bc279c5a6b3a1028d69901999a23b6d3406c","evidence":[{"id":"verify-1798818478287-fml5qp","type":"automated-test","result":"pass","reference":"docs/progress.md"}],"reason":"Pinned the verified APK 0.6.14 distribution and pnpm 12.31.0. All ten local checks passed. The supervised profile remains separate.","provenance":{"owner":"codex-apk-update","platform":"codex","model":"gpt-6","assurance":"self-check"},"reviewFindings":[]}
+```
 
 ### 0251 · Isolate the systemd packaging probe
 
